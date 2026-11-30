@@ -72,3 +72,15 @@ def test_sample_is_proportional_to_the_stock() -> None:
     # 200/400 * 40 = 20 per stratum; recover the stratum via payload ranges.
     assert (sample["payload"] < 200).sum() == 20
     assert (sample["payload"] >= 200).sum() == 20
+
+
+def test_buildings_without_an_energy_class_form_their_own_stratum() -> None:
+    # groupby(dropna=False) keeps a NaN energy class as a stratum; its buildings must be drawn too.
+    buildings, strata = _make_stock(n_common=500, n_rare=1)
+    strata["energy_class_int"] = strata["energy_class_int"].astype(float)
+    strata.loc[[0, 1, 2], "energy_class_int"] = float("nan")
+
+    sample = draw_representative_sample(buildings, strata, sample_size=50, seed=0)
+
+    assert sample["stock_weight"].sum() == pytest.approx(len(buildings))
+    assert sample["payload"].isin([0, 1, 2]).any()

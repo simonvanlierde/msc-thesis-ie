@@ -132,3 +132,45 @@ def test_sample_uhi_max_matches_manual_window_mean(tmp_path: Path) -> None:
     out = sample_uhi_max(gdf, raster_path, fallback_c=fallback_c, buffer_m=buffer_m)
     for actual, exp in zip(out["UHI_max_C"], expected, strict=True):
         assert actual == pytest.approx(exp, abs=1e-3)
+
+
+def test_sample_uhi_max_ignores_uniform_filter_float_residuals(tmp_path: Path) -> None:
+    """Zero-valid-pixel windows downstream of valid pixels must fall back, not divide ~1e-16 noise.
+
+    ``scipy.ndimage.uniform_filter`` uses a running sum in float64; once valid pixels exit the
+    sliding window, tiny positive residuals (~1e-16) pass ``filtered_count > 0`` and produce
+    out-of-range ratios. Every pixel in the output must stay inside [raster_min, raster_max]
+    or equal ``fallback_c``.
+    """
+    size = 80
+    res = 5.0
+    nodata = -9999.0
+    array = np.full((size, size), nodata, dtype="float32")
+    # Scattered valid values in the first half, followed by a solid nodata tail where the
+    # running-sum box filter accumulates float64 cancellation residuals.
+    rng = np.random.default_rng(42)
+    array[:, :30] = rng.uniform(0.5, 5.5, size=(size, 30)).astype("float32")
+
+    raster_path = tmp_path / "synthetic_residual.tif"
+    transform = rasterio.transform.from_origin(west=0, north=size * res, xsize=res, ysize=res)
+    with rasterio.open(
+        raster_path,
+        "w",
+        driver="GTiff",
+        height=size,
+        width=size,
+        count=1,
+        dtype="float32",
+        crs="EPSG:28992",
+        transform=transform,
+        nodata=nodata,
+    ) as dst:
+        dst.write(array, 1)
+
+    # Sample every cell in the all-nodata tail past col 40 (well beyond the +/-30 m = 6-pixel buffer).
+    rows, cols = np.meshgrid(np.arange(size), np.arange(40, size), indexing="ij")
+    xs, ys = rasterio.transform.xy(transform, rows.ravel(), cols.ravel())
+    gdf = gpd.GeoDataFrame(geometry=[Point(x, y) for x, y in zip(xs, ys, strict=True)], crs="EPSG:28992")
+
+    out = sample_uhi_max(gdf, raster_path, fallback_c=FALLBACK, buffer_m=BUFFER_M)
+    assert np.all(out["UHI_max_C"].to_numpy() == FALLBACK)

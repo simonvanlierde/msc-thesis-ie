@@ -232,16 +232,30 @@ rule discover_pdok_3d_height_tiles:
         """
 
 
+def pdok_height_source_id(wildcards):
+    source_id = f"pdok-3d-tiles-{CITY_SLUG}"
+    sources = load_manifest(Path(SOURCES_MANIFEST))
+    if not any(source["id"] == source_id and source.get("status") == "implemented" for source in sources):
+        raise WorkflowError(f"register {source_id} as an implemented source in {SOURCES_MANIFEST}")
+    return source_id
+
+
 rule download_pdok_3d_height_tiles:
     retries: NETWORK_RETRIES
+    resources:
+        sourceledger=1,
     input:
         environment="uv.lock",
         script="scripts/gis/download_manifest_files.py",
         http="scripts/gis/pdok_http.py",
         manifest=f"{PDOK_3D_DIR}/height_tiles_manifest.json",
+        sources=ancient(SOURCES_MANIFEST),
     output:
         tiles=directory(f"{PDOK_3D_DIR}/height_tiles"),
         manifest=f"{PDOK_3D_DIR}/height_tiles_local_manifest.json",
+    params:
+        source_id=pdok_height_source_id,
+        year=PDOK_3D_YEAR,
     log:
         f"{LOG_DIR}/download_pdok_3d_height_tiles.log",
     shell:
@@ -250,6 +264,7 @@ rule download_pdok_3d_height_tiles:
           --manifest {input.manifest} \
           --output-dir {output.tiles} \
           --local-manifest {output.manifest} > {log} 2>&1
+        sourceledger record {params.source_id} {output.manifest} --parameter year={params.year} >> {log} 2>&1
         """
 
 
@@ -575,7 +590,7 @@ rule thermodynamic_model:
         f"{LOG_DIR}/thermodynamic_model_{{scenario}}.log",
     benchmark:
         f"{BENCHMARK_DIR}/thermodynamic_model_{{scenario}}.tsv"
-    # Chunk threads: 4 gave 2.6x on 64k buildings, 12 only 2.9x (memory-bandwidth bound).
+    # Chunk threads: see DEFAULT_CHUNK_WORKERS in cdm/thermodynamic.py.
     threads: 4
     shell:
         """
@@ -694,7 +709,7 @@ rule sensitivity:
         f"{LOG_DIR}/sensitivity.log",
     benchmark:
         f"{BENCHMARK_DIR}/sensitivity.tsv"
-    threads: 1
+    threads: 4
     shell:
         """
         python scripts/run_sensitivity.py \
@@ -706,6 +721,7 @@ rule sensitivity:
           --weather-csv {input.weather} \
           --image-dir {output.figures} \
           --steps {params.steps} \
+          --workers {threads} \
           --output {output.summary} > {log} 2>&1
         """
 

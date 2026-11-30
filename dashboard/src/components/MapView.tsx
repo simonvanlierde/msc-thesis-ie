@@ -3,7 +3,7 @@ import { type GeoJSONSource, MapLibreMap, NavigationControl, setWorkerUrl } from
 // form makes Vite bundle that graph. With `?url` the file is copied verbatim, its import 404s,
 // and the worker dies silently — no tiles are ever parsed, so the map never fires `load`.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { attachTooltip, firstSymbolId, loadStyle, plainStyle } from "../lib/basemap";
 import {
@@ -46,9 +46,77 @@ const fmt1 = (n: number) => num(n, 1);
 
 export function MapView({ buurten, scenario, palette, onRetry }: Props) {
   const [metric, setMetric] = useState<MapMetric>("intensity");
+  const [query, setQuery] = useState("");
+  const [selectedCode, setSelectedCode] = useState<string | null>(null);
+  const [noMatch, setNoMatch] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const [styleVersion, setStyleVersion] = useState(0);
+
+  const sortedBuurten = useMemo(
+    () =>
+      buurten
+        ? [...buurten.features].sort((a, b) =>
+            a.properties.buurtnaam.localeCompare(b.properties.buurtnaam, "nl"),
+          )
+        : [],
+    [buurten],
+  );
+  const selectedFeature = useMemo(
+    () => sortedBuurten.find((f) => f.properties.buurtcode === selectedCode) ?? null,
+    [sortedBuurten, selectedCode],
+  );
+  const selectedValue = selectedFeature
+    ? metricValue(selectedFeature.properties, scenario, metric)
+    : null;
+
+  const selectBuurt = (code: string | null) => {
+    setSelectedCode(code);
+    const m = map.current;
+    if (!(m && buurten)) return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    if (!code) {
+      m.fitBounds(bbox(buurten), { padding: 20, animate: !reduced });
+      return;
+    }
+    const target = buurten.features.find((f) => f.properties.buurtcode === code);
+    if (target) {
+      m.fitBounds(bbox({ ...buurten, features: [target] }), {
+        padding: 80,
+        maxZoom: 14,
+        animate: !reduced,
+      });
+    }
+  };
+
+  const handleQueryChange = (value: string) => {
+    setQuery(value);
+    setNoMatch(false);
+    const norm = value.trim().toLowerCase();
+    if (!norm) {
+      selectBuurt(null);
+      return;
+    }
+    const exact = sortedBuurten.find((f) => f.properties.buurtnaam.toLowerCase() === norm);
+    if (exact) selectBuurt(exact.properties.buurtcode);
+  };
+
+  const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== "Enter") return;
+    const norm = query.trim().toLowerCase();
+    if (!norm) return;
+    const match =
+      sortedBuurten.find((f) => f.properties.buurtnaam.toLowerCase() === norm) ??
+      sortedBuurten.find((f) => f.properties.buurtnaam.toLowerCase().includes(norm));
+    if (match) {
+      setQuery(match.properties.buurtnaam);
+      selectBuurt(match.properties.buurtcode);
+    } else {
+      selectBuurt(null);
+    }
+    setNoMatch(!match);
+  };
 
   // Latest palette + basemap flag for the style.load handler, which outlives the render
   // that created it.
@@ -123,6 +191,16 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
         },
         firstSymbolId(m),
       );
+      m.addLayer(
+        {
+          id: "selected-outline",
+          type: "line",
+          source: "buurten",
+          filter: ["==", ["get", "buurtcode"], ""],
+          paint: { "line-color": pal.current.textPrimary, "line-width": 2.5 },
+        },
+        firstSymbolId(m),
+      );
       setStyleVersion((version) => version + 1);
     });
 
@@ -166,6 +244,12 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
     (m.getSource("buurten") as GeoJSONSource | undefined)?.setData(view.fc);
   }, [view, styleVersion]);
 
+  useEffect(() => {
+    const m = map.current;
+    if (!(m && styleVersion && m.getLayer("selected-outline"))) return;
+    m.setFilter("selected-outline", ["==", ["get", "buurtcode"], selectedCode ?? ""]);
+  }, [selectedCode, styleVersion]);
+
   return (
     <section id="map" aria-labelledby="map-h">
       <h2 id="map-h">
@@ -176,7 +260,7 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
         neighbourhoods. Darker means higher cooling demand.
       </p>
 
-      <div className="viewctl">
+      <div className="viewctl viewctl--map">
         <Segmented
           name="mapmetric"
           legend="Shown on map"
@@ -184,14 +268,63 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
           value={metric}
           onChange={setMetric}
         />
-        {scenario !== "SQ" && (
-          <p className="scope-note">
-            The map applies {scenarioLabel(scenario)} climate and comfort assumptions to today's
-            building footprints without future residential growth or office shrinkage, so
-            neighbourhood sums differ from the citywide totals above.
-          </p>
+        {buurten && (
+          <div className="mapsearch">
+            <label htmlFor="buurt-search">Find a neighbourhood</label>
+            <div className="mapsearch__row">
+              <input
+                id="buurt-search"
+                ref={searchInput}
+                type="search"
+                list="buurt-options"
+                placeholder="e.g. Schildersbuurt-Noord"
+                value={query}
+                onChange={(e) => handleQueryChange(e.target.value)}
+                onKeyDown={handleSearchKeyDown}
+              />
+              <datalist id="buurt-options">
+                {sortedBuurten.map((f) => (
+                  <option key={f.properties.buurtcode} value={f.properties.buurtnaam} />
+                ))}
+              </datalist>
+            </div>
+          </div>
         )}
+        <div className={selectedFeature || noMatch ? "mapsearch__result" : "visually-hidden"}>
+          <span role="status">
+            {selectedFeature && (
+              <>
+                <strong>{selectedFeature.properties.buurtnaam}:</strong>{" "}
+                {selectedValue === null
+                  ? "No data"
+                  : `${fmt1(selectedValue)} ${METRIC_UNIT[metric]}`}
+              </>
+            )}
+            {noMatch && "No matching neighbourhood."}
+          </span>
+          {selectedFeature && (
+            <button
+              type="button"
+              className="iconbtn"
+              onClick={() => {
+                setQuery("");
+                selectBuurt(null);
+                searchInput.current?.focus();
+              }}
+            >
+              Reset view
+            </button>
+          )}
+        </div>
       </div>
+
+      {scenario !== "SQ" && (
+        <p className="scope-note">
+          The map applies {scenarioLabel(scenario)} climate and comfort assumptions to today's
+          building footprints without future residential growth or office shrinkage, so
+          neighbourhood sums differ from the citywide totals above.
+        </p>
+      )}
 
       {buurten && view ? (
         <figure className="figure">
@@ -200,7 +333,7 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
             className="map"
             ref={container}
             role="group"
-            aria-label={`Interactive choropleth map of ${METRIC_LABEL[metric]} across The Hague neighbourhoods. A data table of all neighbourhoods follows.`}
+            aria-label={`${scenarioLabel(scenario)}: interactive choropleth map of ${METRIC_LABEL[metric]} across The Hague neighbourhoods. A data table of all neighbourhoods follows.`}
           />
           <Legend items={view.legend} title={METRIC_LABEL[metric]} />
           <ValueStrip
@@ -208,6 +341,7 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
             breaks={view.breaks}
             fmt={fmt1}
             unit={METRIC_UNIT[metric]}
+            scenario={scenarioLabel(scenario)}
           />
           <figcaption>
             {METRIC_LABEL[metric]}. The colour scale is fixed across all scenarios, so the maps

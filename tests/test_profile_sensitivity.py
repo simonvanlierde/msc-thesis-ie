@@ -103,6 +103,7 @@ def test_real_sensitivity_profile_is_offline_and_complete(
     original = profile.read_bytes()
     assert profile_sensitivity.main() == 3
     assert profile.read_bytes() == original
+    assert f"{profile} exists; choose a new --profile" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("name", ["release", "release.v0.1"])
@@ -157,3 +158,76 @@ def test_profile_cannot_create_package_output_directory(
     assert error.value.code == 2
     assert not output.exists()
     assert not (tmp_path / "release-review").exists()
+
+
+def _stock(tmp_path: Path, rows: int) -> Path:
+    buildings = gpd.read_file("tests/fixtures/bag_2000.gpkg", layer="buildings").head(rows)
+    buildings["energy_label"] = "A"
+    buildings["energy_label_int"] = 1
+    source = tmp_path / "stock.gpkg"
+    buildings.to_file(source, layer="BAG_buildings_full", driver="GPKG")
+    return source
+
+
+def _run(monkeypatch: pytest.MonkeyPatch, source: Path, profile: Path, *extra: str) -> int:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["profile", "--source", str(source), "--profile", str(profile), "sensitivity", *extra],
+    )
+    return profile_sensitivity.main()
+
+
+def test_two_year_weather_window(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    rc = _run(
+        monkeypatch,
+        _stock(tmp_path, 4),
+        tmp_path / "w.prof",
+        "--sample",
+        "2",
+        "--steps",
+        "2",
+        "--weather-years",
+        "2",
+    )
+    assert rc == 0
+    workload = json.loads(capsys.readouterr().out)["workload"]
+    assert workload["weather_hours"] == 17520
+    assert workload["weather_years"] == 2
+
+
+@pytest.mark.parametrize("bad", [["--weather-years", "0"], ["--weather-years", "6"], ["--variable", "bogus"]])
+def test_invalid_choice_is_usage_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    bad: list[str],
+) -> None:
+    profile = tmp_path / "bad.prof"
+    with pytest.raises(SystemExit) as error:
+        _run(monkeypatch, tmp_path / "missing.gpkg", profile, *bad)
+    assert error.value.code == 2
+    assert bad[0] in capsys.readouterr().err
+    assert not profile.exists()
+
+
+def test_empty_filtered_stock_exits_one(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    profile = tmp_path / "empty.prof"
+    assert _run(monkeypatch, _stock(tmp_path, 0), profile) == 1
+    captured = capsys.readouterr()
+    assert captured.err.startswith("error: no modelled buildings")
+    assert not captured.out
+    assert not profile.exists()
+
+
+def test_unknown_layer_exits_three(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    profile = tmp_path / "layer.prof"
+    assert _run(monkeypatch, _stock(tmp_path, 2), profile, "--layer", "nope") == 3

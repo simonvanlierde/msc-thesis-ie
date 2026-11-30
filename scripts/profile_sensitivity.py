@@ -24,6 +24,11 @@ from cdm.time_series import get_raw_weather_data
 from scripts.build_dataset_release import build_release
 from scripts.run_sensitivity import PARAMETER_DIR, PARAMETERS_TOML, SA_SPECS, _run_sa, build_static_parameters
 
+# The committed weather backup (data/input/parameters/raw_weather_data_2018_2022_HvH.csv, see
+# cdm/time_series.py) covers 2018-2022; the profile runs offline, so the window must fit in it.
+BACKUP_END_YEAR = 2022
+MAX_WEATHER_YEARS = 5
+
 
 def positive_int(value: str) -> int:
     """Reject empty scientific workloads before loading inputs."""
@@ -44,7 +49,7 @@ def sensitivity(
 ) -> dict:
     """Run one production SA spec (as in scripts.run_sensitivity) on seeded real stock and offline weather.
 
-    The weather window is the ``weather_years`` years ending 2022; the committed backup covers 2018-2022.
+    The weather window is the ``weather_years`` years ending ``BACKUP_END_YEAR``.
     """
     buildings = read_buildings(source, layer)
     stock_rows = len(buildings)
@@ -56,8 +61,8 @@ def sensitivity(
     params: dict = {"global": read_global_parameters(PARAMETERS_TOML, "SQ")}
     for kind in ("building_type", "energy_class", "cooling_technology"):
         params[kind] = read_parameter_specific_data(PARAMETER_DIR / f"parameters_{kind}.csv", "SQ")
-    params["global"]["weather_data_end_year"] = 2022
-    params["global"]["weather_data_start_year"] = 2022 - weather_years + 1
+    params["global"]["weather_data_end_year"] = BACKUP_END_YEAR
+    params["global"]["weather_data_start_year"] = BACKUP_END_YEAR - weather_years + 1
     # Exercise the production backup conversion without contacting KNMI.
     with patch("requests.post", side_effect=requests.exceptions.Timeout), warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
@@ -99,7 +104,8 @@ def main() -> int:
     """Write one JSON measurement and a cProfile file, without publishing scientific outputs."""
     parser = argparse.ArgumentParser(
         description=__doc__,
-        epilog="Exit codes: 0 success, 1 invalid inputs, 2 usage, 3 I/O or execution failure.",
+        epilog="Exit codes: 0 success, 1 no modelled buildings after filtering, 2 usage, "
+        "3 could not run (unreadable source or layer, existing --profile, execution failure).",
     )
     parser.add_argument("--source", type=Path, required=True, help="Private full-stock GeoPackage.")
     parser.add_argument(
@@ -114,7 +120,13 @@ def main() -> int:
     sa.add_argument("--sample", type=positive_int, help="Seeded sample size; omit for the full modelled stock.")
     sa.add_argument("--steps", type=positive_int, default=3)
     sa.add_argument("--variable", choices=[spec.variable_name for spec in SA_SPECS], default="T_thresh_C")
-    sa.add_argument("--weather-years", type=positive_int, default=1, choices=range(1, 6), help="Years ending 2022.")
+    sa.add_argument(
+        "--weather-years",
+        type=positive_int,
+        default=1,
+        choices=range(1, MAX_WEATHER_YEARS + 1),
+        help=f"Years ending {BACKUP_END_YEAR}.",
+    )
     package = commands.add_parser("package", help="Measure the complete private open-input packaging path.")
     package.add_argument("--output", type=Path, required=True, help="New private release directory.")
     args = parser.parse_args()
@@ -126,7 +138,8 @@ def main() -> int:
             parser.error("--profile must be outside --output and its review directory")
     try:
         if args.profile.exists():
-            raise FileExistsError(args.profile)  # noqa: TRY301 - Keep overwrite refusal at the CLI boundary.
+            msg = f"{args.profile} exists; choose a new --profile"
+            raise FileExistsError(msg)  # noqa: TRY301 - Keep overwrite refusal at the CLI boundary.
         args.profile.parent.mkdir(parents=True, exist_ok=True)
         profiler = cProfile.Profile()
         started = time.perf_counter()
@@ -168,10 +181,10 @@ def main() -> int:
             "profiling": "cProfile; overhead included; fresh process; imports excluded from wall time",
         }
     except ValueError as error:
-        print(f"error: {str(error)!r}", file=sys.stderr)  # noqa: T201
+        print(f"error: {error}", file=sys.stderr)  # noqa: T201
         return 1
     except Exception as error:  # noqa: BLE001 - CLI boundary maps execution failures to the documented exit code.
-        print(f"error: {str(error)!r}", file=sys.stderr)  # noqa: T201
+        print(f"error: {error}", file=sys.stderr)  # noqa: T201
         return 3
     print(json.dumps(report))  # noqa: T201
     return 0

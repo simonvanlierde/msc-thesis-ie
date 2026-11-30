@@ -14,6 +14,7 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An unpublished open-input dataset builder with schemas, attribution and checksums.
 - A Python 3.15 runtime, a two-city (Oegstgeest, Voorschoten) pipeline prototype and a sensitivity and packaging profiling script.
 - Dashboard data tables for neighbourhoods and hourly heatwave values.
+- Neighbourhood search box on the dashboard map to jump to, highlight, and read any neighbourhood's value.
 - A `sources.toml` that pins the RIVM and Habib urban heat island archives by sha256 and lists the KNMI soil-temperature zip; the Snakefile fetches them through `sourceledger fetch`.
 
 ### Changed
@@ -26,6 +27,7 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - A rerun no longer deletes and re-downloads the RIVM and Habib archives: the fetch rules keep their output, and sourceledger revalidates it.
+- Threshold `uniform_filter` valid-pixel fractions in `add_uhi_to_buildings.py` so zero-valid-pixel windows fall back cleanly instead of dividing float64 residuals, and cap `parameters_building_type.csv` cooling-technology shares at 1.00.
 - Keep the pinned paper-numbers test offline even when upstream raw caches are stale.
 - Keep temporal data available when `ResizeObserver` is unavailable.
 - Reject profiler output paths inside the dataset packaging directory before writing files.

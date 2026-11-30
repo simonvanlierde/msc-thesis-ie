@@ -161,3 +161,23 @@ def test_notebooks_receive_selected_results_root(workflow: Path, request: pytest
     assert "RESULTS_DIR=results/smoke" in output
     if target == "run_main_notebook":
         assert "WEATHER_CSV=results/smoke/weather/knmi_330_2020_2020.csv" in output
+
+
+@pytest.mark.parametrize("workflow", ["download_pdok_3d_height_tiles"], indirect=True)
+def test_smoke_tile_manifest_can_be_recorded(workflow: Path) -> None:
+    target = "download_pdok_3d_height_tiles"
+    output = _snakemake(workflow, target, "--dry-run", "--force", "--printshellcmds")
+    command = re.search(r"sourceledger record (\S+) (\S+) --parameter (year=\d+)", output)
+    assert command is not None, output
+    source_id, manifest, year = command.groups()
+    assert source_id == "pdok-3d-tiles-schiermonnikoog"
+    (workflow / manifest).write_text('{"tiles": []}\n')
+    result = subprocess.run(  # noqa: S603
+        [str(Path(sys.executable).with_name("sourceledger")), "record", source_id, manifest, "--parameter", year],
+        cwd=workflow,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr

@@ -405,3 +405,14 @@ def test_aggregate_results_stock_weights_time_series_arrays(global_parameters: d
     np.testing.assert_array_equal(agg["Q_cooling_demand_Wh"].iloc[0], np.array([12.0, 24.0]))
     # Floor area is stock-weighted the same way: (10 + 10) * 3 = 60.
     assert agg["floor_area_total_m2"].iloc[0] == 60.0
+
+
+def test_building_type_cooling_shares_do_not_exceed_one() -> None:
+    """Every scenario/building-type row's total cooling-technology share (MPR) stays in [0, 1]."""
+    df = pd.read_csv("data/input/parameters/parameters_building_type.csv")
+    share_cols = [c for c in df.columns if c.startswith("cooling_technology_share_")]
+    totals = df[share_cols].sum(axis=1)
+    assert (totals >= 0.0).all()
+    assert (totals <= 1.0 + 1e-9).all(), (
+        df.loc[totals > 1.0 + 1e-9, ["scenario", "building_type"]].assign(total_MPR=totals).to_string()
+    )

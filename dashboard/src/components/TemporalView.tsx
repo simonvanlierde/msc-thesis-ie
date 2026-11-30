@@ -276,7 +276,7 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         <div className="chart">
           <ResponsiveLine<Series>
             role="img"
-            ariaLabel={`Monthly ${isElec ? "electricity use for cooling" : "cooling energy demand"} across the year, residential versus office, in gigawatt-hours.`}
+            ariaLabel={`${rowLabel(scenario)}: monthly ${isElec ? "electricity use for cooling" : "cooling energy demand"} across the year, residential versus office, in gigawatt-hours.`}
             data={monthly}
             theme={theme}
             colors={(s) => s.color}
@@ -318,7 +318,7 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         <div className="chart">
           <ResponsiveLine<Series>
             role="img"
-            ariaLabel={`Hourly ${isElec ? "electric" : "cooling"} power through the hottest week of the weather record, ${hwWeek}, residential versus office, in gigawatts.`}
+            ariaLabel={`${rowLabel(scenario)}: hourly ${isElec ? "electric" : "cooling"} power through the hottest week of the weather record, ${hwWeek}, residential versus office, in gigawatts.`}
             data={heatwave}
             theme={theme}
             colors={(s) => s.color}

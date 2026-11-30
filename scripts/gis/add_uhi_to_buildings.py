@@ -58,8 +58,11 @@ def sample_uhi_max(
     window_size = 2 * round(buffer_m / res) + 1
     filtered_sum = uniform_filter(values, size=window_size, mode="constant", cval=0.0)
     filtered_count = uniform_filter(valid.astype(np.float64), size=window_size, mode="constant", cval=0.0)
+    # uniform_filter uses a float64 running sum, leaving ~1e-16 residuals on empty windows.
+    # Half a pixel separates real counts (>= 1 / window_size**2) from cancellation noise.
+    min_valid_fraction = 0.5 / (window_size * window_size)
     with np.errstate(invalid="ignore", divide="ignore"):
-        window_mean = np.where(filtered_count > 0, filtered_sum / filtered_count, fallback_c)
+        window_mean = np.where(filtered_count >= min_valid_fraction, filtered_sum / filtered_count, fallback_c)
 
     xs = np.array([geom.representative_point().x for geom in buildings_gdf.geometry])
     ys = np.array([geom.representative_point().y for geom in buildings_gdf.geometry])

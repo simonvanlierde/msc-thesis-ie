@@ -1,8 +1,9 @@
 """Unit tests for the sensitivity analysis: post-processing helpers and the impact-only sweep shortcut."""
 
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import geopandas as gpd
 import numpy as np
@@ -91,11 +92,14 @@ def test_impact_only_sweep_matches_full_recompute(
 ) -> None:
     # Computing the demand once is only valid if the demand stage never reads the swept parameter.
     static = two_building_static_parameters
+    static["workers"] = 1
     reference = static["global_parameters"][variable]
     sweep = (variable, 0.5 * reference, 2 * reference + 1, static["global_parameters"], static, 2)
 
-    hoisted = run_SA_for_variable_in_global_parameters(*sweep)
-    monkeypatch.setattr("cdm.sensitivity_analysis.IMPACT_ONLY_GLOBAL_PARAMETERS", frozenset())
-    recomputed = run_SA_for_variable_in_global_parameters(*sweep)
+    with patch("cdm.thermodynamic.ThreadPoolExecutor", wraps=ThreadPoolExecutor) as pool:
+        hoisted = run_SA_for_variable_in_global_parameters(*sweep)
+        monkeypatch.setattr("cdm.sensitivity_analysis.IMPACT_ONLY_GLOBAL_PARAMETERS", frozenset())
+        recomputed = run_SA_for_variable_in_global_parameters(*sweep)
+    assert pool.call_args_list == [call(max_workers=1)] * 3
 
     pd.testing.assert_frame_equal(hoisted, recomputed)
