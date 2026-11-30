@@ -17,6 +17,11 @@ def city_config(slug):
 
 CITY_CONFIGS = {slug: city_config(slug) for slug in ("oegstgeest", "voorschoten")}
 HABIB = CITY_CONFIGS["oegstgeest"]["habib_uhi"]
+# One shared national archive, so only the member may differ between cities.
+for _slug, _config in CITY_CONFIGS.items():
+    _habib = {k: v for k, v in _config["habib_uhi"].items() if k != "uhimax_zip_member"}
+    if _habib != {k: v for k, v in HABIB.items() if k != "uhimax_zip_member"}:
+        raise ValueError(f"habib_uhi archive settings of {_slug} differ from oegstgeest, but both cities share one archive")
 HABIB_ARCHIVE = "data/raw/habib_uhi/UHI_NL.zip"
 
 wildcard_constraints:
