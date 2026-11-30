@@ -18,14 +18,11 @@ from unittest.mock import patch
 
 import requests
 
+from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
-from cdm.sensitivity_analysis import (
-    run_SA_for_variable_in_cooling_technology_parameters,
-    run_SA_for_variable_in_global_parameters,
-)
 from cdm.time_series import get_raw_weather_data
 from scripts.build_dataset_release import build_release
-from scripts.run_sensitivity import PARAMETER_DIR, PARAMETERS_TOML, build_static_parameters
+from scripts.run_sensitivity import PARAMETER_DIR, PARAMETERS_TOML, SA_SPECS, _run_sa, build_static_parameters
 
 
 def positive_int(value: str) -> int:
@@ -37,8 +34,18 @@ def positive_int(value: str) -> int:
     return number
 
 
-def sensitivity(source: Path, layer: str, sample: int | None, steps: int, variable: str) -> dict:
-    """Run the production SA path with seeded real stock and offline 2022 weather."""
+def sensitivity(
+    source: Path,
+    layer: str,
+    sample: int | None,
+    steps: int,
+    variable: str,
+    weather_years: int = 1,
+) -> dict:
+    """Run one production SA spec (as in scripts.run_sensitivity) on seeded real stock and offline weather.
+
+    The weather window is the ``weather_years`` years ending 2022; the committed backup covers 2018-2022.
+    """
     buildings = read_buildings(source, layer)
     stock_rows = len(buildings)
     if sample is not None:
@@ -49,7 +56,8 @@ def sensitivity(source: Path, layer: str, sample: int | None, steps: int, variab
     params: dict = {"global": read_global_parameters(PARAMETERS_TOML, "SQ")}
     for kind in ("building_type", "energy_class", "cooling_technology"):
         params[kind] = read_parameter_specific_data(PARAMETER_DIR / f"parameters_{kind}.csv", "SQ")
-    params["global"]["weather_data_start_year"] = params["global"]["weather_data_end_year"] = 2022
+    params["global"]["weather_data_end_year"] = 2022
+    params["global"]["weather_data_start_year"] = 2022 - weather_years + 1
     # Exercise the production backup conversion without contacting KNMI.
     with patch("requests.post", side_effect=requests.exceptions.Timeout), warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
@@ -62,18 +70,16 @@ def sensitivity(source: Path, layer: str, sample: int | None, steps: int, variab
         str(PARAMETER_DIR / "presence_load_factors.csv"),
     )
     # Progress threads distort the call profile and are not useful in batch output.
+    spec = next(candidate for candidate in SA_SPECS if candidate.variable_name == variable)
+    prevalence = add_parameters_to_buildings(
+        buildings.copy(),
+        params["global"],
+        params["building_type"],
+        params["energy_class"],
+    )["building_type"].value_counts(normalize=True)
+    # The spec's own range, so the profile follows the production sweep.
     with patch("cdm.sensitivity_analysis.tqdm", lambda values: values):
-        if variable == "T_thresh_C":
-            results = run_SA_for_variable_in_global_parameters(variable, 21, 27, params["global"], static, steps)
-        else:
-            results = run_SA_for_variable_in_cooling_technology_parameters(
-                variable,
-                0.5,
-                3,
-                params["cooling_technology"],
-                static,
-                steps,
-            )
+        results = _run_sa(spec, static, steps, prevalence)
     if results.shape != (steps, 5) or results.isna().any().any():
         msg = "sensitivity output has missing rows, impacts or values"
         raise ValueError(msg)
@@ -81,7 +87,7 @@ def sensitivity(source: Path, layer: str, sample: int | None, steps: int, variab
         "stock_rows": stock_rows,
         "buildings": len(buildings),
         "weather_hours": len(weather),
-        "weather_year": 2022,
+        "weather_years": weather_years,
         "scenario": "SQ",
         "sample_seed": 42,
         "steps": steps,
@@ -107,7 +113,8 @@ def main() -> int:
     sa.add_argument("--layer", default="BAG_buildings_full")
     sa.add_argument("--sample", type=positive_int, help="Seeded sample size; omit for the full modelled stock.")
     sa.add_argument("--steps", type=positive_int, default=3)
-    sa.add_argument("--variable", choices=("T_thresh_C", "SEER"), default="T_thresh_C")
+    sa.add_argument("--variable", choices=[spec.variable_name for spec in SA_SPECS], default="T_thresh_C")
+    sa.add_argument("--weather-years", type=positive_int, default=1, choices=range(1, 6), help="Years ending 2022.")
     package = commands.add_parser("package", help="Measure the complete private open-input packaging path.")
     package.add_argument("--output", type=Path, required=True, help="New private release directory.")
     args = parser.parse_args()
@@ -125,7 +132,14 @@ def main() -> int:
         started = time.perf_counter()
         with profiler:
             if args.mode == "sensitivity":
-                workload = sensitivity(args.source, args.layer, args.sample, args.steps, args.variable)
+                workload = sensitivity(
+                    args.source,
+                    args.layer,
+                    args.sample,
+                    args.steps,
+                    args.variable,
+                    args.weather_years,
+                )
             else:
                 build_release(args.source, args.output)
                 inventory = json.loads((args.output / "inventory.json").read_text(encoding="utf-8"))
