@@ -335,7 +335,6 @@ section > h2 {
   font-size: 0.55em;
   font-weight: 500;
   color: var(--text-secondary);
-  white-space: nowrap;
 }
 .tile__label {
   display: block;
@@ -862,7 +861,7 @@ footer.colophon {
   line-height: 1.05;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .chain__fig span {
   font-size: 0.78rem;

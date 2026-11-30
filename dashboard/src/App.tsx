@@ -9,6 +9,7 @@ import { Payoff } from "./components/Payoff";
 import { TodayHero } from "./components/TodayHero";
 import { type Datasets, loadDatasets } from "./lib/data";
 import { getPalette } from "./lib/palette";
+import { scenarioLabel } from "./lib/scenarioMeta";
 import { parseScenarioParam, withScenarioParam } from "./lib/scenarioParam";
 import { elecFactors } from "./lib/transform";
 import type { ScenarioKey } from "./lib/types";
@@ -87,8 +88,11 @@ export function App() {
   );
   // Every scenario change mirrors into the URL (replaceState: no history spam), so a
   // reload or a copied link keeps the choice.
+  // Announced to screen readers only after a change, never on first load.
+  const [announcement, setAnnouncement] = useState("");
   const chooseScenario = useCallback((k: ScenarioKey) => {
     setScenario(k);
+    setAnnouncement(`Showing ${scenarioLabel(k)}`);
     const { location, history } = window;
     history.replaceState(null, "", withScenarioParam(location.search, k) + location.hash);
   }, []);
@@ -162,6 +166,10 @@ export function App() {
           </button>
         </div>
       </header>
+
+      <div role="status" className="visually-hidden">
+        {announcement}
+      </div>
 
       <main id="main">
         {failed && (

@@ -3,6 +3,8 @@ interface Props {
   breaks: number[];
   fmt: (n: number) => string;
   unit: string;
+  /** Scenario label, so the accessible name says which scenario the strip shows. */
+  scenario: string;
 }
 
 // User units ≈ rendered pixels at the page's content width, so the type reads at its
@@ -16,7 +18,7 @@ const BASE_Y = 16;
  * rules. Quantile bins hold equal *counts*, so the swatch legend alone can never show how
  * the 112 values actually spread — this does. The ranges stay in the legend beside it.
  */
-export function ValueStrip({ values, breaks, fmt, unit }: Props) {
+export function ValueStrip({ values, breaks, fmt, unit, scenario }: Props) {
   if (values.length === 0) return null;
   const min = Math.min(...values);
   const max = Math.max(...values);
@@ -28,7 +30,7 @@ export function ValueStrip({ values, breaks, fmt, unit }: Props) {
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
-        aria-label={`Distribution of ${values.length} neighbourhoods, from ${fmt(min)} to ${fmt(max)} ${unit}. Taller vertical lines mark the colour class breaks.`}
+        aria-label={`${scenario}: distribution of ${values.length} neighbourhoods, from ${fmt(min)} to ${fmt(max)} ${unit}. Taller vertical lines mark the colour class breaks.`}
       >
         <line className="valuestrip__break" x1={0} x2={W} y1={BASE_Y} y2={BASE_Y} />
         {breaks.map((b) => (

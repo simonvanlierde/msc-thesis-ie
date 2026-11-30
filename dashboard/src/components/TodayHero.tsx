@@ -45,7 +45,7 @@ export function TodayHero({ data }: Props) {
       id: "demand",
       ...split(gwh(s.totals.E_cooling_kWh)),
       label: "Cooling demand / year",
-      more: `Total heat The Hague's buildings would need to remove to stay below 25 °C (about ${num(demandIntensity, 0)} kWh per m² of floor area across the city). Because most homes have no active cooling, over half of this demand goes unmet.`,
+      more: `Total heat The Hague's buildings would need to remove to stay below 25 °C (about ${num(demandIntensity, 0)} kWh per m² of floor area across the city). Offices alone account for ${pct(h.demandShare, 1, 0)} of it. Because most homes have no active cooling, over half of this demand goes unmet.`,
     },
     {
       id: "electricity",
@@ -103,7 +103,8 @@ export function TodayHero({ data }: Props) {
             >
               <span className="tile__value">
                 {t.value}
-                <span className="tile__unit"> {t.unit}</span>
+                {t.unit && " "}
+                <span className="tile__unit">{t.unit}</span>
               </span>
               <span className="tile__label">{t.label}</span>
               {isOpen && <span className="tile__more">{t.more}</span>}

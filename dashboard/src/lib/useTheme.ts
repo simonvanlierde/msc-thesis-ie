@@ -21,8 +21,13 @@ export function useTheme(): [Mode, () => void] {
 
   useEffect(() => {
     document.documentElement.dataset.theme = mode;
-    localStorage.setItem(KEY, mode);
   }, [mode]);
 
-  return [mode, () => setMode((m) => (m === "dark" ? "light" : "dark"))];
+  // Persist only a deliberate choice: writing the OS-resolved theme on load would pin it.
+  const toggle = () => {
+    const next = mode === "dark" ? "light" : "dark";
+    setMode(next);
+    localStorage.setItem(KEY, next);
+  };
+  return [mode, toggle];
 }

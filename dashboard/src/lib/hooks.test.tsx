@@ -42,6 +42,12 @@ describe("useTheme", () => {
     expect(localStorage.getItem("cooling-dashboard.theme")).toBe("light");
   });
 
+  it("does not write storage until the user toggles", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    renderHook(() => useTheme());
+    expect(localStorage.getItem("cooling-dashboard.theme")).toBeNull();
+  });
+
   it("falls back to the OS preference when nothing is stamped", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     expect(renderHook(() => useTheme()).result.current[0]).toBe("dark");
