@@ -10,6 +10,8 @@ Buildings are processed in chunks so those intermediates stay bounded in memory.
 from __future__ import annotations
 
 # Import packages
+import os
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -490,6 +492,7 @@ def calc_cooling_demand_metrics_for_df(
     time_series: dict[str, np.ndarray],
     global_parameters: dict[str, float],
     include_time_series: bool = False,
+    workers: int | None = None,
 ) -> pd.DataFrame:
     """calc_cooling_demand_metrics_for_df calculates the cooling demand metrics for each building row in a given DataFrame.
 
@@ -498,6 +501,8 @@ def calc_cooling_demand_metrics_for_df(
         time_series (dict[str, np.ndarray]): The time series dictionary containing the weather data and presence load factors for the building.
         global_parameters (dict[str, float]): The dictionary containing the global parameters for the cooling demand model.
         include_time_series: (bool, optional): Whether to include the time series of the cooling demand metrics in the return values. Defaults to False.
+        workers (int | None, optional): Threads that compute chunks at once; ``None`` uses every core this
+            process may run on. Chunks are independent, so the result does not depend on it.
 
     Returns:
         pd.DataFrame: The DataFrame containing the cooling demand metrics for each building row.
@@ -517,12 +522,20 @@ def calc_cooling_demand_metrics_for_df(
     # (n_buildings, n_hours) block it touches straight back to float64.
     time_series = {name: np.asarray(series, dtype=FLOW_DTYPE) for name, series in time_series.items()}
 
-    metrics = pd.concat(
-        [
-            calc_cooling_demand_metrics_for_chunk(chunk, time_series, global_parameters, include_time_series)
-            for chunk in _chunks(df_buildings, n_hours)
-        ],
-    )
+    # Threads, not processes: the chunk work is NumPy ufuncs and partitions, which release the GIL, and
+    # threads share the hourly series and the building frame without pickling them.
+    with ThreadPoolExecutor(max_workers=workers or os.process_cpu_count()) as pool:
+        metrics = pd.concat(
+            pool.map(
+                lambda chunk: calc_cooling_demand_metrics_for_chunk(
+                    chunk,
+                    time_series,
+                    global_parameters,
+                    include_time_series,
+                ),
+                _chunks(df_buildings, n_hours),
+            ),
+        )
 
     df_buildings[metrics.columns] = metrics
 
