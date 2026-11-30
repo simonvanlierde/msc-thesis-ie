@@ -34,8 +34,8 @@ These targets are heavy, so I kept them out of the default `all` target:
 # Journal-paper figures (F1, F2, F5) and the manuscript numbers (results/paper_numbers.json).
 uv run snakemake --cores all paper
 
-# One-at-a-time sensitivity analysis of the SQ scenario: 21 steps per parameter, single-threaded
-# (about 20 hours on the full stock). Set --config sa_steps=N for a coarser sweep.
+# One-at-a-time sensitivity analysis of the SQ scenario: 21 steps per parameter. The heat balance
+# runs on 4 chunk threads; docs/sensitivity-workload.md has the time estimate. Set --config sa_steps=N for a coarser sweep.
 uv run snakemake --cores all sensitivity
 
 # Rebuild the dashboard data in dashboard/public/data from the scenario results.
@@ -127,7 +127,7 @@ per source. The 3D height tiles are downloaded by their script too, since their 
 city; `sourceledger record pdok-3d-tiles-<city>` then logs the local manifest, which holds every
 tile's URL, size and sha256.
 For a new city, add its implemented source to `sources.toml` before running the tile download rule.
-`uv run sourceledger validate` checks the manifest.
+`uv run sourceledger status` reads and checks the manifest without downloading data.
 
 PDOK data is licensed under Public Domain Mark 1.0 (BAG, boundaries) and CC BY 4.0 (3D
 Basisvoorziening). I checked the column names of the PDOK 3D height data against a 2025
