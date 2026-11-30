@@ -39,6 +39,7 @@ def workflow(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
     target = getattr(request, "param", "all")
     for name in (
         "Snakefile",
+        "sources.toml",
         "uv.lock",
         "config",
         "cdm",
@@ -99,6 +100,7 @@ def workflow(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
                 "fetch_bag_residences",
                 "discover_pdok_3d_height_tiles",
                 "download_pdok_3d_height_tiles",
+                "fetch_habib_archive",
                 "fetch_uhi_habib",
                 "provide_ep_online_energy_labels",
                 "fetch_weather",

@@ -55,14 +55,16 @@ EP_ONLINE_LABELS = config["ep_online"]["energy_labels_csv"]
 CBS_POSTCODE4 = f"{RAW_DIR}/cbs/postcode4_{CITY_SLUG}.gpkg"
 CBS_BUURTEN = f"{RAW_DIR}/cbs/buurten_{CITY_SLUG}.gpkg"
 
-RIVM_UHI_ZIP_URL = config["rivm_uhi"]["zip_url"]
-RIVM_UHI_CACHE_DIR = f"{RAW_DIR}/rivm_uhi"
+# File-shaped national downloads go through sourceledger (sources.toml), which writes
+# data/raw/<id><url extension> whatever RAW_DIR is, and logs their checksums in data/fetches.jsonl.
+SOURCES_MANIFEST = "sources.toml"
+RIVM_UHI_ZIP = "data/raw/rivm-uhi.zip"
+HABIB_UHI_ARCHIVE = "data/raw/habib-uhi"
+KNMI_SOIL_ZIP = "data/raw/knmi-soil.zip"
 # gis.ipynb reads this exact path (a clip of the national raster). The rule
 # materialises it, so the notebook's one external raster becomes reproducible.
 UHI_RASTER = config.get("rivm_uhi_raster", "data/input/geodata/UHI_effect_TheHague.tif")
 
-HABIB_UHI_FILES_API = config["habib_uhi"]["files_api"]
-HABIB_UHI_ARCHIVE_FILE_NAME = config["habib_uhi"]["archive_file_name"]
 HABIB_UHI_ZIP_MEMBER = config["habib_uhi"]["uhimax_zip_member"]
 HABIB_UHI_CACHE_DIR = f"{RAW_DIR}/habib_uhi"
 # Per-building UHImax raster (Habib et al. 2025); Task 3 samples it, replacing the
@@ -75,6 +77,9 @@ HABIB_UHI_RASTER = config.get("habib_uhi_raster", "data/input/geodata/UHImax_hab
 # Every executable rule also tracks uv.lock: shell jobs do not use a Snakemake-managed
 # environment, so software-env cannot detect dependency changes.
 MODEL_SRC = sorted(str(path) for path in Path("cdm").glob("*.py"))
+
+# sourceledger takes a lock on data/raw, so a second concurrent fetch would exit at once.
+workflow.global_resources.setdefault("sourceledger", 1)
 
 # Rules that hit PDOK/KNMI/EP-Online. A 5xx mid-pagination kills the whole script, which
 # pdok_http's in-request Retry adapter cannot resume; re-running the job is the only recovery.
@@ -302,45 +307,87 @@ rule fetch_cbs_buurten:
         """
 
 
+# sourceledger fetch refuses bytes that differ from the sha256 pinned in sources.toml, so a
+# changed upstream file stops the pipeline (exit code 3) instead of feeding it silently.
+rule fetch_rivm_uhi_zip:
+    # Heavy: ~1.95 GB national raster, cached in data/raw.
+    retries: NETWORK_RETRIES
+    resources:
+        sourceledger=1,
+    input:
+        environment="uv.lock",
+        manifest=SOURCES_MANIFEST,
+    output:
+        RIVM_UHI_ZIP,
+    log:
+        f"{LOG_DIR}/fetch_rivm_uhi_zip.log",
+    shell:
+        "sourceledger fetch --only rivm-uhi > {log} 2>&1"
+
+
+rule fetch_habib_archive:
+    # Heavy: 4TU serves the whole 99-municipality dataset as one ~4.5 GB national zip.
+    retries: NETWORK_RETRIES
+    resources:
+        sourceledger=1,
+    input:
+        environment="uv.lock",
+        manifest=SOURCES_MANIFEST,
+    output:
+        HABIB_UHI_ARCHIVE,
+    log:
+        f"{LOG_DIR}/fetch_habib_archive.log",
+    shell:
+        "sourceledger fetch --only habib-uhi > {log} 2>&1"
+
+
+rule fetch_knmi_soil_zip:
+    # De Bilt soil temperatures for main.ipynb. KNMI rewrites this file daily, so it has no pin.
+    retries: NETWORK_RETRIES
+    resources:
+        sourceledger=1,
+    input:
+        environment="uv.lock",
+        manifest=SOURCES_MANIFEST,
+    output:
+        KNMI_SOIL_ZIP,
+    log:
+        f"{LOG_DIR}/fetch_knmi_soil_zip.log",
+    shell:
+        "sourceledger fetch --only knmi-soil > {log} 2>&1"
+
+
 rule fetch_uhi_raster:
-    # Heavy: downloads a ~1.95 GB national raster (cached), then clips to the city bbox.
     # Only needed by run_gis_notebook, never by `all`.
     retries: NETWORK_RETRIES
     input:
         environment="uv.lock",
         script="scripts/gis/fetch_uhi_raster.py",
-        http="scripts/gis/pdok_http.py",
+        archive=RIVM_UHI_ZIP,
         bbox=BBOX_FILE,
     output:
         UHI_RASTER,
-    params:
-        url=RIVM_UHI_ZIP_URL,
-        cache_dir=RIVM_UHI_CACHE_DIR,
     log:
         f"{LOG_DIR}/fetch_uhi_raster.log",
     shell:
         """
         python -m scripts.gis.fetch_uhi_raster \
-          --url {params.url} \
+          --zip {input.archive} \
           --bbox $(cat {input.bbox}) \
-          --cache-dir {params.cache_dir} \
           --output {output} > {log} 2>&1
         """
 
 
 rule fetch_uhi_habib:
-    # Heavy: 4TU serves the whole 99-municipality dataset as one ~4.5 GB national zip
-    # (cached), from which only the configured municipality's UHImax member is extracted.
+    # Extracts the configured municipality's UHImax member from the national zip.
     retries: NETWORK_RETRIES
     input:
         environment="uv.lock",
         script="scripts/gis/fetch_uhi_habib.py",
-        http="scripts/gis/pdok_http.py",
+        archive=HABIB_UHI_ARCHIVE,
     output:
         HABIB_UHI_RASTER,
     params:
-        files_api=HABIB_UHI_FILES_API,
-        archive_file_name=HABIB_UHI_ARCHIVE_FILE_NAME,
         zip_member=HABIB_UHI_ZIP_MEMBER,
         cache_dir=HABIB_UHI_CACHE_DIR,
     log:
@@ -348,8 +395,7 @@ rule fetch_uhi_habib:
     shell:
         """
         python -m scripts.gis.fetch_uhi_habib \
-          --files-api {params.files_api} \
-          --archive-file-name {params.archive_file_name} \
+          --archive {input.archive} \
           --zip-member "{params.zip_member}" \
           --cache-dir {params.cache_dir} \
           --output {output} > {log} 2>&1

@@ -40,7 +40,17 @@ def _summary(directory: Path, snakefile: str) -> dict[str, str]:
 
 @pytest.fixture
 def workflow(tmp_path: Path) -> Path:
-    for name in ("Snakefile", "uv.lock", "config", "workflow", "cdm", "scripts", "docs", "data/input/parameters"):
+    for name in (
+        "Snakefile",
+        "sources.toml",
+        "uv.lock",
+        "config",
+        "workflow",
+        "cdm",
+        "scripts",
+        "docs",
+        "data/input/parameters",
+    ):
         source = ROOT / name
         destination = tmp_path / name
         if source.is_dir():
@@ -62,7 +72,7 @@ def test_two_city_outputs_are_isolated(workflow: Path) -> None:
         assert products[f"data/raw/two-cities/{city}/uhi/habib.tif"] == "extract_habib_member"
     assert not any("TheHague" in path or path.startswith("dashboard/") for path in products)
     assert list(products.values()).count("provide_ep_online_energy_labels") == 1
-    assert products["data/raw/habib_uhi/UHI_NL.zip"] == "fetch_habib_archive"
+    assert products["data/raw/habib-uhi"] == "fetch_habib_archive"
     assert list(products.values()).count("fetch_habib_archive") == 1
 
 
@@ -74,7 +84,7 @@ def test_default_hague_outputs_remain_unchanged(workflow: Path) -> None:
 
 
 def test_each_city_extracts_its_own_habib_member(workflow: Path) -> None:
-    archive = workflow / "data/raw/habib_uhi/UHI_NL.zip"
+    archive = workflow / "data/raw/habib-uhi"
     archive.parent.mkdir(parents=True)
     targets = []
     with zipfile.ZipFile(archive, "w") as zipped:

@@ -106,14 +106,25 @@ the environment or from `.env`, and the key is never committed.
 | `provide_ep_online_energy_labels` | Credentialed energy-label source boundary | EP-Online public export | `data/raw/ep_online/current/energy_labels.csv` |
 | `fetch_weather` | KNMI weather-series retrieval | KNMI hourly API (station + year window), committed backup fallback | `results/weather/knmi_{station}_{start}_{end}.csv` |
 | `prepare_bag_geodata` | Scripted replacement for the BAG/geodata joins in `gis.ipynb` | PDOK BAG residences, PDOK 3D height tiles, EP-Online labels, city boundary (clip) | `results/geodata/BAG_buildings_with_residence_data_nouhi_full.gpkg` |
-| `fetch_uhi_habib` | Fetch + extract the Habib et al. UHImax raster for the city | 4TU national UHImax zip (cached, ~4.5 GB one-time) | `data/input/geodata/UHImax_habib_TheHague_5m.tif` |
+| `fetch_habib_archive` | Download the Habib et al. national UHImax zip with `sourceledger fetch --only habib-uhi` (sha256-pinned, ~4.5 GB one-time) | 4TU record 10.4121/0159bc0e-3ab9-42b6-8b12-ad3b2294face | `data/raw/habib-uhi` |
+| `fetch_uhi_habib` | Extract the Habib et al. UHImax raster for the city | the national zip | `data/input/geodata/UHImax_habib_TheHague_5m.tif` |
 | `add_uhi_to_buildings` | Vectorized per-building neighbourhood-mean UHImax join | BAG geodata (no-UHI), Habib UHImax raster | `results/geodata/BAG_buildings_with_residence_data_full.gpkg` |
 | `thermodynamic_model` | cooling-demand model from `main.ipynb` | processed BAG geodata, `parameters.toml` (per scenario), weather CSV, load-factor inputs | `results/intermediate/buildings_with_cooling_demand_{scenario}_full.gpkg` |
 | `lca` | environmental-impact and aggregation steps from `main.ipynb` | cooling-demand geodata and scenario parameters | `results/CDM_results_{scenario}_full.csv` and CDM geodata |
 | `scenario_overview_figure` | README headline figure script | scenario result CSVs | `results/figures/scenario_overview.png` |
 | `cooling_mix_sensitivity` (opt-in) | cooling-technology-mix sensitivity cells in `main.ipynb`, extracted to `scripts/run_cooling_mix_sensitivity.py` | processed BAG geodata, SQ parameters, weather CSV | `results/cooling_mix_elasticities_table.csv` |
-| `fetch_uhi_raster` (opt-in) | RIVM urban-heat-island raster, previously a manual download | national UHI ZIP (RIVM), city bbox | `data/input/geodata/UHI_effect_TheHague.tif` (clipped) |
+| `fetch_rivm_uhi_zip` (opt-in) | Download the RIVM national UHI zip with `sourceledger fetch --only rivm-uhi` (sha256-pinned, ~1.95 GB) | RIVM / Atlas Natuurlijk Kapitaal | `data/raw/rivm-uhi.zip` |
+| `fetch_uhi_raster` (opt-in) | Clip the RIVM urban-heat-island raster to the city | the national UHI ZIP, city bbox | `data/input/geodata/UHI_effect_TheHague.tif` (clipped) |
+| `fetch_knmi_soil_zip` (opt-in) | Download the De Bilt soil-temperature zip with `sourceledger fetch --only knmi-soil` (no pin: KNMI rewrites it daily) | KNMI | `data/raw/knmi-soil.zip` |
 | `run_main_notebook` / `run_gis_notebook` (opt-in) | execute the analysis notebooks headless; keep the executed copy | pipeline outputs the notebook reads, `cdm/`, the notebook | `results/notebooks/{main,gis}.executed.ipynb` |
+
+`sources.toml` lists the file-shaped downloads, their reuse terms and sha256 pins; `data/fetches.jsonl`
+logs every fetch. A file that differs from its pin stops the rule (`sourceledger fetch` exits 3), so a
+changed upstream file never reaches the model unnoticed. After an intended upstream revision, fetch
+without the pin, review the new checksum in the log, and update `sha256` in `sources.toml`. The PDOK
+OGC paging (including the 3D height tiles, whose list depends on the city) and the KNMI hourly POST
+stay on their scripts, because `sourceledger` fetches one fixed URL per source.
+`uv run sourceledger validate` checks the manifest.
 
 PDOK data is licensed under Public Domain Mark 1.0 (BAG, boundaries) and CC BY 4.0 (3D
 Basisvoorziening). I checked the column names of the PDOK 3D height data against a 2025

@@ -193,3 +193,6 @@ data/output/images/*
 # Pipeline-generated outputs and fetched raw data (reproduced, not committed)
 /results/
 data/raw/
+
+# sourceledger build output (copies of the raw downloads)
+data/processed/

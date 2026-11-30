@@ -33,7 +33,7 @@ uv run snakemake --snakefile workflow/two_cities.smk --cores 2 \
 Each city has its own products, logs and benchmarks under `results/two-cities/<city>/`.
 Fetched city inputs and raster outputs stay under `data/raw/two-cities/<city>/`.
 The shared national label export has one provider rule, so the two city jobs cannot download it
-concurrently. One producer downloads the shared Habib archive under `data/raw/habib_uhi/`; two extraction jobs
+concurrently. One producer downloads the shared Habib archive to `data/raw/habib-uhi` through `sourceledger`; two extraction jobs
 only read that ZIP and write separate city rasters. A cold run needs about 4.5 GB for the archive,
 plus the building data and results. Do not put labels or LCA outputs in a public cache.
 
