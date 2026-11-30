@@ -88,9 +88,9 @@ pipeline outputs.
 Vite, React, and TypeScript, with [nivo](https://nivo.rocks) for charts,
 [MapLibre GL](https://maplibre.org) for the map, and [Biome](https://biomejs.dev) for linting and
 formatting. Fonts ([Newsreader](https://fonts.google.com/specimen/Newsreader) and
-[Public Sans](https://public-sans.digital.gov)) are self-hosted. The map uses
-[CARTO](https://carto.com) basemaps (no API key required) and falls back to a plain background if
-tiles cannot load; CARTO and OpenStreetMap credits show when the basemap loads.
+[Public Sans](https://public-sans.digital.gov)) are self-hosted. The map shows neighbourhood data on
+a plain background and requests the [CARTO](https://carto.com) basemap as the map nears the viewport.
+CARTO and OpenStreetMap credits appear when the basemap loads.
 
 [`.github/workflows/dashboard.yml`](../.github/workflows/dashboard.yml) deploys `dist/` to GitHub
 Pages on every push to `main` that touches `dashboard/`. Pull requests run the same build and

@@ -105,7 +105,6 @@ test("320px at 200% root font size keeps tile values inside their tile", async (
 
 test("charts and the map name the selected scenario; changes are announced", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("#map [data-map-idle]")).toBeAttached({ timeout: 30_000 });
   await expect(page.getByRole("img", { name: /^2050 Medium: monthly/ })).toBeVisible();
   await expect(page.getByRole("img", { name: /^2050 Medium: hourly/ })).toBeVisible();
   await expect(page.getByRole("img", { name: /^2050 Medium: distribution/ })).toBeVisible();

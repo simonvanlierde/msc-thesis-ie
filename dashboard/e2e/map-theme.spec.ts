@@ -49,6 +49,8 @@ test("a theme change cancels an obsolete initial map style", async ({ page }) =>
     route.fulfill({ json: style("#000000") }),
   );
   await page.goto("/");
+  // The basemap style is only requested once the map nears the viewport.
+  await page.locator("#map").scrollIntoViewIfNeeded();
   await lightPending;
   await page.getByRole("button", { name: "Switch to dark theme" }).click();
   releaseLight();
@@ -74,4 +76,17 @@ test("a theme change cancels an obsolete initial map style", async ({ page }) =>
   expect(await canvas.evaluate((element, original) => element === original, initialCanvas)).toBe(
     true,
   );
+});
+
+test("the basemap is not requested until the map nears the viewport", async ({ page }) => {
+  const carto: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).hostname.endsWith(".cartocdn.com")) carto.push(request.url());
+  });
+  await page.goto("/");
+  await expect(page.locator("#map canvas")).toBeAttached();
+  await page.waitForTimeout(1000);
+  expect(carto).toEqual([]);
+  await page.locator("#map").scrollIntoViewIfNeeded();
+  await expect.poll(() => carto.length).toBeGreaterThan(0);
 });

@@ -66,6 +66,7 @@ test("captures a screenshot for the README", async ({ page }) => {
   // Wait for the basemap tiles and the polygons to be drawn before capturing. The map marks
   // itself on maplibre's `idle` event; `networkidle` cannot see the WebGL work and never
   // settles while the map is still streaming tiles.
+  await page.locator("#map").scrollIntoViewIfNeeded();
   await page.locator("#map [data-map-idle]").waitFor({ timeout: 20_000 });
 
   // ready() force-opens the disclosure tables so axe can scan them. The figure encloses its
