@@ -19,10 +19,12 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - The RIVM, Habib and KNMI soil downloads no longer have hand-written download code; a changed upstream file stops the pipeline instead of being used.
+- The archives now live at `data/raw/rivm-uhi.zip` and `data/raw/habib-uhi`, and the config keys `rivm_uhi.*` and `habib_uhi.{files_api,archive_file_name,doi,license,source_url}` are gone. To reuse archives from an older checkout without downloading 6.45 GB again, run `uv run sourceledger record habib-uhi data/raw/habib_uhi/UHI_NL.zip` and `uv run sourceledger record rivm-uhi <the zip in data/raw/rivm_uhi/>`; both check the sha256 pin. Then delete the old copies, but keep the extracted `UHImax_*.tif` files.
 - The urban heat island correction cut status quo cooling demand from 1,118 to 527 GWh; the committed `data/output/` files still hold the 2023 results.
 
 ### Fixed
 
+- A rerun no longer deletes and re-downloads the RIVM and Habib archives: the fetch rules keep their output, and sourceledger revalidates it.
 - Keep the pinned paper-numbers test offline even when upstream raw caches are stale.
 - Keep temporal data available when `ResizeObserver` is unavailable.
 - Reject profiler output paths inside the dataset packaging directory before writing files.

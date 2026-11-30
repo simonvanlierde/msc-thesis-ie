@@ -124,7 +124,9 @@ changed upstream file never reaches the model unnoticed. After an intended upstr
 without the pin, review the new checksum in the log, and update `sha256` in `sources.toml`. The PDOK
 OGC paging (including the 3D height tiles, whose list depends on the city) and the KNMI hourly POST
 stay on their scripts, because `sourceledger` fetches one fixed URL per source.
-`uv run sourceledger validate` checks the manifest.
+`uv run sourceledger validate` checks the manifest. `data/fetches.jsonl` is committed on purpose: it
+is the provenance record. sourceledger locks `data/raw/` while it fetches, so run one pipeline per
+checkout at a time; a second fetch fails at once with "another fetch is already running".
 
 PDOK data is licensed under Public Domain Mark 1.0 (BAG, boundaries) and CC BY 4.0 (3D
 Basisvoorziening). I checked the column names of the PDOK 3D height data against a 2025

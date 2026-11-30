@@ -114,6 +114,8 @@ def workflow(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
             "data/input/parameters/presence_load_factors.csv",
             {"thermodynamic_model", "lca", "scenario_overview_figure", "all"},
         ),
+        # An unrelated sources.toml edit must not re-download the GB archives (ancient manifest input).
+        ("sources.toml", set()),
     ],
 )
 def test_reruns_after_dependency_change(workflow: Path, changed: str, expected: set[str]) -> None:
