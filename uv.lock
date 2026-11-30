@@ -346,6 +346,7 @@ dependencies = [
     { name = "scipy" },
     { name = "seaborn" },
     { name = "snakemake" },
+    { name = "sourceledger" },
     { name = "tqdm" },
 ]
 
@@ -380,6 +381,7 @@ requires-dist = [
     { name = "scipy", specifier = ">=1.18.1" },
     { name = "seaborn", specifier = ">=0.13.2" },
     { name = "snakemake", specifier = ">=9.26.1" },
+    { name = "sourceledger", specifier = ">=0.6.0" },
     { name = "tqdm", specifier = ">=4.70.0" },
 ]
 
@@ -2044,6 +2046,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/82/77/d59ca6aa338bdd8d880234d15b7c466cb176e44502899a9df81ba2e13cd0/soupsieve-4.1.3.tar.gz", hash = "sha256:13f70186c8f40bf8d0ff7bbab09a18fb149600b465269207b5e5b588f55fda08", size = 181564, upload-time = "2026-11-20T12:58:27.613Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f6/f7/be207468cac6ad79389f36cf1fce4f2836960df91659979ec486c727bb2e/soupsieve-4.1.3-py3-none-any.whl", hash = "sha256:7a390d1a57d1ab7bb228531e9b8a750a5ebf87db774e0ef6faeeac057d22a5bf", size = 59792, upload-time = "2026-11-20T12:58:26.459Z" },
+]
+
+[[package]]
+name = "sourceledger"
+version = "0.6.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/3f/9c/7067c45d4698bb10919874befdae2fb7c7ce254bce109e76f3b7d374712d/sourceledger-0.6.0.tar.gz", hash = "sha256:a884359a23559fbfb1da19f79b244758d23f03fc63934689b25cf1c1b97c9960", size = 65147, upload-time = "2026-11-15T22:50:00.238Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/51/75/f91df713c07704d51e37097378b0784acbc2559875e440fb1980be913412/sourceledger-0.6.0-py3-none-any.whl", hash = "sha256:2c8046b13a842d80dae8bbf4c8a32e4c9c1893625c51fdfe7c5eb6958b8cd4f9", size = 70112, upload-time = "2026-11-15T22:49:58.894Z" },
 ]
 
 [[package]]

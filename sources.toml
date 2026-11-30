@@ -1,0 +1,46 @@
+#:schema https://raw.githubusercontent.com/simonvanlierde/sourceledger/v0.7.0/src/sourceledger/sources.schema.json
+# File-shaped inputs, fetched by the Snakefile rules through `sourceledger fetch --only <id>`.
+# PDOK OGC paging (boundary, BAG, 3D height tiles, CBS) and the KNMI hourly POST stay on their
+# scripts: sourceledger fetches one fixed URL per source.
+
+[[source]]
+id = "rivm-uhi"
+name = "RIVM urban heat island effect, national raster"
+status = "implemented"
+url = "https://data.rivm.nl/data/ank/Stedelijk_hitte_eiland_effect_01062022_v2.zip"
+vintage = "2022-06-01 v2"
+terms = "CC BY 4.0 (RIVM / Atlas Natuurlijk Kapitaal)"
+terms_url = "https://nationaalgeoregister.nl/geonetwork/srv/dut/catalog.search#/metadata/c9aa9109-3f32-4f65-84e5-bb1c9ebdfbec"
+license = "CC-BY-4.0"
+redistribute = true
+format = "file"
+sha256 = "1dc86369c14cd715b89cfb6cf95bd68b4d652379924bf53ea87f5e60abd1ec6b"
+max_bytes = 3221225472
+timeout_s = 3600
+
+[[source]]
+id = "habib-uhi"
+name = "Habib et al. (2025) UHI_NL, national UHImax rasters"
+status = "implemented"
+url = "https://data.4tu.nl/file/0159bc0e-3ab9-42b6-8b12-ad3b2294face/64f16811-76f0-4f08-963d-07a29cbf81c7"
+vintage = "4TU record 10.4121/0159bc0e-3ab9-42b6-8b12-ad3b2294face"
+terms = "CC BY-SA 4.0 (attribution required in the data statement)"
+terms_url = "https://doi.org/10.4121/0159bc0e-3ab9-42b6-8b12-ad3b2294face"
+license = "CC-BY-SA-4.0"
+redistribute = true
+format = "file"
+sha256 = "befd12787746b35033711825e985ccddbf7eaaf468ac4ab40d8fdb5289bd2cf6" # md5 matches the 4TU files API
+max_bytes = 6442450944
+timeout_s = 7200
+
+[[source]]
+id = "knmi-soil"
+name = "KNMI soil temperatures, De Bilt (station 260)"
+status = "implemented"
+url = "https://cdn.knmi.nl/knmi/map/page/klimatologie/gegevens/bodemtemps/bodemtemps_260.zip"
+vintage = "rolling, updated daily"
+terms = "CC BY 4.0 (KNMI open data)"
+terms_url = "https://www.knmi.nl/over-het-knmi/open-data"
+license = "CC-BY-4.0"
+redistribute = true
+format = "file"
