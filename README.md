@@ -64,10 +64,10 @@ current pipeline inputs; an updated dataset release is not yet published.
 ```bash
 git clone https://github.com/simonvanlierde/msc-thesis-ie.git
 cd msc-thesis-ie
-uv sync --locked                                           # Python environment from uv.lock
-uv run snakemake --configfile config/smoke.yaml --cores 4  # smoke run on Schiermonnikoog -> results/smoke/
-uv run snakemake --cores 4                                 # full Hague scenarios + overview figure -> results/
-uv run --with jupyterlab jupyter lab                       # open main.ipynb and gis.ipynb
+uv sync --locked                                             # Python environment from uv.lock
+uv run snakemake --configfile config/smoke.yaml --cores all  # smoke run on Schiermonnikoog -> results/smoke/
+uv run snakemake --cores all                                 # full Hague scenarios + overview figure -> results/
+uv run --with jupyterlab jupyter lab                         # open main.ipynb and gis.ipynb
 ```
 
 A successful smoke run writes scenario CSVs and geodata under `results/smoke/` without touching

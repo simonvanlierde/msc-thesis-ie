@@ -17,10 +17,21 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).parents[1]
 REFERENCE_RESULTS_DIR = REPO_ROOT / "data/output"
 PINNED = REPO_ROOT / "tests/paper_numbers_pinned.json"
 SCENARIOS = ["SQ", "2030", "2050_L", "2050_M", "2050_H"]
+
+
+def _flat(node: object, path: str = "") -> dict[str, object]:
+    """Flatten nested JSON to {path: leaf}; approx() rejects nested dicts."""
+    if isinstance(node, dict):
+        return {k: v for key, child in node.items() for k, v in _flat(child, f"{path}/{key}").items()}
+    if isinstance(node, list):
+        return {k: v for i, child in enumerate(node) for k, v in _flat(child, f"{path}/{i}").items()}
+    return {path: node}
 
 
 def test_snakemake_paper_numbers_matches_pinned_json(tmp_path: Path) -> None:
@@ -53,5 +64,5 @@ def test_snakemake_paper_numbers_matches_pinned_json(tmp_path: Path) -> None:
         timeout=30,
     )
 
-    # Exact: same CSVs and the locked numpy/pandas give the same floats, so even a last-digit edit fails.
-    assert json.loads(output.read_text()) == json.loads(PINNED.read_text())
+    # rel=1e-9: summation order shifts floats at ~1e-15 relative across dependency bumps.
+    assert _flat(json.loads(output.read_text())) == pytest.approx(_flat(json.loads(PINNED.read_text())), rel=1e-9)

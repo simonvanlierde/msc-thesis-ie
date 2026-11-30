@@ -22,14 +22,14 @@ function buildSteps(d: ScenariosData): Step[] {
   return [
     {
       title: "Heat builds up indoors",
-      body: "Sun through windows, warm outdoor air, people, and appliances add heat to every building. The model tracks this hour by hour; any heat that pushes a building above its comfort limit (25 °C today) becomes cooling demand. Dense urban streets stay warmer than rural areas (the urban heat island). Using a 5 m air-temperature map of The Hague (Habib et al., 2025), each building gets a local extra-heat ceiling (typically +2.9 to +4.3 °C, up to +5.7 °C), strongest on calm, clear nights.",
+      body: "Buildings gain heat from sun, warm outdoor air, people, and appliances. An hourly heat balance per building turns whatever passes the comfort limit (25 °C today) into cooling demand. From a 5 m air-temperature map of The Hague (Habib et al., 2025), each building gets a local urban-heat-island ceiling (mostly +2.9 to +4.3 °C, up to +5.7 °C), strongest on calm, clear nights.",
       fig: "+3.7 °C",
       figCap: "median urban heat island ceiling across Hague buildings (calm, clear nights)",
       flow: `${num(t.E_cooling_kWh / 1e6, 0)} GWh of cooling demand a year`,
     },
     {
       title: "Passive measures and active cooling",
-      body: "Shading, ventilation, and building fabric avoid or release part of the heat without machinery. The rest requires active cooling, split across six technologies: portable ACs, split units, chillers, and air-, ground-, and water-source heat pumps.",
+      body: "Shading, ventilation, and building fabric avoid or release part of the heat passively. The rest takes active cooling: portable ACs, split units, chillers, and air-, ground-, and water-source heat pumps.",
       fig: "6",
       figCap: "active cooling technologies in the model",
       flow: "cooling demand split across technologies",
@@ -43,21 +43,21 @@ function buildSteps(d: ScenariosData): Step[] {
     },
     {
       title: "Only cooled buildings draw power",
-      body: "Most homes have no active cooling. The model multiplies electricity demand by the share of floor area with installed equipment, per building type, to estimate what the city actually draws from the grid.",
+      body: "Most homes have no active cooling, so the model scales electricity by the share of floor area with installed equipment, per building type.",
       fig: "15%",
       figCap: "of residential floor area has cooling today, vs 73% of office floor area",
       flow: `${num(t.electricity_kWh / 1e6, 0)} GWh of electricity drawn a year`,
     },
     {
       title: "Electricity produces emissions",
-      body: "Generating that electricity emits greenhouse gases. How clean the grid becomes is the largest lever between the 2050 paths. This page tracks climate impact; the thesis also assessed material and resource depletion.",
+      body: "Generating that electricity emits greenhouse gases; grid cleanliness is the largest lever between the 2050 paths. This page tracks climate impact; the thesis also assessed resource depletion.",
       fig: pct(ghg.electricity, ghgTotal, 0),
       figCap: "of today's cooling emissions come from grid electricity",
       flow: `${num(ghg.electricity / 1e6, 1)} kt CO₂-eq from the grid`,
     },
     {
       title: "Equipment and refrigerants add more",
-      body: `Manufacturing, installing, and disposing of machines adds embodied emissions, and refrigerant leaks add another ${pct(ghg.refrigerant_leaks, ghgTotal, 0)} of today's total. Equipment capacity is sized to cover 98% of cooling hours each year, leaving the hottest 2% of hours uncapped.`,
+      body: `Making, installing, and disposing of machines adds embodied emissions, plus refrigerant leaks (another ${pct(ghg.refrigerant_leaks, ghgTotal, 0)} of today's total). Capacity scales with peak demand, covering 98% of cooling hours each year.`,
       fig: "98%",
       figCap: "of hours installed cooling capacity is sized to cover",
     },

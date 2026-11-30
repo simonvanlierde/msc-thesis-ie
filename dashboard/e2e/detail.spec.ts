@@ -25,7 +25,8 @@ test("all plotted data has a table that follows the selected quantity", async ({
   const cooling = temporal.by_scenario["2050_M"].heatwave.series.residential[0];
   const text = (n: number) => n.toLocaleString("en-GB", { maximumFractionDigits: 3 });
   await expect(firstValue).toHaveText(text(cooling));
-  await page.locator("#when").getByRole("radio", { name: "Electricity use" }).check();
+  // Click the visible label: the radio itself is a 1px transparent box under it.
+  await page.locator("#when label", { hasText: "Electricity use" }).click();
   await expect(hourly.locator("caption")).toContainText("Electric power");
   await expect(firstValue).toHaveText(
     text(cooling * elecFactors(scenarios.scenarios["2050_M"].archetypes).residential),

@@ -307,6 +307,22 @@ def test_calc_cooling_demand_metrics_for_df_is_chunk_invariant(
     assert np.allclose(unchunked["P_cooling_peak_98th_percentile_kW"], chunked["P_cooling_peak_98th_percentile_kW"])
 
 
+def test_calc_cooling_demand_metrics_for_df_is_thread_invariant(
+    building: pd.Series,
+    time_series_full_year: dict,
+    global_parameters: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Chunks run on a thread pool; results must come back in building order and bit-for-bit equal.
+    stock = pd.DataFrame([building.to_dict() | {"volume_m3": 900.0 * (1 + i)} for i in range(7)])
+    monkeypatch.setattr("cdm.thermodynamic.MAX_CHUNK_CELLS", 8760 * 2)  # four chunks
+
+    serial = calc_cooling_demand_metrics_for_df(stock.copy(), time_series_full_year, global_parameters, workers=1)
+    threaded = calc_cooling_demand_metrics_for_df(stock.copy(), time_series_full_year, global_parameters, workers=3)
+
+    pd.testing.assert_frame_equal(serial, threaded)
+
+
 def test_heat_flows_stay_float32_and_reductions_accumulate_in_float64(
     buildings: pd.DataFrame,
     time_series_full_year: dict,

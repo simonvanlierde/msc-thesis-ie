@@ -2,7 +2,7 @@
 
 This dashboard shows the current cooling-demand model results for The Hague: annual cooling demand,
 electricity use, and life-cycle greenhouse-gas emissions across today's baseline (status quo, SQ),
-2030, and three 2050 scenarios. A map colours the city's 112 neighbourhoods (CBS *buurten*),
+2030, and three 2050 scenarios. A map colours the city's 112 neighbourhoods (CBS _buurten_),
 time-series charts show monthly demand and the hottest week hour by hour, and stacked bars split
 life-cycle climate emissions by stage.
 
@@ -32,11 +32,11 @@ missing.
 Three build scripts (`scripts/*.py`) turn the pipeline outputs under `results/` into web-ready JSON
 and GeoJSON:
 
-| Script | Output | Source | Notes |
-| --- | --- | --- | --- |
-| `build_scenarios.py` | `public/data/scenarios.json` (~47 kB) | `results/CDM_results_*.csv` | Per-archetype cooling and LCA totals for all 5 scenarios. Self-checks The Hague's office shares (11% area, 54% demand, 79% GHG). |
-| `build_choropleth.py` | `public/data/cooling_by_buurt.geojson` (~127 kB) | `results/geodata/` GPKGs + CBS *buurten* | 64,393 buildings aggregated to 112 neighbourhoods by centroid, simplified, and reprojected to WGS84. Matches SQ archetype totals to 0.00%. |
-| `build_temporal.py` | `public/data/temporal.json` (~33 kB) | `results/geodata/` GPKGs + weather/parameter CSVs | Runs the hourly heat-balance model on a stratified sample of 3,638 buildings per scenario over 2021–2025 weather and exports the hottest week hour by hour. Scaled per building use (residential and office) to citywide totals, including projected stock changes. |
+| Script                | Output                                           | Source                                            | Notes                                                                                                                                                                                                                                                               |
+| --------------------- | ------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `build_scenarios.py`  | `public/data/scenarios.json` (~47 kB)            | `results/CDM_results_*.csv`                       | Per-archetype cooling and LCA totals for all 5 scenarios. Self-checks The Hague's office shares (11% area, 54% demand, 79% GHG).                                                                                                                                    |
+| `build_choropleth.py` | `public/data/cooling_by_buurt.geojson` (~127 kB) | `results/geodata/` GPKGs + CBS _buurten_          | 64,393 buildings aggregated to 112 neighbourhoods by centroid, simplified, and reprojected to WGS84. Matches SQ archetype totals to 0.00%.                                                                                                                          |
+| `build_temporal.py`   | `public/data/temporal.json` (~33 kB)             | `results/geodata/` GPKGs + weather/parameter CSVs | Runs the hourly heat-balance model on a stratified sample of 3,638 buildings per scenario over 2021–2025 weather and exports the hottest week hour by hour. Scaled per building use (residential and office) to citywide totals, including projected stock changes. |
 
 To rebuild all three files from a current pipeline run in `results/`, run Snakemake from the
 repository root (which also fetches neighbourhood boundaries from CBS, Statistics Netherlands):

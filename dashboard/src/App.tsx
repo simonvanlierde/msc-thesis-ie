@@ -244,10 +244,6 @@ export function App() {
               <p>
                 <a href={`${import.meta.env.BASE_URL}accessibility.html`}>Accessibility</a>
               </p>
-              <p className="note">
-                Current model run (2025 building data, 2021–2025 KNMI weather, 2025 Dutch grid,
-                Habib et al. 2025 urban heat island). Numbers differ from the published 2024 thesis.
-              </p>
             </footer>
           </>
         )}

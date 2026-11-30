@@ -90,6 +90,7 @@ def run_cooling_demand(args: argparse.Namespace) -> None:
         buildings,
         time_series,
         global_parameters,
+        workers=args.workers,
     )
 
     output_path = Path(args.output)
@@ -136,6 +137,11 @@ def parse_args() -> argparse.Namespace:
     cooling.add_argument("--weather-csv", required=True)
     cooling.add_argument("--output", required=True)
     cooling.add_argument("--output-layer", required=True)
+    cooling.add_argument(
+        "--workers",
+        type=int,
+        help="threads computing building chunks at once (default: every core this process may use)",
+    )
     cooling.set_defaults(func=run_cooling_demand)
 
     lca = subparsers.add_parser("lca")

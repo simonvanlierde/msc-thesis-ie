@@ -48,16 +48,16 @@ describe("useTheme", () => {
   });
 });
 
-describe("useInView", () => {
-  function Reveal() {
-    const [ref, inView] = useInView<HTMLDivElement>();
-    return (
-      <div ref={ref} data-testid="el">
-        {String(inView)}
-      </div>
-    );
-  }
+function Reveal() {
+  const [ref, inView] = useInView<HTMLDivElement>();
+  return (
+    <div ref={ref} data-testid="el">
+      {String(inView)}
+    </div>
+  );
+}
 
+describe("useInView", () => {
   it("flips once on entry, then stops observing", () => {
     const observers = stubIntersectionObserver();
     render(<Reveal />);

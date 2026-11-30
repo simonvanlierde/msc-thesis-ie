@@ -14,9 +14,16 @@ const HOUSEHOLD_KWH = 2500; // average Dutch household electricity use per year 
 const CAR_KG_CO2 = 2000; // average Dutch petrol car: ~12,000 km/yr at ~170 g CO2/km
 const MODELLED_RESIDENTS = 486143; // residential population in the SQ model stock
 
+/** Split a formatted quantity ("527.2 GWh") into its number and unit, so the unit can be set smaller. */
+const split = (q: string) => {
+  const i = q.indexOf(" ");
+  return { value: q.slice(0, i), unit: q.slice(i + 1) };
+};
+
 interface Tile {
   id: string;
   value: string;
+  unit: string;
   label: string;
   more: string;
 }
@@ -36,25 +43,26 @@ export function TodayHero({ data }: Props) {
   const tiles: Tile[] = [
     {
       id: "demand",
-      value: gwh(s.totals.E_cooling_kWh),
+      ...split(gwh(s.totals.E_cooling_kWh)),
       label: "Cooling demand / year",
       more: `Total heat The Hague's buildings would need to remove to stay below 25 °C (about ${num(demandIntensity, 0)} kWh per m² of floor area across the city). Because most homes have no active cooling, over half of this demand goes unmet.`,
     },
     {
       id: "electricity",
-      value: gwh(s.totals.electricity_kWh),
+      ...split(gwh(s.totals.electricity_kWh)),
       label: "Electricity for cooling / year",
       more: `Electricity drawn by the cooling equipment installed today: roughly the annual electricity use of ${num(Math.round(elecHouseholds / 1000) * 1000)} Dutch households. Demand clusters on the hottest afternoons, adding peak load to a constrained grid.`,
     },
     {
       id: "ghg",
-      value: ktCO2(s.totals.GHG_emissions_total_kgCO2eq),
+      ...split(ktCO2(s.totals.GHG_emissions_total_kgCO2eq)),
       label: "Life-cycle emissions / year",
       more: `Greenhouse gases across the full life cycle of cooling: generating electricity (85%), refrigerant leaks (12%), and making and scrapping the machines (3%). That equals the yearly exhaust of about ${num(Math.round(cars / 1000) * 1000)} petrol cars, or ~${num(ghgPerResident, 0)} kg CO₂-eq per modelled resident.`,
     },
     {
       id: "unmet",
       value: "54%",
+      unit: "",
       label: "Of cooling demand goes unmet",
       more: "In the model's baseline, about 85% of Hague homes have no active cooling, so 283 GWh of heat stays indoors as discomfort, strongest in dense central neighbourhoods where the urban heat island peaks. As home cooling spreads, that unmet demand turns into electricity use and emissions.",
     },
@@ -99,7 +107,10 @@ export function TodayHero({ data }: Props) {
               aria-expanded={isOpen}
               onClick={() => setOpen(isOpen ? null : t.id)}
             >
-              <span className="tile__value">{t.value}</span>
+              <span className="tile__value">
+                {t.value}
+                <span className="tile__unit"> {t.unit}</span>
+              </span>
               <span className="tile__label">{t.label}</span>
               {isOpen && <span className="tile__more">{t.more}</span>}
               <span className="tile__hint">{isOpen ? "Show less ▴" : "How much is that? ▾"}</span>

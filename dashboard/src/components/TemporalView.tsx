@@ -253,9 +253,9 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         When cooling is needed <span className="h-scenario">· {rowLabel(scenario)}</span>
       </h2>
       <p className="lede">
-        Monthly cooling energy across a typical year (2021–2025 weather) and hourly power during the
-        hottest week of the record ({hwWeek}), using {rowLabel(scenario)} climate and comfort
-        assumptions scaled to the scenario's annual totals.
+        Monthly cooling energy across a typical year ({temporal.meta.weather_years} weather) and
+        hourly power during the hottest week of the record ({hwWeek}), using the chosen scenario's
+        climate and comfort assumptions scaled to its annual totals.
       </p>
 
       <div className="viewctl">
@@ -313,8 +313,7 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         </div>
         <Legend items={useLegend} title="Building use" />
         <figcaption>
-          {isElec ? "Electricity for cooling" : "Cooling energy"} by month · typical year ·{" "}
-          {rowLabel(scenario)}.
+          {isElec ? "Electricity for cooling" : "Cooling energy"} by month · typical year.
         </figcaption>
       </figure>
 
@@ -356,9 +355,8 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         </div>
         <Legend items={useLegend} title="Building use" />
         <figcaption>
-          Hourly {isElec ? "electric" : "cooling"} power · heatwave of {hwWeek} ·{" "}
-          {rowLabel(scenario)}. {USE_LABEL[peak.use] ?? peak.use} peak: {num(peak.y, 3)} GW at{" "}
-          {peak.x}.
+          Hourly {isElec ? "electric" : "cooling"} power · heatwave of {hwWeek}.{" "}
+          {USE_LABEL[peak.use] ?? peak.use} peak: {num(peak.y, 3)} GW at {peak.x}.
         </figcaption>
       </figure>
 

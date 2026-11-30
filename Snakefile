@@ -512,10 +512,12 @@ rule thermodynamic_model:
         f"{LOG_DIR}/thermodynamic_model_{{scenario}}.log",
     benchmark:
         f"{BENCHMARK_DIR}/thermodynamic_model_{{scenario}}.tsv"
-    threads: 1
+    # Chunk threads: 4 gave 2.6x on 64k buildings, 12 only 2.9x (memory-bandwidth bound).
+    threads: 4
     shell:
         """
         python scripts/run_cdm_stage.py cooling-demand \
+          --workers {threads} \
           --scenario {wildcards.scenario} \
           --buildings {input.buildings} \
           --buildings-layer {params.buildings_layer} \
