@@ -14,6 +14,7 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An unpublished open-input dataset builder with schemas, attribution and checksums.
 - A Python 3.15 runtime, a two-city (Oegstgeest, Voorschoten) pipeline prototype and a sensitivity and packaging profiling script.
 - Dashboard data tables for neighbourhoods and hourly heatwave values.
+- Neighbourhood search box on the dashboard map to jump to, highlight, and read any neighbourhood's value.
 - A `sources.toml` that pins the RIVM and Habib urban heat island archives by sha256 and lists the KNMI soil-temperature zip; the Snakefile fetches them through `sourceledger fetch`.
 
 ### Changed
