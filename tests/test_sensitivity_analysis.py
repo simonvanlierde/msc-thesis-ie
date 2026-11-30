@@ -19,7 +19,14 @@ from cdm.sensitivity_analysis import (
     run_SA_for_variable_in_global_parameters,
 )
 from cdm.time_series import get_raw_weather_data
-from scripts.run_sensitivity import PARAMETER_DIR, PARAMETERS_TOML, build_static_parameters
+from scripts.run_sensitivity import (
+    PARAMETER_DIR,
+    PARAMETERS_TOML,
+    SASpec,
+    _global_sensitivity_pool,
+    _run_parallel_global_sweep,
+    build_static_parameters,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -103,3 +110,22 @@ def test_impact_only_sweep_matches_full_recompute(
     assert pool.call_args_list == [call(max_workers=1)] * 3
 
     pd.testing.assert_frame_equal(hoisted, recomputed)
+
+
+def test_parallel_sweep_keeps_serial_values_and_order(two_building_static_parameters: dict) -> None:
+    static = two_building_static_parameters
+    static["workers"] = 1
+    spec = SASpec("T_thresh_C", "global", 23, 26)
+    expected = run_SA_for_variable_in_global_parameters(
+        spec.variable_name,
+        spec.start,
+        spec.end,
+        static["global_parameters"],
+        static,
+        3,
+    )
+    with _global_sensitivity_pool(static, 2) as pool:
+        result = _run_parallel_global_sweep(spec, 3, pool)
+
+    # Parallel workers evaluate the same deterministic model without changing the result row order.
+    pd.testing.assert_frame_equal(result, expected, rtol=1e-12, atol=1e-12)

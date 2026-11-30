@@ -35,6 +35,7 @@
     "requests>=2.34.2",
     "rasterio>=1.5.1",
     "rasterstats>=0.21.0",
+    "salib>=1.6.0",
     "scipy>=1.18.1",
     "seaborn>=0.13.2",
     "snakemake>=9.26.1",
