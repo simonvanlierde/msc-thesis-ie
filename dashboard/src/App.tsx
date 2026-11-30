@@ -135,8 +135,8 @@ export function App() {
             </button>
           </h1>
           <div id="city-pop" popover="auto" className="citypop">
-            <strong>The Hague only, for now.</strong> The same open pipeline can run for another
-            Dutch municipality by changing its name in the configuration.
+            <strong>The Hague only.</strong> The open model pipeline can also run for other Dutch
+            municipalities using a city configuration profile (see the repository docs).
           </div>
           <nav aria-label="Sections">
             {NAV.map((n) => (
@@ -166,13 +166,13 @@ export function App() {
       <main id="main">
         {failed && (
           <div className="errbox wrap" role="alert">
-            <p>The thesis data didn't load. Check your connection and try again.</p>
+            <p>Could not load the model results. Check your connection and try again.</p>
             <button type="button" className="iconbtn" onClick={load}>
               Try again
             </button>
           </div>
         )}
-        {!(data || failed) && <p className="loading wrap">Loading thesis results…</p>}
+        {!(data || failed) && <p className="loading wrap">Loading model results…</p>}
 
         {data && (
           <>
@@ -188,11 +188,10 @@ export function App() {
             />
 
             <Act id="detail" variant="detail" labelledBy="detail-h">
-              <h2 id="detail-h">Where, when, and what it costs the climate</h2>
+              <h2 id="detail-h">Where, when, and what drives the emissions</h2>
               <p className="lede">
-                The full picture behind the headline: where cooling concentrates across the city,
-                how demand moves through the day and year, and what makes up its climate impact, all
-                for the path you chose above.
+                Where cooling demand concentrates across The Hague, when demand peaks, and which
+                life-cycle stages cause emissions for the scenario you selected.
               </p>
 
               {/* The fork's choice, kept switchable while deep in the detail views. Unlike the
@@ -233,19 +232,22 @@ export function App() {
 
             <footer className="colophon wrap">
               <p>
-                Data: bottom-up cooling-demand and life-cycle model of The Hague building stock (BAG
-                geospatial data · hourly heat-balance · LCA). MSc Industrial Ecology thesis, Leiden
-                University &amp; TU Delft.{" "}
-                <a href="https://doi.org/10.5281/zenodo.8344580">Dataset (Zenodo)</a> ·{" "}
+                Built from my MSc Industrial Ecology model of The Hague's building stock (Leiden
+                University &amp; TU Delft): Dutch building register (BAG), hourly heat-balance
+                model, and life-cycle assessment.{" "}
                 <a href="https://repository.tudelft.nl/record/uuid:32222863-536f-464a-b8c6-6c2283a7249a">
-                  Thesis
-                </a>
-                .
+                  2024 thesis
+                </a>{" "}
+                · <a href="https://doi.org/10.5281/zenodo.8344580">2024 dataset (Zenodo)</a> ·{" "}
+                <a href="https://github.com/simonvanlierde/msc-thesis-ie">Model code (GitHub)</a>.
               </p>
               <p>
                 <a href={`${import.meta.env.BASE_URL}accessibility.html`}>Accessibility</a>
               </p>
-              <p className="note">{data.scenarios.meta.source}</p>
+              <p className="note">
+                Current model run (2025 building data, 2021–2025 KNMI weather, 2025 Dutch grid,
+                Habib et al. 2025 urban heat island). Numbers differ from the published 2024 thesis.
+              </p>
             </footer>
           </>
         )}

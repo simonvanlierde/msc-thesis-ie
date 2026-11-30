@@ -14,7 +14,8 @@
 
 This is the model behind my MSc Industrial Ecology thesis (Leiden University & TU Delft). It
 estimates how much cooling the buildings of The Hague need, and what that cooling costs in
-electricity, greenhouse-gas emissions and materials, today and in scenarios for 2030 and 2050.
+electricity, greenhouse-gas emissions, and materials, today and across illustrative scenarios for
+2030 and 2050.
 
 **[Open the live dashboard →](https://simonvanlierde.com/msc-thesis-ie/)**
 
@@ -22,65 +23,85 @@ electricity, greenhouse-gas emissions and materials, today and in scenarios for 
 
 ## Key findings
 
-These are the results of the current model, and the dashboard shows the same ones. The model uses
-weather from 2021–2025 with the urban heat island added, and the carbon intensity of the 2025
-electricity grid. `scripts/paper_numbers.py` prints these numbers from `results/`. The 2023 thesis
-used older weather and grid data, so its numbers differ.
+These numbers come from the current model run, and the dashboard shows the same dataset. The
+current run uses 2025 building data, 2021–2025 weather with an air-temperature urban heat island
+map (Habib et al., 2025), and the 2025 Dutch electricity grid (262 g CO₂-eq/kWh).
+`scripts/paper_numbers.py` prints the same metrics from `results/`. The published 2024 thesis (and
+the archived files in `data/output/`) used older 2018–2022 weather, an older grid, and a
+surface-temperature heat-island method, so its numbers differ.
 
 ![Cooling demand and emissions across scenarios](docs/scenario_overview.png)
 
-- The Hague needs about **527 GWh** of cooling a year. Offices have only **11%** of the floor
-  area, but they use **54%** of that cooling and cause **79%** of the greenhouse-gas emissions
-  from cooling.
-- An estimated **54%** of the cooling demand is not met today. The gap is worst in the
-  lower-income neighbourhoods, where the heat island is strongest.
-- By 2050, cooling demand changes by **−7%** in the low scenario and by **+79%** in the high
-  one, compared with today (**+24%** in the middle one). Emissions fall in every 2050 scenario
-  except the high one, where they rise by **76%**.
+- The Hague needs **527 GWh** of cooling a year today. Offices make up **11%** of the floor area,
+  but they account for **54%** of cooling demand and **79%** of cooling emissions.
+- About **54%** of cooling demand goes unmet today because most homes (~85% in the model baseline)
+  have no active cooling.
+- Across the three 2050 scenarios, cooling demand shifts by **−7%** (Low, combining 26 °C adaptive
+  comfort with 43% less old office floor area), **+24%** (Medium), and **+79%** (High). Emissions
+  fall in 2050 Low (**−86%**) and Medium (**−73%**) as the grid cleans up, but rise **+76%** in
+  2050 High, while equipment material-depletion impacts roughly triple across all 2050 paths.
 
 ## How the model works
 
-The model sorts the buildings in the Dutch BAG register into archetypes, runs an hourly
-heat-balance model on each one with KNMI weather, and estimates the life-cycle impacts on climate
-change, abiotic resource depletion and crustal scarcity, from both the electricity the cooling
-uses and the cooling equipment itself. The
-[thesis](https://repository.tudelft.nl/record/uuid:32222863-536f-464a-b8c6-6c2283a7249a) has the
-full method and discussion.
+The model sorts ~64,000 buildings from the Dutch building register (BAG) into archetypes, runs an
+hourly heat-balance model on each building with Royal Netherlands Meteorological Institute (KNMI)
+weather and a 5 m urban heat island raster, and estimates life-cycle impacts on climate change,
+abiotic resource depletion, and crustal scarcity for both operational electricity and cooling
+equipment. The
+[2024 thesis](https://repository.tudelft.nl/record/uuid:32222863-536f-464a-b8c6-6c2283a7249a)
+documents the equations and assumptions in full.
 
 ## Quick start
 
-The 2023 thesis input datasets are on Zenodo
-([10.5281/zenodo.8344580](https://doi.org/10.5281/zenodo.8344580)), not in this repository. They do not match the current pipeline inputs; a new dataset version is not yet released. The
-Snakemake pipeline can also fetch them from the official PDOK APIs (the Dutch government's
-geodata service).
+The Snakemake pipeline fetches current inputs from PDOK (the Dutch public geodata service), KNMI,
+4TU.ResearchData, and EP-Online (the Dutch building energy-label register). Running either the
+smoke profile or the full model requires a free `EP_ONLINE_API_KEY` in `.env` (see
+[docs/pipeline.md](docs/pipeline.md)) and downloads about 6 GB once (~1.5 GB energy-label CSV and
+~4.5 GB national heat-island archive, cached under `data/raw/`). The archived 2024 thesis dataset
+on Zenodo ([10.5281/zenodo.8344580](https://doi.org/10.5281/zenodo.8344580)) does not match the
+current pipeline inputs; an updated dataset release is not yet published.
 
 ```bash
 git clone https://github.com/simonvanlierde/msc-thesis-ie.git
 cd msc-thesis-ie
-uv sync                                                    # locked environment from uv.lock
-uv run snakemake --configfile config/smoke.yaml --cores 4  # fast end-to-end check (minutes)
-uv run snakemake --cores 4                                 # scenario results + overview figure
+uv sync --locked                                           # Python environment from uv.lock
+uv run snakemake --configfile config/smoke.yaml --cores 4  # smoke run on Schiermonnikoog -> results/smoke/
+uv run snakemake --cores 4                                 # full Hague scenarios + overview figure -> results/
 uv run --with jupyterlab jupyter lab                       # open main.ipynb and gis.ipynb
 ```
 
-- [docs/pipeline.md](docs/pipeline.md): the pipeline, its opt-in targets, the container, the city
-  and weather settings, and the EP-Online key.
-- [docs/development.md](docs/development.md): repository layout, checks and git hooks.
-- [dashboard/README.md](dashboard/README.md): the dashboard's data, accessibility and deploy.
+A successful smoke run writes scenario CSVs and geodata under `results/smoke/` without touching
+`results/` or `data/output/`.
+
+- [docs/pipeline.md](docs/pipeline.md): pipeline rules, opt-in targets, Docker container, city and
+  weather settings, and the EP-Online key setup.
+- [docs/development.md](docs/development.md): repository layout, checks, benchmarks, and git hooks.
+- [dashboard/README.md](dashboard/README.md): dashboard data builders, caveats, accessibility, and
+  deploy.
 
 ## Development
 
-Install [uv](https://docs.astral.sh/uv/), [just](https://just.systems/), Node.js 26 and the pnpm version in `dashboard/package.json`.
-From the repository root:
+To run the Python checks and test suite without installing Node, install
+[uv](https://docs.astral.sh/uv/) and run from the repository root:
 
 ```sh
 uv sync --locked
+uv run --locked ruff check .
+uv run --locked ty check
+uv run --locked --group dataset pytest
+```
+
+The test suite covers the heat-balance physics, UHI scaling, life-cycle calculations, and pinned
+numerical checks. To run the full repository suite including the dashboard, also install
+[just](https://just.systems/), Node.js 26, and the pnpm version listed in `dashboard/package.json`:
+
+```sh
 pnpm -C dashboard install --frozen-lockfile
 just check
 ```
 
-The [development guide](docs/development.md) describes hooks, benchmarks and figure generation.
-[CONTRIBUTING.md](.github/CONTRIBUTING.md) covers pull requests and bug reports.
+See [docs/development.md](docs/development.md) for hooks, benchmarks, and figure generation, and
+[CONTRIBUTING.md](.github/CONTRIBUTING.md) for pull requests and bug reports.
 
 ## Citation
 

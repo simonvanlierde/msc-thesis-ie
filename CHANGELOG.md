@@ -18,6 +18,7 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - The urban heat island correction cut status quo cooling demand from 1,118 to 527 GWh; the committed `data/output/` files still hold the 2023 results.
+- Updated dashboard copy, social card, and READMEs to match the current model outputs (12-fold 2050 emissions spread, 64,393 buildings, Habib et al. 2025 urban heat island figures) and clarify data provenance, scenario trade-offs, and smoke-run requirements.
 
 ### Fixed
 

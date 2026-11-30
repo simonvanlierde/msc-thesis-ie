@@ -172,8 +172,8 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
         Where cooling is needed <span className="h-scenario">· {scenarioLabel(scenario)}</span>
       </h2>
       <p className="lede">
-        The cooling demand of ~59,000 individual buildings, added up for each of the city's 112
-        neighbourhoods. Darker means more cooling.
+        Cooling demand for ~64,000 individual buildings, summed across The Hague's 112
+        neighbourhoods. Darker means higher cooling demand.
       </p>
 
       <div className="viewctl">
@@ -184,6 +184,13 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
           value={metric}
           onChange={setMetric}
         />
+        {scenario !== "SQ" && (
+          <p className="scope-note">
+            The map applies {scenarioLabel(scenario)} climate and comfort assumptions to today's
+            building footprints without future residential growth or office shrinkage, so
+            neighbourhood sums differ from the citywide totals above.
+          </p>
+        )}
       </div>
 
       {buurten && view ? (

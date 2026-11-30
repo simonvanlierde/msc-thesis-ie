@@ -103,8 +103,8 @@ export function Payoff({ data, scenario, onChange, palette }: Props) {
       <PathSwitch name="payoff-path" scenario={scenario} onChange={onChange} />
 
       <p className="lede">
-        You picked <strong>{rowLabel(scenario)}</strong>: {meta.tagline.toLowerCase()}. Here is
-        where that path lands, with today and 2030 as faint reference rows for scale.
+        Showing <strong>{rowLabel(scenario)}</strong> ({meta.tagline.toLowerCase()}) alongside
+        today, 2030, and the other 2050 scenarios.
       </p>
 
       <div className={`payoff${grow ? " payoff--grow" : ""}`} ref={chartsRef}>

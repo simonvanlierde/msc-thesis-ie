@@ -253,11 +253,9 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         When cooling is needed <span className="h-scenario">· {rowLabel(scenario)}</span>
       </h2>
       <p className="lede">
-        Hour by hour, when the city needs cooling: the thesis model run over{" "}
-        {temporal.meta.weather_years} weather with the {rowLabel(scenario)} scenario's climate and
-        comfort assumptions, calibrated to its annual totals. Cooling concentrates in the warm
-        months, and within them in a few extreme days: the second chart zooms into the hottest week
-        of the weather record, {hwWeek}.
+        Monthly cooling energy across a typical year (2021–2025 weather) and hourly power during the
+        hottest week of the record ({hwWeek}), using {rowLabel(scenario)} climate and comfort
+        assumptions scaled to the scenario's annual totals.
       </p>
 
       <div className="viewctl">
@@ -269,10 +267,11 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
           onChange={setQuantity}
         />
         <p className="scope-note">
-          Electricity is what installed equipment draws to meet the demand: cooling demand ÷
-          efficiency (SEER), scaled by the share of buildings that have cooling at all. Both improve
-          along the 2050 paths. Today's buildings set the profiles' shape; each scenario's size is
-          calibrated to its citywide totals, including the projected growth of the building stock.
+          Cooling demand is the indoor heat that needs removing. Electricity use is what installed
+          equipment draws from the grid (demand divided by seasonal efficiency, scaled by the share
+          of buildings with cooling). A stratified sample of today's buildings sets the curve
+          shapes; totals are scaled per building use (residential and office) to match each
+          scenario's citywide totals.
         </p>
       </div>
 

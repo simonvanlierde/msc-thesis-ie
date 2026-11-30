@@ -38,10 +38,11 @@ export function LcaView({ data, scenario, palette }: Props) {
     <section id="impact" aria-labelledby="impact-h">
       <h2 id="impact-h">Life-cycle climate impact</h2>
       <p className="lede">
-        Greenhouse gases from the full life cycle of cooling: the electricity to run it, refrigerant
-        leaks, and making and disposing of the equipment, for every path on one scale. Electricity
-        dominates today; on the cleaner-grid paths the equipment itself becomes the bigger share.
-        The thesis also assessed resource depletion; this page shows climate only.
+        Greenhouse-gas emissions across the full life cycle of cooling: electricity to run
+        equipment, refrigerant leaks, and making and scrapping the machines. Electricity dominates
+        today. On cleaner-grid 2050 paths, equipment manufacturing takes a larger share of the
+        remaining emissions, and material-depletion impacts (assessed in the thesis, not plotted
+        here) more than triple as more buildings install cooling.
       </p>
 
       <figure
@@ -77,8 +78,8 @@ export function LcaView({ data, scenario, palette }: Props) {
         </div>
         <Legend items={stageLegend} title="Life-cycle stage" />
         <figcaption>
-          Life-cycle GHG emissions by stage and scenario, in kt CO₂-eq per year. Hover a segment for
-          its stage and share.
+          Life-cycle greenhouse-gas emissions by stage and scenario, in kt CO₂-eq per year. Hover a
+          segment for its stage and share, or open the data table below.
         </figcaption>
       </figure>
 

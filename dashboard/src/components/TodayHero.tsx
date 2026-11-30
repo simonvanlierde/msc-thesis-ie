@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { gwh, ktCO2, num, pct } from "../lib/format";
-import { SCENARIO_META } from "../lib/scenarioMeta";
 import { officeHeadline } from "../lib/transform";
 import type { ScenariosData } from "../lib/types";
 import { Act } from "./Act";
@@ -9,10 +8,11 @@ interface Props {
   data: ScenariosData;
 }
 
-// Rough-scale anchors for the comparisons. Deliberately coarse — they answer
-// "how much is a GWh?", not an accounting question.
+// Rough-scale anchors for the comparisons. Coarse by design: they answer
+// "how much is a GWh or kt?", not an accounting question.
 const HOUSEHOLD_KWH = 2500; // average Dutch household electricity use per year (CBS)
 const CAR_KG_CO2 = 2000; // average Dutch petrol car: ~12,000 km/yr at ~170 g CO2/km
+const MODELLED_RESIDENTS = 486143; // residential population in the SQ model stock
 
 interface Tile {
   id: string;
@@ -21,41 +21,42 @@ interface Tile {
   more: string;
 }
 
-/** Act 1 — the anchor. Always the present-day (SQ) city, framed as the opening thesis:
- *  a small office stock carries an outsized share of the cooling burden. */
+/** Act 1: the present-day (SQ) baseline. Framed around the main finding:
+ *  a small office stock causes most of the city's cooling emissions. */
 export function TodayHero({ data }: Props) {
   const s = data.scenarios.SQ;
   const h = officeHeadline(s.archetypes);
   const [open, setOpen] = useState<string | null>(null);
 
-  const demandHouseholds = s.totals.E_cooling_kWh / HOUSEHOLD_KWH;
+  const demandIntensity = s.totals.E_cooling_kWh / s.totals.floor_area_m2;
   const elecHouseholds = s.totals.electricity_kWh / HOUSEHOLD_KWH;
   const cars = s.totals.GHG_emissions_total_kgCO2eq / CAR_KG_CO2;
+  const ghgPerResident = s.totals.GHG_emissions_total_kgCO2eq / MODELLED_RESIDENTS;
 
   const tiles: Tile[] = [
     {
       id: "demand",
       value: gwh(s.totals.E_cooling_kWh),
       label: "Cooling demand / year",
-      more: `The heat the city's buildings would need to shed to stay comfortable: equal to the annual electricity use of about ${num(Math.round(demandHouseholds / 1000) * 1000)} households, more than every home in The Hague combined. Most of it is never met.`,
+      more: `Total heat The Hague's buildings would need to remove to stay below 25 °C (about ${num(demandIntensity, 0)} kWh per m² of floor area across the city). Because most homes have no active cooling, over half of this demand goes unmet.`,
     },
     {
       id: "electricity",
       value: gwh(s.totals.electricity_kWh),
       label: "Electricity for cooling / year",
-      more: `What the cooling equipment that does exist draws from the grid: the annual electricity of roughly ${num(Math.round(elecHouseholds / 1000) * 1000)} households. At the hottest hours the city's buildings call for about 330 MW of cooling at once, and the equipment that meets it adds real load to a grid already running near its limits.`,
+      more: `Electricity drawn by the cooling equipment installed today: roughly the annual electricity use of ${num(Math.round(elecHouseholds / 1000) * 1000)} Dutch households. Demand clusters on the hottest afternoons, adding peak load to a constrained grid.`,
     },
     {
       id: "ghg",
       value: ktCO2(s.totals.GHG_emissions_total_kgCO2eq),
       label: "Life-cycle emissions / year",
-      more: `Greenhouse gases from generating that electricity (85% of the total), refrigerant leaks, and making and scrapping the equipment: the yearly exhaust of about ${num(Math.round(cars / 1000) * 1000)} petrol cars, or ~27 kg CO₂-eq per resident.`,
+      more: `Greenhouse gases across the full life cycle of cooling: generating electricity (85%), refrigerant leaks (12%), and making and scrapping the machines (3%). That equals the yearly exhaust of about ${num(Math.round(cars / 1000) * 1000)} petrol cars, or ~${num(ghgPerResident, 0)} kg CO₂-eq per modelled resident.`,
     },
     {
       id: "unmet",
       value: "54%",
       label: "Of cooling demand goes unmet",
-      more: "About 85% of Hague homes have no cooling at all, so the heat stays indoors as discomfort, worst in the lower-income neighbourhoods where the heat island runs strongest. That 283 GWh gap is where future growth sits: as cooling spreads, unmet demand becomes electricity and emissions.",
+      more: "In the model's baseline, about 85% of Hague homes have no active cooling, so 283 GWh of heat stays indoors as discomfort, strongest in dense central neighbourhoods where the urban heat island peaks. As home cooling spreads, that unmet demand turns into electricity use and emissions.",
     },
   ];
 
@@ -70,21 +71,21 @@ export function TodayHero({ data }: Props) {
         Cooling in The Hague today
       </h2>
       <p className="hero__headline">
-        Offices fill just <em>{pct(h.areaShare, 1, 0)}</em> of the floor area but drive{" "}
-        <em>{pct(h.ghgShare, 1, 0)}</em> of the city's cooling-related greenhouse-gas emissions.
+        Offices make up <em>{pct(h.areaShare, 1, 0)}</em> of the floor area but cause{" "}
+        <em>{pct(h.ghgShare, 1, 0)}</em> of The Hague's cooling emissions.
       </p>
       <p className="lede">
-        It is getting hotter, and the world is reaching for cooling: global cooling electricity is
-        on course to triple by 2050. The Netherlands is warming at twice the global average, yet
-        comes to this late: heat waves used to be rare here, and air-conditioning went from 1.5% of
-        homes in 2000 to 30% in 2023. Today cooling's footprint is still modest; how big it gets is
-        a choice.
+        The Hague's buildings need {num(s.totals.E_cooling_kWh / 1e6, 0)} GWh of cooling a year, and
+        54% of that demand goes unmet because most homes still lack cooling equipment. Offices
+        account for {pct(h.demandShare, 1, 0)} of cooling demand and most installed systems, so they
+        dominate today's emissions. As summers warm and more homes add cooling, the city's climate
+        impact depends on the electricity grid, refrigerants, and indoor temperature expectations.
       </p>
-      <p className="lede">{SCENARIO_META.SQ.blurb}</p>
       <p className="note hero__now">
-        "Now" is the model's status-quo baseline, centred on 2020: the city's real building stock,
-        run hour by hour through the 2021–2025 weather, with the grid and cooling equipment of that
-        moment.
+        "Now" combines the 2025 Dutch building register, 2021–2025 KNMI weather, the 2025 Dutch grid
+        (262 g CO₂-eq/kWh), and the 2020 equipment-ownership shares from my 2024 MSc thesis. Because
+        weather, grid, and heat-island inputs were updated, these numbers differ from the published
+        thesis.
       </p>
 
       <div className="tiles">
