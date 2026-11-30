@@ -122,11 +122,8 @@ the environment or from `.env`, and the key is never committed.
 logs every fetch. A file that differs from its pin stops the rule (`sourceledger fetch` exits 3), so a
 changed upstream file never reaches the model unnoticed. After an intended upstream revision, fetch
 without the pin, review the new checksum in the log, and update `sha256` in `sources.toml`. The PDOK
-OGC paging and the KNMI hourly POST stay on their scripts, because `sourceledger` fetches one fixed URL
-per source. The 3D height tiles are downloaded by their script too, since their list depends on the
-city; `sourceledger record pdok-3d-tiles-<city>` then logs the local manifest, which holds every
-tile's URL, size and sha256.
-For a new city, add its implemented source to `sources.toml` before running the tile download rule.
+OGC paging (including the 3D height tiles, whose list depends on the city) and the KNMI hourly POST
+stay on their scripts, because `sourceledger` fetches one fixed URL per source.
 `uv run sourceledger status` reads and checks the manifest without downloading data.
 
 PDOK data is licensed under Public Domain Mark 1.0 (BAG, boundaries) and CC BY 4.0 (3D
@@ -135,3 +132,7 @@ Basisvoorziening). I checked the column names of the PDOK 3D height data against
 `rf_h_ground`, `rf_h_roof_70p`). If a later release changes these columns,
 `scripts/gis/prepare_pdok_model_geodata.py` stops with an error that lists the columns it found. It
 does not guess.
+
+The tile download rule runs `sourceledger record pdok-3d-tiles-<city>` after writing the local
+manifest with each tile's URL, size and sha256. Add an implemented source to `sources.toml`
+before running the rule for a new city.
