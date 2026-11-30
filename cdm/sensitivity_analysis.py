@@ -19,6 +19,17 @@ from cdm.parameters import (
 from cdm.thermodynamic import calc_cooling_demand_metrics_for_df
 from cdm.time_series import create_time_series
 
+# Global parameters that only the impact stage reads (in calculate_environmental_parameters_for_cooling_technologies).
+# A sweep over one of them computes the cooling demand once; a test checks the demand stage ignores them.
+IMPACT_ONLY_GLOBAL_PARAMETERS = frozenset(
+    {
+        "carbon_intensity_electric_grid_kgCO2eq_kWh",
+        "gwp_refrigerant_kgCO2eq_kg",
+        "carbon_intensity_production_kgCO2eq_kg",
+        "carbon_intensity_EoL_kgCO2eq_kg",
+    },
+)
+
 
 def _record_impact_intensities(
     results: pd.DataFrame,
@@ -214,23 +225,42 @@ def run_SA_for_variable_in_global_parameters(
     # Define the DataFrame to which the results should be added
     df_variable_results = pd.DataFrame(index=variable_range)
 
+    # An impact-only variable leaves the cooling demand unchanged, so it is calculated once up front
+    buildings_with_cooling_demand = (
+        _cooling_demand_from_static_parameters(
+            static_parameters,
+            global_parameters,
+            static_parameters["building_type_parameters"],
+        )
+        if variable_name in IMPACT_ONLY_GLOBAL_PARAMETERS
+        else None
+    )
+
     # Loop over the variable range
     for variable in tqdm(variable_range):
         # Create a copy of the global_parameters in which the variable is changed to the current variable
         global_parameters_with_variable = global_parameters.copy()
         global_parameters_with_variable[variable_name] = variable
 
-        # Run the cooling demand model with the current variable
-        _, impact_summary = run_CDM_model_for_SA(
-            static_parameters["buildings"],
-            static_parameters["raw_weather_data"],
-            global_parameters_with_variable,
-            static_parameters["building_type_parameters"],
-            static_parameters["energy_class_parameters"],
-            static_parameters["cooling_technology_parameters"],
-            static_parameters["multi_directional_solar_radiation_fractions_path"],
-            static_parameters["presence_load_factors_path"],
-        )
+        if buildings_with_cooling_demand is not None:
+            _, impact_summary = run_impact_stage(
+                buildings_with_cooling_demand,
+                global_parameters_with_variable,
+                static_parameters["building_type_parameters"],
+                static_parameters["cooling_technology_parameters"],
+            )
+        else:
+            # Run the cooling demand model with the current variable
+            _, impact_summary = run_CDM_model_for_SA(
+                static_parameters["buildings"],
+                static_parameters["raw_weather_data"],
+                global_parameters_with_variable,
+                static_parameters["building_type_parameters"],
+                static_parameters["energy_class_parameters"],
+                static_parameters["cooling_technology_parameters"],
+                static_parameters["multi_directional_solar_radiation_fractions_path"],
+                static_parameters["presence_load_factors_path"],
+            )
 
         # Add the results to the DataFrame
         _record_impact_intensities(df_variable_results, variable, impact_summary)

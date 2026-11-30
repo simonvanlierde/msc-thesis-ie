@@ -1,15 +1,27 @@
-"""Unit tests for the pure post-processing helpers of the sensitivity analysis.
+"""Unit tests for the sensitivity analysis: post-processing helpers and the impact-only sweep shortcut."""
 
-The model-running wrappers (``run_SA_*``) and plotting helpers require the full
-pipeline and the external geospatial data, so only the deterministic DataFrame
-transforms are unit-tested here.
-"""
+import warnings
+from typing import TYPE_CHECKING
+from unittest.mock import patch
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
+import requests
 
-from cdm.sensitivity_analysis import calculate_elasticity_for_SA_results, normalize_SA_results
+from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
+from cdm.sensitivity_analysis import (
+    IMPACT_ONLY_GLOBAL_PARAMETERS,
+    calculate_elasticity_for_SA_results,
+    normalize_SA_results,
+    run_SA_for_variable_in_global_parameters,
+)
+from cdm.time_series import get_raw_weather_data
+from scripts.run_sensitivity import PARAMETER_DIR, PARAMETERS_TOML, build_static_parameters
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_normalize_SA_results_divides_by_reference_row() -> None:
@@ -45,3 +57,45 @@ def test_calculate_elasticity_for_SA_results() -> None:
     # Elasticity = (%change in output) / (%change in input); a 10% rise in both gives unit elasticity.
     assert np.isnan(elasticity["Electricity use"].iloc[0])
     assert elasticity["Electricity use"].iloc[1] == pytest.approx(1.0)
+
+
+@pytest.fixture
+def two_building_static_parameters(tmp_path: Path) -> dict:
+    """Two real fixture buildings with SQ parameters and the offline 2022 backup weather."""
+    stock = gpd.read_file("tests/fixtures/bag_2000.gpkg", layer="buildings").head(2)
+    stock["energy_label"] = "A"
+    stock["energy_label_int"] = 1
+    source = tmp_path / "stock.gpkg"
+    stock.to_file(source, layer="BAG_buildings_full", driver="GPKG")
+    params: dict = {"global": read_global_parameters(PARAMETERS_TOML, "SQ")}
+    for kind in ("building_type", "energy_class", "cooling_technology"):
+        params[kind] = read_parameter_specific_data(PARAMETER_DIR / f"parameters_{kind}.csv", "SQ")
+    params["global"]["weather_data_start_year"] = params["global"]["weather_data_end_year"] = 2022
+    with patch("requests.post", side_effect=requests.exceptions.Timeout), warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        weather = get_raw_weather_data(params["global"])
+    return build_static_parameters(
+        read_buildings(source, "BAG_buildings_full"),
+        weather,
+        params,
+        str(PARAMETER_DIR / "multidirectional_solar_radiation_fractions.csv"),
+        str(PARAMETER_DIR / "presence_load_factors.csv"),
+    )
+
+
+@pytest.mark.parametrize("variable", sorted(IMPACT_ONLY_GLOBAL_PARAMETERS))
+def test_impact_only_sweep_matches_full_recompute(
+    variable: str,
+    two_building_static_parameters: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Computing the demand once is only valid if the demand stage never reads the swept parameter.
+    static = two_building_static_parameters
+    reference = static["global_parameters"][variable]
+    sweep = (variable, 0.5 * reference, 2 * reference + 1, static["global_parameters"], static, 2)
+
+    hoisted = run_SA_for_variable_in_global_parameters(*sweep)
+    monkeypatch.setattr("cdm.sensitivity_analysis.IMPACT_ONLY_GLOBAL_PARAMETERS", frozenset())
+    recomputed = run_SA_for_variable_in_global_parameters(*sweep)
+
+    pd.testing.assert_frame_equal(hoisted, recomputed)
