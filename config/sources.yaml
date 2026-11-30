@@ -66,26 +66,10 @@ cbs_wijken_en_buurten:
   license: CC BY 4.0
   source_url: https://api.pdok.nl/cbs/wijken-en-buurten-2025/ogc/v1/api
 
-rivm_uhi:
-  # National urban-heat-island raster (RIVM / Atlas Natuurlijk Kapitaal). Published
-  # only as a ~1.95 GB ZIP of one national GeoTIFF -- no WCS -- so the pipeline
-  # downloads it once and clips it to the city bbox. Only needed by run_gis_notebook.
-  zip_url: https://data.rivm.nl/data/ank/Stedelijk_hitte_eiland_effect_01062022_v2.zip
-  license: CC BY 4.0
-  source_url: https://nationaalgeoregister.nl/geonetwork/srv/dut/catalog.search#/metadata/c9aa9109-3f32-4f65-84e5-bb1c9ebdfbec
-
+# The RIVM, Habib (4TU) and KNMI soil downloads are pinned in sources.toml and fetched by
+# `sourceledger fetch`. Only the archive member to extract is per-city configuration.
 habib_uhi:
-  # Per-building 5m UHImax raster (Habib et al. 2025, 4TU), replacing the flawed
-  # citywide RIVM uplift above. 4TU's files API lists only two top-level files for
-  # this record -- the whole 99-municipality dataset ships as one ~4.5 GB zip, not
-  # per-municipality downloads -- so the fetch script downloads that archive once
-  # (cached) and extracts only The Hague's UHImax member.
-  doi: 10.4121/0159bc0e-3ab9-42b6-8b12-ad3b2294face
-  files_api: https://data.4tu.nl/v2/articles/0159bc0e-3ab9-42b6-8b12-ad3b2294face/files
-  archive_file_name: "UHI_NL.zip"
   uhimax_zip_member: "UHI_NL/0_primary_dataset/UHImax/UHImax_'s-Gravenhage.tif"
-  license: CC BY-SA 4.0
-  source_url: https://doi.org/10.4121/0159bc0e-3ab9-42b6-8b12-ad3b2294face
 
 # Building subset the model runs on (layer suffix in the prepared GeoPackage).
 # "full" = the whole stock; "sample" = a representative stratified subset, used for the

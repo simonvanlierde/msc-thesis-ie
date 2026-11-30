@@ -16,8 +16,9 @@ from cdm.uhi import add_UHI_fraction
 
 MIN_RESPONSE_LINES_FOR_DATA = 15  # Below this line count, the KNMI API returned only header info and no data
 
-# 6-hourly soil temperature for De Bilt (station 260), the nearest station with ground-temperature records
-KNMI_SUBSURFACE_URL = "https://cdn.knmi.nl/knmi/map/page/klimatologie/gegevens/bodemtemps/bodemtemps_260.zip"
+# 6-hourly soil temperature for De Bilt (station 260), the nearest station with ground-temperature records.
+# `sourceledger fetch --only knmi-soil` (sources.toml) downloads it here.
+KNMI_SUBSURFACE_ZIP = "data/raw/knmi-soil.zip"
 
 
 def _parse_knmi_response(text: str) -> pd.DataFrame:
@@ -91,7 +92,7 @@ def get_raw_weather_data(global_parameters: dict[str, float]) -> pd.DataFrame:
         weather_series_df = _parse_knmi_response(response.text)
     except (requests.exceptions.RequestException, pd.errors.ParserError, ValueError, StopIteration) as error:
         warnings.warn(
-            f"KNMI API unavailable or unparseable ({error}); using local backup weather data.",
+            f"KNMI API unavailable or unparsable ({error}); using local backup weather data.",
             stacklevel=2,
         )
         weather_series_df = _parse_knmi_response(Path(backup_local_weather_data_path).read_text())
@@ -360,11 +361,9 @@ def _parse_knmi_subsurface(text: str) -> pd.DataFrame:
     return subsurface.loc[:, [column for column in subsurface.columns if column]]  # drop the empty trailing column
 
 
-def _download_knmi_subsurface(url: str, timeout: int = 30) -> str:
-    """Download the KNMI soil-temperature zip and return the ASCII contents of its single data file."""
-    response = requests.get(url, timeout=timeout)
-    response.raise_for_status()
-    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+def _read_knmi_subsurface_zip(path: str) -> str:
+    """Return the ASCII contents of the single data file in the fetched KNMI soil-temperature zip."""
+    with zipfile.ZipFile(path) as archive:
         return archive.read(archive.namelist()[0]).decode("utf-8", errors="replace")
 
 
@@ -393,20 +392,20 @@ def read_dynamic_subsurface_temperature(
         msg = "Invalid measurement_depth. Choose from 5, 10, 20, 50, or 100 cm."
         raise ValueError(msg)
 
-    # Fetch the De Bilt soil temperatures from KNMI, falling back to the committed backup file
-    # if the download fails or can't be parsed (no network, bad zip, or the format drifting).
+    # Read the fetched De Bilt soil temperatures, falling back to the committed backup file
+    # if the zip is absent or can't be parsed (not fetched, bad zip, or the format drifting).
     used_backup = False
     try:
-        subsurface_temperature_df = _parse_knmi_subsurface(_download_knmi_subsurface(KNMI_SUBSURFACE_URL))
+        subsurface_temperature_df = _parse_knmi_subsurface(_read_knmi_subsurface_zip(KNMI_SUBSURFACE_ZIP))
     except (
-        requests.exceptions.RequestException,
+        OSError,
         zipfile.BadZipFile,
         pd.errors.ParserError,
         ValueError,
         StopIteration,
     ) as error:
         warnings.warn(
-            f"KNMI subsurface temperature download unavailable or unparseable ({error}); using local backup file.",
+            f"KNMI subsurface temperature zip unavailable or unparsable ({error}); using local backup file.",
             stacklevel=2,
         )
         subsurface_temperature_df = _parse_knmi_subsurface(Path(subsurface_temperature_path).read_text())

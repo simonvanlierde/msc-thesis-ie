@@ -14,9 +14,11 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An unpublished open-input dataset builder with schemas, attribution and checksums.
 - A Python 3.15 runtime, a two-city (Oegstgeest, Voorschoten) pipeline prototype and a sensitivity and packaging profiling script.
 - Dashboard data tables for neighbourhoods and hourly heatwave values.
+- A `sources.toml` that pins the RIVM and Habib urban heat island archives by sha256 and lists the KNMI soil-temperature zip; the Snakefile fetches them through `sourceledger fetch`.
 
 ### Changed
 
+- The RIVM, Habib and KNMI soil downloads no longer have hand-written download code; a changed upstream file stops the pipeline instead of being used.
 - The urban heat island correction cut status quo cooling demand from 1,118 to 527 GWh; the committed `data/output/` files still hold the 2023 results.
 
 ### Fixed

@@ -1,9 +1,9 @@
-"""Download the RIVM urban-heat-island raster and clip it to the city bbox.
+"""Clip the RIVM urban-heat-island raster to the city bbox.
 
 RIVM publishes the national UHI layer (Atlas Natuurlijk Kapitaal) only as a ~1.95 GB
-ZIP holding a single national GeoTIFF -- there is no WCS to clip server-side. This
-downloads the ZIP once (cached), then windowed-reads just the city bbox straight out
-of the archive via GDAL's ``/vsizip/`` (no multi-GB extraction), writing a small
+ZIP holding a single national GeoTIFF -- there is no WCS to clip server-side.
+``sourceledger fetch --only rivm-uhi`` downloads the ZIP; this windowed-reads just the
+city bbox straight out of the archive via GDAL's ``/vsizip/`` (no multi-GB extraction), writing a small
 clipped GeoTIFF in the raster's native CRS so it lines up with the RD New census
 blocks the model's zonal statistics run against.
 """
@@ -15,42 +15,13 @@ import zipfile
 from pathlib import Path
 
 import rasterio
-import requests
 from rasterio.warp import transform_bounds
 from rasterio.windows import from_bounds
-
-from scripts.gis.pdok_http import retrying_session
 
 # fetch_city_boundary writes the bbox in CRS84 (lon/lat); the national raster is in
 # RD New. The bbox is reprojected to the raster CRS before windowing.
 BBOX_CRS = "OGC:CRS84"
 BBOX_VALUES = 4  # minx, miny, maxx, maxy
-
-
-def _download(url: str, dest: Path) -> None:
-    """Download the national archive, skipping a cached copy that is already complete."""
-    expected: int | None = None
-    try:  # HEAD is a cheap size probe; if it fails, fall through to a full download.
-        head = requests.head(url, timeout=60, allow_redirects=True)
-        head.raise_for_status()
-        expected = int(head.headers.get("content-length", 0)) or None
-    except requests.RequestException:
-        expected = None
-
-    if dest.exists() and expected is not None and dest.stat().st_size == expected:
-        return
-
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    with retrying_session().get(url, stream=True, timeout=600) as response:
-        response.raise_for_status()
-        with dest.open("wb") as handle:
-            for chunk in response.iter_content(chunk_size=1024 * 1024):
-                if chunk:
-                    handle.write(chunk)
-
-    if expected is not None and dest.stat().st_size != expected:
-        msg = f"UHI download size mismatch for {url}: expected {expected}, got {dest.stat().st_size}"
-        raise RuntimeError(msg)
 
 
 def _tif_member(zip_path: Path) -> str:
@@ -79,11 +50,10 @@ def _clip(zip_path: Path, member: str, bbox_crs84: tuple[float, float, float, fl
 
 
 def main() -> None:
-    """Download and clip the national UHI raster to the requested bbox."""
+    """Clip the national UHI raster to the requested bbox."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("--url", required=True, help="URL of the national UHI ZIP.")
+    parser.add_argument("--zip", type=Path, required=True, help="The fetched national UHI ZIP.")
     parser.add_argument("--bbox", required=True, help="CRS84 minx,miny,maxx,maxy extent.")
-    parser.add_argument("--cache-dir", required=True, help="Directory the national ZIP is cached in.")
     parser.add_argument("--output", required=True, help="Path for the clipped GeoTIFF.")
     args = parser.parse_args()
 
@@ -92,9 +62,7 @@ def main() -> None:
         msg = f"--bbox must be 'minx,miny,maxx,maxy', got {args.bbox!r}"
         raise SystemExit(msg)
 
-    zip_path = Path(args.cache_dir) / Path(args.url).name
-    _download(args.url, zip_path)
-    _clip(zip_path, _tif_member(zip_path), bbox, Path(args.output))
+    _clip(args.zip, _tif_member(args.zip), bbox, Path(args.output))
 
 
 if __name__ == "__main__":

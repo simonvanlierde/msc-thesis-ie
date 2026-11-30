@@ -1,5 +1,6 @@
 """Unit tests for the weather and time-series construction helpers."""
 
+import zipfile
 from typing import TYPE_CHECKING
 
 import pandas as pd
@@ -71,11 +72,8 @@ def test_add_presence_load_factors_rejects_a_partial_day(tmp_path: Path) -> None
 
 
 def test_read_dynamic_subsurface_temperature(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Force the local backup by making the KNMI download fail.
-    def fake_get(*_args: object, **_kwargs: object) -> None:
-        raise requests.exceptions.ConnectionError
-
-    monkeypatch.setattr(ts.requests, "get", fake_get)
+    # Force the local backup by pointing at a KNMI zip that was never fetched.
+    monkeypatch.setattr(ts, "KNMI_SUBSURFACE_ZIP", str(tmp_path / "missing.zip"))
 
     path = tmp_path / "subsurface.csv"
     header_skip = "\n".join(f"# comment line {i}" for i in range(16))
@@ -97,6 +95,23 @@ def test_read_dynamic_subsurface_temperature(tmp_path: Path, monkeypatch: pytest
     assert len(result) == 24
     assert result[0] == pytest.approx(10.0)
     assert result[-1] == pytest.approx(13.0)
+
+
+def test_read_dynamic_subsurface_temperature_reads_fetched_zip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    text = "# STN,YYYYMMDD,HH,  TB1,  TB2,  TB3,  TB4,  TB5\n" + "\n".join(
+        f"260,20200601,{hour}, 53, 56, 55, 58, {value}"
+        for hour, value in zip([6, 12, 18, 24], [100, 110, 120, 130], strict=True)
+    )
+    fetched = tmp_path / "knmi-soil.zip"
+    with zipfile.ZipFile(fetched, "w") as archive:
+        archive.writestr("bodemtemps_260.txt", text)
+    monkeypatch.setattr(ts, "KNMI_SUBSURFACE_ZIP", str(fetched))
+
+    # The backup path does not exist: reading it would fail, so the fetched zip must be used.
+    result = ts.read_dynamic_subsurface_temperature(str(tmp_path / "absent.csv"), start_year=2020, end_year=2020)
+
+    assert result[0] == pytest.approx(10.0)
+    assert len(result) == 24
 
 
 def test_read_dynamic_subsurface_temperature_rejects_bad_depth(tmp_path: Path) -> None:
