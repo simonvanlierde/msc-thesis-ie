@@ -23,6 +23,7 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Threshold `uniform_filter` valid-pixel fractions in `add_uhi_to_buildings.py` so zero-valid-pixel windows fall back cleanly instead of dividing float64 residuals, and cap `parameters_building_type.csv` cooling-technology shares at 1.00.
 - Keep the pinned paper-numbers test offline even when upstream raw caches are stale.
 - Keep temporal data available when `ResizeObserver` is unavailable.
 - Reject profiler output paths inside the dataset packaging directory before writing files.
