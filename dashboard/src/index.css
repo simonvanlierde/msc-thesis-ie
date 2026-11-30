@@ -635,9 +635,22 @@ details.datatable {
   margin-top: 0.75rem;
 }
 details.datatable > summary {
+  display: inline-block;
   cursor: pointer;
-  color: var(--text-secondary);
-  font-size: 0.9rem;
+  color: var(--text-primary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+details.datatable > summary:hover {
+  border-color: var(--accent);
+}
+details.datatable > summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
 }
 .table-scroll {
   padding: 0;
@@ -726,13 +739,6 @@ footer.colophon {
 }
 .act__inner > :first-child {
   margin-top: 0;
-}
-.act__eyebrow {
-  font-size: 0.8rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin: 0 0 0.6rem;
 }
 
 .act--today {
@@ -911,24 +917,6 @@ footer.colophon {
   font-size: 0.78rem;
   color: var(--muted);
 }
-/* What flows down the spine to the next step. */
-.chain__flow {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  display: flex;
-  align-items: baseline;
-  gap: 1.1rem;
-  margin: 0.55rem 0 0;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-.chain__flow > span {
-  width: 2.4rem;
-  text-align: center;
-  color: var(--accent);
-  font-weight: 700;
-}
 /* Where the chain ends: the number every chart on the page starts from. */
 .chain__result {
   display: flex;
@@ -986,13 +974,6 @@ footer.colophon {
     align-items: baseline;
     gap: 0.5rem;
     margin-top: 0.4rem;
-  }
-  .chain__flow {
-    grid-row: 4;
-    gap: 0.5rem;
-  }
-  .chain__flow > span {
-    width: 1rem;
   }
   .chain__result {
     margin-left: 0;
@@ -1178,47 +1159,29 @@ footer.colophon {
   font-size: 0.9rem;
   color: var(--text-secondary);
 }
-.fork__chips {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.4rem;
-  margin-top: auto;
-}
-.chip {
+.fork__specs {
+  margin: auto 0 0;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  font-size: 0.78rem;
-  color: var(--text-primary);
+  gap: 0.3rem;
+}
+.fork__spec {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
 }
-.chip__k {
+.fork__spec dt {
   color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  flex-shrink: 0;
 }
-/* Full assumption list, per card. Sits under the chips, outside the radio label. */
-.fork__more {
-  margin-top: 0.7rem;
-  border-top: 1px solid var(--border);
-  padding-top: 0.55rem;
-}
-details.fork__more > summary {
-  cursor: pointer;
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-}
-.fork__more[open] > summary {
+.fork__spec dd {
+  margin: 0;
   color: var(--text-primary);
-}
-.fork__more ul {
-  margin: 0.5rem 0 0.2rem;
-  padding-left: 1.1rem;
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-}
-.fork__more li + li {
-  margin-top: 0.3rem;
+  text-align: right;
 }
 
 /* Act 4 — the payoff. Sticky path switcher, then the two fan charts. */

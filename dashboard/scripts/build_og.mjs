@@ -195,8 +195,8 @@ const card = `<!doctype html><meta charset="utf-8"><style>
 </style>
 <body>
   <div class="top">
-    <h1>Offices fill just <em>${area}</em> of the floor area but drive <em>${ghg}</em> of cooling emissions.</h1>
-    <p class="what">MSc thesis: cooling in The Hague</p>
+    <h1>Offices make up <em>${area}</em> of the floor area but cause <em>${ghg}</em> of cooling emissions.</h1>
+    <p class="what">Cooling demand and emissions in The Hague</p>
     <p class="url">simonvanlierde.com/msc-thesis-ie</p>
   </div>
   <div class="band">${heatBand(heatGrid(temporal), 1200, 150)}</div>

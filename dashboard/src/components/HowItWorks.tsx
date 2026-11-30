@@ -8,65 +8,55 @@ interface Step {
   /** The step's one number, pulled out of the prose so the chain scans visually. */
   fig: string;
   figCap: string;
-  /** What this step hands to the next one — the quantity flowing down the chain. */
-  flow?: string;
 }
 
-/** The model chain, told as the six steps the thesis actually computes, in order.
- *  Static figures quoted here are model inputs (data/input/parameters/); the flow
- *  quantities between steps are computed live from scenarios.json in the component. */
+/** The model chain, told as the six steps the thesis actually computes, in order. */
 function buildSteps(d: ScenariosData): Step[] {
   const t = d.scenarios.SQ.totals;
   const ghg = d.scenarios.SQ.lca_by_stage;
   const ghgTotal = t.GHG_emissions_total_kgCO2eq;
   return [
     {
-      title: "Heat piles up",
-      body: "Buildings gain heat from sun, warm air, people and appliances. An hourly heat balance per building turns whatever pushes it past its comfort threshold (25 °C today) into cooling demand. A 5 m map gives each building its own urban-heat-island ceiling (mostly +2.7 to +4.5 °C), strongest on calm, clear nights in the dense centre.",
-      fig: "+8.6 °C",
-      figCap: "central The Hague vs its rural surroundings, measured on a hot day",
-      flow: `${num(t.E_cooling_kWh / 1e6, 0)} GWh of cooling demand a year`,
+      title: "Heat builds up indoors",
+      body: "An hourly heat balance turns any heat above 25 °C into cooling demand, including a 5 m urban heat island ceiling per building (Habib et al., 2025; mostly +2.9 to +4.3 °C on calm, clear nights).",
+      fig: "+3.7 °C",
+      figCap: "median urban heat island ceiling across Hague buildings",
     },
     {
-      title: "There are many ways to shed it",
-      body: "Shading, ventilation and building fabric avoid or dump part of the heat passively. The rest takes active cooling: portable ACs, split units, chillers, and air-, ground- and water-source heat pumps.",
+      title: "Passive measures and active cooling",
+      body: "Shading, ventilation, and building fabric avoid part of the heat passively; six active cooling technologies handle the rest.",
       fig: "6",
-      figCap: "active cooling technologies tracked by the model",
-      flow: "the active share, split across technologies",
+      figCap: "active cooling technologies in the model",
     },
     {
-      title: "Cooling costs electricity",
-      body: "Each technology needs electricity to move heat out: demand divided by its seasonal efficiency (SEER), which improves in every future scenario.",
+      title: "Cooling uses electricity",
+      body: "Cooling demand is divided by each technology's seasonal efficiency (SEER), which improves in every future scenario.",
       fig: "2.5–7.5",
-      figCap: "SEER today, from portable AC to water-source heat pump",
-      flow: "demand ÷ efficiency",
+      figCap: "units of heat removed per unit of electricity today (SEER)",
     },
     {
-      title: "…but only where cooling is installed",
-      body: "Only some buildings have cooling equipment, so the model scales electricity down by the share that do, per building type.",
+      title: "Only cooled buildings draw power",
+      body: "Electricity demand is scaled by the share of floor area with installed cooling, per building type.",
       fig: "15%",
-      figCap: "of Hague homes have cooling, against roughly 75% of offices",
-      flow: `${num(t.electricity_kWh / 1e6, 0)} GWh of electricity actually drawn a year`,
+      figCap: "of residential floor area has cooling today, vs 73% of offices",
     },
     {
-      title: "Electricity carries emissions",
-      body: "Generating that electricity emits greenhouse gases; grid cleanliness is the biggest lever between the 2050 paths. This page tracks climate only; the thesis also assessed resource depletion.",
+      title: "Electricity produces emissions",
+      body: "Grid cleanliness is the largest lever between 2050 paths. This page tracks climate impact; the thesis also assessed resource depletion.",
       fig: pct(ghg.electricity, ghgTotal, 0),
-      figCap: "of cooling's climate impact today is grid electricity",
-      flow: `${num(ghg.electricity / 1e6, 1)} kt CO₂-eq from the grid`,
+      figCap: "of today's cooling emissions come from grid electricity",
     },
     {
-      title: "So does the equipment itself",
-      body: `Making, installing and scrapping cooling machines has its own footprint, plus refrigerant leaks (another ${pct(ghg.refrigerant_leaks, ghgTotal, 0)} of today's impact). Capacity scales with the peak: systems ride out the hottest 2% of hours.`,
+      title: "Equipment and refrigerants add more",
+      body: `Making and scrapping machines plus refrigerant leaks (${pct(ghg.refrigerant_leaks, ghgTotal, 0)} today) add embodied emissions. Equipment is sized to cover 98% of cooling hours.`,
       fig: "98%",
-      figCap: "of hours the installed cooling capacity is sized to cover",
+      figCap: "of cooling hours installed capacity covers",
     },
   ];
 }
 
-/** The model, in plain words — the chain from surplus heat to climate impact, drawn as
- *  one vertical computation: numbered nodes on a spine, the quantity that flows between
- *  steps written on the spine itself, ending in the number the rest of the page tracks. */
+/** The model chain from indoor heat to climate impact: six numbered steps ending in
+ *  the baseline emissions total. */
 export function HowItWorks({ data }: { data: ScenariosData }) {
   const steps = buildSteps(data);
   const ghgTotal = data.scenarios.SQ.totals.GHG_emissions_total_kgCO2eq;
@@ -74,8 +64,8 @@ export function HowItWorks({ data }: { data: ScenariosData }) {
     <Act id="model" variant="near" labelledBy="model-h">
       <h2 id="model-h">From heat to impact, in six steps</h2>
       <p className="lede">
-        Every number on this page comes out of one chain, computed building by building and hour by
-        hour for ~59,000 real buildings.
+        Every number on this page comes from one hourly calculation across ~64,000 buildings in The
+        Hague.
       </p>
 
       <ol className="chain">
@@ -92,23 +82,18 @@ export function HowItWorks({ data }: { data: ScenariosData }) {
               <strong>{s.fig}</strong>
               <span>{s.figCap}</span>
             </p>
-            {s.flow && (
-              <p className="chain__flow">
-                <span aria-hidden="true">↓</span> {s.flow}
-              </p>
-            )}
           </li>
         ))}
       </ol>
 
       <p className="chain__result">
         <strong>{num(ghgTotal / 1e6, 1)} kt CO₂-eq a year</strong>
-        cooling's climate impact today, the number every chart below starts from
+        today's life-cycle cooling emissions, the baseline for every chart below
       </p>
 
       <p className="note steps__note">
-        Full method, validation and sensitivity analyses: chapter 3 of the thesis (link in the
-        footer).
+        Full equations, validation, and sensitivity analyses: chapter 3 of the 2024 thesis (link in
+        the footer).
       </p>
     </Act>
   );
