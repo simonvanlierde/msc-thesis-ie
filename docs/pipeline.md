@@ -18,10 +18,15 @@ docker build -t cooling-demand .
 docker run --rm -e EP_ONLINE_API_KEY -v "$PWD:/work" cooling-demand snakemake --cores all
 ```
 
-The pipeline writes everything it makes under `results/` (`results_dir` in `config/sources.yaml`
-changes that). The committed `data/output/` results are the 2023 thesis output, before the urban heat island
-correction, and the pipeline never writes there, so you can repeat a run safely. A current run
-differs from them by design.
+The container runs as UID and GID 1000. The mounted checkout and any existing pipeline outputs
+must be writable by that user. If your non-root host account uses different IDs, add
+`--user "$(id -u):$(id -g)" -e USER=cooling -e HOME=/tmp` before the image name.
+
+Scenario outputs, figures and logs go under `results/`. Change `results_dir` in
+`config/sources.yaml` to use another directory. The [stage table](#stages) lists the
+paths for source files and other inputs. The committed `data/output/` results are the
+2023 thesis output, before the urban heat island correction. Pipeline runs leave them
+in place and produce different results.
 
 Git ignores `results/` and the fetched inputs in `data/raw/`. Each rule writes a log under
 `results/logs/`, and the model stages record their run time under `results/benchmarks/`.
@@ -93,7 +98,24 @@ EP_ONLINE_API_KEY=your-key-here
 
 The rule extracts the CSV to `data/raw/ep_online/current/energy_labels.csv` (~1.5 GB
 uncompressed), and skips the download when a valid file is already there. It reads the key from
-the environment or from `.env`, and the key is never committed.
+the environment or from `.env`. Keep the key out of Git. The checkout bind mount makes `.env`
+available at runtime, and `.dockerignore` keeps it out of the image.
+
+The default Hague run creates this layout under `data/raw/`. The rules fetch missing inputs.
+
+```text
+data/raw/
+├── ep_online/current/energy_labels.csv
+├── habib-uhi
+├── pdok_bag/verblijfsobject_s-gravenhage.gpkg
+├── pdok_boundary/
+│   ├── s-gravenhage_bbox.txt
+│   └── s-gravenhage_boundary.geojson
+└── pdok_3d_basisvoorziening/s-gravenhage/2025/
+    ├── height_tiles/
+    ├── height_tiles_manifest.json
+    └── height_tiles_local_manifest.json
+```
 
 ## Stages
 
