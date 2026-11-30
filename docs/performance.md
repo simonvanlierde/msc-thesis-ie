@@ -27,9 +27,9 @@ systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 \
 ```
 
 Omit `--sample 200` to run every building selected by `read_buildings`.
-Use `--variable SEER` for the driver that calculates cooling demand once, then varies impacts.
-The default `T_thresh_C` sweep recalculates cooling demand at each step.
-Both sweeps use three points by default. A seed of 42 fixes the sample.
+`--variable` takes any of the 15 analyses in `scripts/run_sensitivity.py` and uses its sweep range.
+`SEER` calculates cooling demand once, then varies impacts; the default `T_thresh_C` recalculates it at each step.
+`--weather-years N` uses the N years ending 2022 (up to 5). Sweeps use three points by default. A seed of 42 fixes the sample.
 
 To measure full release packaging, replace the final command arguments with:
 
@@ -99,5 +99,6 @@ These profiles do not identify an urgent memory fix.
 
 The experiment covers two driver families for one weather year. It does not reproduce every
 variable, the production multi-year weather window, hourly-result retention, or the historical 20-hour job.
-Measure that exact workload before choosing process counts, parallelism or a new sensitivity method.
+[sensitivity-workload.md](sensitivity-workload.md) profiles the full 15-analysis workload and the 5-year window.
+Measure on a quiet host before choosing process counts or a new sensitivity method.
 Use the existing CodSpeed benchmarks for regression detection; shared-machine timings cannot establish a speedup.

@@ -79,7 +79,7 @@ push to `main` and every pull request that touches the Python code or its inputs
 performance changes on the PR.
 
 For real-stock sensitivity profiles and peak-memory measurements, use the commands in
-[performance.md](performance.md). These complement the synthetic CI benchmarks.
+[performance.md](performance.md) and [sensitivity-workload.md](sensitivity-workload.md). These complement the synthetic CI benchmarks.
 
 ## Regenerating the figures
 
