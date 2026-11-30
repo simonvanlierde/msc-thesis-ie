@@ -1,8 +1,9 @@
-"""Download files listed in a JSON manifest."""
+"""Download files listed in a JSON manifest, and record each file's sha256 in the local manifest."""
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 from urllib.parse import urlparse
@@ -47,6 +48,8 @@ def main() -> None:
         _download(url, output, tile.get("download_size_bytes"))
         local_tile = dict(tile)
         local_tile["local_path"] = str(output)
+        with output.open("rb") as handle:
+            local_tile["sha256"] = hashlib.file_digest(handle, "sha256").hexdigest()
         local_tiles.append(local_tile)
 
     local_manifest = dict(manifest)

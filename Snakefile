@@ -232,6 +232,8 @@ rule discover_pdok_3d_height_tiles:
 
 rule download_pdok_3d_height_tiles:
     retries: NETWORK_RETRIES
+    resources:
+        sourceledger=1,
     input:
         environment="uv.lock",
         script="scripts/gis/download_manifest_files.py",
@@ -240,6 +242,9 @@ rule download_pdok_3d_height_tiles:
     output:
         tiles=directory(f"{PDOK_3D_DIR}/height_tiles"),
         manifest=f"{PDOK_3D_DIR}/height_tiles_local_manifest.json",
+    params:
+        source_id=f"pdok-3d-tiles-{CITY_SLUG}",
+        year=PDOK_3D_YEAR,
     log:
         f"{LOG_DIR}/download_pdok_3d_height_tiles.log",
     shell:
@@ -248,6 +253,7 @@ rule download_pdok_3d_height_tiles:
           --manifest {input.manifest} \
           --output-dir {output.tiles} \
           --local-manifest {output.manifest} > {log} 2>&1
+        sourceledger record {params.source_id} {output.manifest} --parameter year={params.year} >> {log} 2>&1
         """
 
 
