@@ -45,6 +45,25 @@ It also did not cover the post-processing.
 - Not run: the figure and summary post-processing on real output. I timed `post_process_SA_results`
   on synthetic 21-row results: 1.6–1.9 s per analysis, so about 27 s for all 15.
 
+## Reproduce
+
+One analysis, 5-year window, 21 steps, full stock (prefix and environment as in `docs/performance.md`):
+
+```sh
+uv run --locked --group dataset python -m scripts.profile_sensitivity \
+  --source results/geodata/BAG_buildings_with_residence_data_full.gpkg \
+  --profile results/profiling/threshold-5y.prof \
+  sensitivity --steps 21 --weather-years 5 --variable T_thresh_C > results/profiling/threshold-5y.json
+uv run python -m pstats results/profiling/threshold-5y.prof   # then: sort cumulative, stats 30
+```
+
+The JSON on stdout holds wall time, peak memory and the workload; the `.prof` file holds the call profile.
+Both go under `results/profiling/`, which git ignores. Shares in the hot-path table are the
+`cumulative` column divided by the total of the `.prof` file. Repeat per `--variable` and run three times.
+
+The py-spy cross-check and the synthetic post-processing timing were one-off measurements.
+No committed command reproduces them.
+
 ## Hot path
 
 Share of total profiled time, median of three runs, for one `T_thresh_C` sweep over the 5-year window:
@@ -84,7 +103,7 @@ Single process, current code, full stock, 5-year window, 21 steps:
 | Part | Calls | Seconds each | Total |
 | --- | --- | --- | --- |
 | Demand stage | 215 | 67.8 (57.1–70.1) | 4.0 h (3.4–4.2 h) |
-| Impact stage | 105 | 0.06 | 6 s |
+| Impact stage | 315 | 0.06 | 19 s |
 | Post-processing | 15 | 1.8 | 27 s |
 
 Estimate: about 4 h, with a plausible range of 3 to 5 h.
