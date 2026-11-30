@@ -60,9 +60,9 @@ def draw_representative_sample(
 
     picked_index = []
     weights = []
-    for stratum, fraction in fractions.items():
+    for stratum, fraction in zip(fractions.index.tolist(), fractions, strict=True):
         target = max(round(fraction * sample_size), 1)
-        members = strata.index[(strata[STRATIFY_COLUMNS] == stratum).all(axis=1)]
+        members = strata.index[(strata[STRATIFY_COLUMNS] == list(stratum)).all(axis=1)]
         take = min(target, len(members))
         # Seed offset by the stratum's own count keeps strata from drawing correlated rows.
         drawn = members.to_series().sample(n=take, random_state=seed + len(members)).tolist()

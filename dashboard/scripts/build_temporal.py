@@ -195,7 +195,7 @@ def main(
 
         dates = pd.to_datetime(ts["date"][:HOURS_PER_YEAR])
         # DatetimeIndex field accessors are attached dynamically; invisible to ty's pandas view.
-        month = dates.month.to_numpy()  # ty: ignore[unresolved-attribute]
+        month = dates.month.to_numpy()
         uses = sorted(typical)  # e.g. ["office", "residential"]
 
         monthly = {}
@@ -227,7 +227,7 @@ def main(
 
         if scen == "SQ":
             # Diurnal-by-season shapes, kept top-level for the OG-image heat band.
-            hour = dates.hour.to_numpy()  # ty: ignore[unresolved-attribute]  # dynamic accessor, as above
+            hour = dates.hour.to_numpy()
             season = np.array([SEASON_OF_MONTH[m] for m in month])
             seasons = ["Summer", "Spring", "Autumn", "Winter"]
             diurnal = {}
