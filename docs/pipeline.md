@@ -34,8 +34,8 @@ These targets are heavy, so I kept them out of the default `all` target:
 # Journal-paper figures (F1, F2, F5) and the manuscript numbers (results/paper_numbers.json).
 uv run snakemake --cores all paper
 
-# One-at-a-time sensitivity analysis of the SQ scenario: 21 steps per parameter, single-threaded
-# (about 20 hours on the full stock). Set --config sa_steps=N for a coarser sweep.
+# One-at-a-time sensitivity analysis of the SQ scenario: 21 steps per parameter. The heat balance
+# runs on 4 chunk threads; docs/sensitivity-workload.md has the time estimate. Set --config sa_steps=N for a coarser sweep.
 uv run snakemake --cores all sensitivity
 
 # Rebuild the dashboard data in dashboard/public/data from the scenario results.
@@ -125,7 +125,7 @@ without the pin, review the new checksum in the log, and update `sha256` in `sou
 one source's URL or pin schedules that fetch again. The PDOK
 OGC paging (including the 3D height tiles, whose list depends on the city) and the KNMI hourly POST
 stay on their scripts, because `sourceledger` fetches one fixed URL per source.
-`uv run sourceledger validate` checks the manifest. `data/fetches.jsonl` is committed on purpose: it
+`uv run sourceledger status` reads and checks the manifest without downloading data. `data/fetches.jsonl` is committed on purpose: it
 is the provenance record. sourceledger locks `data/raw/` while it fetches, so run one pipeline per
 checkout at a time; a second fetch fails at once with "another fetch is already running".
 

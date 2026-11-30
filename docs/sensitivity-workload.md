@@ -17,11 +17,11 @@ series, heat balance over building chunks) plus a cheap impact stage.
 | Group | Analyses | Demand-stage calls | Why |
 | --- | --- | --- | --- |
 | Global parameters that enter the demand | 6: `people_density_office`, `int_heat_gain_light_W_m2`, `T_thresh_C`, `uhi_scale`, `peak_cooling_percentile_cap`, `delta_T_summer_C` | 6 × 21 = 126 | The demand changes on every step. |
-| Global parameters that enter only the impacts | 4: grid, production and end-of-life carbon intensity, refrigerant GWP | 4 × 21 = 84 | The sweep runs the full demand stage per step, but the demand does not change (see below). |
+| Global parameters that enter only the impacts | 4: grid, production and end-of-life carbon intensity, refrigerant GWP | 4 × 1 | Hoisted since PR #93; before that, 4 × 21 = 84 (see below). |
 | Cooling-technology parameters | 4: `SEER`, leakage, material density, lifetime | 4 × 1 | The demand stage is hoisted out of the loop. |
 | Total market penetration | 1 | 1 | Hoisted as well. |
 
-Total: 215 demand-stage calls. Every hoisted analysis also makes 21 impact-stage calls.
+Total: 135 demand-stage calls (215 before PR #93). Every hoisted analysis also makes 21 impact-stage calls.
 
 PR #81 profiled `T_thresh_C` and `SEER` with three steps, one weather year (8,760 hours).
 That covered one analysis from the first group and one from the third.
@@ -103,15 +103,14 @@ The old pre-hoist loop (315 calls) would give about 6 h on the same basis.
 The gap is therefore not explained by the hoist.
 Possible causes I could not check: a different machine, a pre-vectorisation code version
 (`ec57573`, July 2026), more hours or buildings than the production filter selects, or a run that included
-more than the 15 analyses. The "about 20 hours" line in `pipeline.md` was added in October, after those changes.
+more than the 15 analyses. The "about 20 hours" line `pipeline.md` used to carry was added in October, after those changes.
 Get the original run log or commit before quoting any speedup against it.
 
 ## Wasted work
 
-The four impact-only sweeps recompute an unchanged demand stage 84 times.
-Their variables are read only in `cdm/environmental.py`, so they can use the hoisted path of the cooling-technology sweeps.
-That removes 84 of 215 calls (39%), roughly 1.6 h of the 4 h, without parallelising anything.
-I did not change the code in this step.
+The four impact-only sweeps recomputed an unchanged demand stage 84 times.
+Their variables are read only in `cdm/environmental.py`, so PR #93 moved them to the hoisted path of the cooling-technology sweeps.
+That removes 80 of 215 calls (37%), roughly 1.5 h of the 4 h estimate. The saving is counted, not timed.
 
 ## Recommended parallelisation unit
 
@@ -130,5 +129,5 @@ Parallelise per step: one task is one (analysis, step) demand-stage call.
 - Decide the split by measurement, not by core count: time a fixed batch of 24 tasks with 1, 2, 4, 6 and 12
   processes at one chunk thread each, then at two or four threads, and pick the best throughput.
   Run this on a quiet host and record the load.
-- After hoisting the four impact-only sweeps, the task list is 131 demand calls plus the cheap impact sweeps.
+- With the four impact-only sweeps hoisted (PR #93), the task list is 135 demand calls plus the cheap impact sweeps.
   Measure the speedup against this page's baseline of the same code, not against 20 h 23 min.

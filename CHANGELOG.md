@@ -21,6 +21,7 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The RIVM, Habib and KNMI soil downloads no longer have hand-written download code; a changed upstream file stops the pipeline instead of being used.
 - The archives now live at `data/raw/rivm-uhi.zip` and `data/raw/habib-uhi`, and the config keys `rivm_uhi.*` and `habib_uhi.{files_api,archive_file_name,doi,license,source_url}` are gone. To reuse archives from an older checkout without downloading 6.45 GB again, run `uv run sourceledger record habib-uhi data/raw/habib_uhi/UHI_NL.zip` and `uv run sourceledger record rivm-uhi <the zip in data/raw/rivm_uhi/>`; both check the sha256 pin. Then delete the old copies, but keep the extracted `UHImax_*.tif` files.
 - The urban heat island correction cut status quo cooling demand from 1,118 to 527 GWh; the committed `data/output/` files still hold the 2023 results.
+- Updated dashboard copy, social card, and READMEs to match the current model outputs (12-fold 2050 emissions spread, 64,393 buildings, Habib et al. 2025 urban heat island figures) and clarify data provenance, scenario trade-offs, and smoke-run requirements.
 
 ### Fixed
 

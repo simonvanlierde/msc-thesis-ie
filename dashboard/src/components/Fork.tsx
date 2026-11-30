@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { PATHS_2050, SCENARIO_META } from "../lib/scenarioMeta";
 import type { ScenarioKey } from "../lib/types";
 import { Act } from "./Act";
@@ -8,34 +7,25 @@ interface Props {
   onChange: (k: ScenarioKey) => void;
 }
 
-const CHIP_ORDER: { key: keyof ScenarioMetaAssumptions; label: string }[] = [
+const SPEC_ORDER: { key: keyof ScenarioMetaAssumptions; label: string }[] = [
   { key: "warming", label: "Warming" },
   { key: "comfort", label: "Comfort" },
   { key: "grid", label: "Grid" },
   { key: "refrigerant", label: "Refrigerant" },
+  { key: "stock", label: "Buildings" },
 ];
 type ScenarioMetaAssumptions = (typeof SCENARIO_META)[ScenarioKey]["assumptions"];
 
-/** Act 3 — the signature choice. Three 2050 paths as cards you commit to. One radiogroup
- *  (the same `scenario` state the map and impact charts already read), so it is fully
- *  keyboard-operable and the selection is never colour-alone — the checked card names its
- *  own path and assumptions. The full assumption list sits in a disclosure per card,
- *  outside the radio label so opening it never re-fires the selection. */
+/** Act 3: three 2050 scenarios as radio cards sharing the page's scenario state. */
 export function Fork({ scenario, onChange }: Props) {
-  // One state for all three cards: opening "All assumptions" anywhere opens it everywhere,
-  // so the paths stay comparable line by line.
-  const [assumptionsOpen, setAssumptionsOpen] = useState(false);
   return (
-    <Act id="fork" variant="fork" eyebrow="2050 · your choice" labelledBy="fork-h">
+    <Act id="fork" variant="fork" labelledBy="fork-h">
       <h2 id="fork-h">Choose the path to 2050</h2>
       <p className="lede">
-        By 2050 the same city's cooling emissions span an 18-fold range, from a tenth of today's to
-        1.7 times today's. Which future arrives is a set of choices: how hot we let it get, whether
-        we adapt what "comfortable" means, how clean the grid stays, whether high-warming
-        refrigerants are phased out.
+        Across three illustrative 2050 scenarios, cooling emissions span a 12-fold range, from a
+        seventh of today's (2.6 kt) to 1.8 times today's (32.3 kt). Pick one to update the charts
+        and map below.
       </p>
-
-      <p className="fork__prompt">Pick one; the impact charts and the map below update to match.</p>
 
       <fieldset className="fork">
         <legend className="visually-hidden">Path to 2050</legend>
@@ -59,41 +49,29 @@ export function Fork({ scenario, onChange }: Props) {
                     <span className="fork__tag">{m.tagline}</span>
                   </span>
                   <span className="fork__blurb">{m.blurb}</span>
-                  <span className="fork__chips">
-                    {CHIP_ORDER.map((c) => (
-                      <span className="chip" key={c.key}>
-                        <span className="chip__k">{c.label}</span>
-                        {m.assumptions[c.key]}
-                      </span>
-                    ))}
-                  </span>
+                  <dl className="fork__specs">
+                    {SPEC_ORDER.map((c) => {
+                      const val = m.assumptions[c.key];
+                      if (!val) return null;
+                      return (
+                        <div className="fork__spec" key={c.key}>
+                          <dt>{c.label}</dt>
+                          <dd>{val}</dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
                 </label>
-                {m.details && (
-                  <details
-                    className="fork__more"
-                    open={assumptionsOpen}
-                    onToggle={(e) => setAssumptionsOpen(e.currentTarget.open)}
-                  >
-                    <summary>All assumptions</summary>
-                    <ul>
-                      {m.details.map((d) => (
-                        <li key={d}>{d}</li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
               </div>
             );
           })}
         </div>
       </fieldset>
 
-      {/* One shared gloss for the two chip units that are jargon at first contact; per-chip
-          tooltips would bloat cards that need to stay scannable. */}
       <p className="scope-note">
-        On the chips: the grid figure is how much CO₂ making each kilowatt-hour of electricity
-        releases; GWP is how strongly a refrigerant warms the climate compared with CO₂ (higher is
-        worse).
+        Illustrative scenarios, not forecasts. Grid intensity (g CO₂/kWh) is emissions per kWh of
+        electricity; global warming potential (GWP) measures refrigerant heat trapping relative to
+        CO₂ (higher is worse).
       </p>
     </Act>
   );
