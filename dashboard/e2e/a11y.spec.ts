@@ -34,6 +34,18 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
+test("page heading and captioned climate figure keep native semantics", async ({ page }) => {
+  await ready(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Cooling for Comfort, Warming the World",
+  );
+  const { violations } = await new AxeBuilder({ page })
+    .include("#impact")
+    .withRules(["aria-allowed-role"])
+    .analyze();
+  expect(violations).toEqual([]);
+});
+
 test("reduced motion disables the reveal and bar-grow", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
@@ -69,8 +81,7 @@ test("captures a screenshot for the README", async ({ page }) => {
   await page.locator("#map").scrollIntoViewIfNeeded();
   await page.locator("#map [data-map-idle]").waitFor({ timeout: 20_000 });
 
-  // ready() force-opens the disclosure tables so axe can scan them. The figure encloses its
-  // table, so leaving it open would drag all neighbourhood rows into the crop — collapse them again.
+  // Collapse the tables to keep the full-page capture small before cropping to the map.
   await page.locator("details.datatable").evaluateAll((tables) => {
     for (const t of tables) t.removeAttribute("open");
   });
@@ -82,12 +93,12 @@ test("captures a screenshot for the README", async ({ page }) => {
     const PAD = 24;
     const section = document.querySelector("#map")?.getBoundingClientRect();
     const heading = document.querySelector("#map-h")?.getBoundingClientRect();
-    const figure = document.querySelector("#map .figure")?.getBoundingClientRect();
-    if (!(section && heading && figure)) throw new Error("map section not found");
+    const table = document.querySelector("#map > details.datatable")?.getBoundingClientRect();
+    if (!(section && heading && table)) throw new Error("map section not found");
     // Top edge on the heading, not the section: the section's padding reaches up into the
     // sticky scenario switcher above it, which would bleed a sliver into the crop.
     const top = heading.top + window.scrollY;
-    const bottom = figure.bottom + window.scrollY;
+    const bottom = table.bottom + window.scrollY;
     return {
       x: Math.round(section.left - PAD),
       y: Math.round(top - PAD),

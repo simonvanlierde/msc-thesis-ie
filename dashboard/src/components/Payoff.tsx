@@ -110,13 +110,11 @@ export function Payoff({ data, scenario, onChange, palette }: Props) {
       </div>
 
       <details className="datatable">
-        <summary>Data table: demand, electricity and emissions by scenario</summary>
+        <summary>Scenario totals table</summary>
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users must be able to scroll wide tables */}
         <section className="table-scroll" aria-label="Scenario totals" tabIndex={0}>
           <table>
-            <caption>
-              Annual cooling demand, electricity use and life-cycle emissions, by scenario
-            </caption>
+            <caption>Annual scenario totals</caption>
             <thead>
               <tr>
                 <th scope="col">Scenario</th>
@@ -168,9 +166,7 @@ function PayoffBars({
   const today = metric.value(data.scenarios.SQ.totals);
   const accent = palette.sequential[4];
 
-  const summary = vals
-    .map((r) => `${rowLabel(r.k)} ${num(r.v, metric.digits)} ${metric.unit}`)
-    .join("; ");
+  const summary = vals.map((r) => `${rowLabel(r.k)} ${num(r.v, metric.digits)}`).join("; ");
 
   return (
     <figure

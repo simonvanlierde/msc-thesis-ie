@@ -2,10 +2,7 @@
 # The uv.lock-pinned environment (GDAL/PROJ/GEOS via wheels + Python stack +
 # Snakemake) is installed into /opt/venv, so the workflow runs without --sdm conda.
 # The venv lives outside /work so that bind-mounting the repo does not shadow it.
-#
-#   docker build -t cooling-demand .
-#   docker run --rm -e EP_ONLINE_API_KEY -v "$PWD:/work" cooling-demand \
-#     snakemake --cores all
+# See docs/pipeline.md for the bind mount and runtime credentials.
 FROM ghcr.io/astral-sh/uv:python3.15-trixie-slim@sha256:053efa9652f89ac056731b55b4912131fca1dd644d472b6a40340a62f183a5db
 
 ENV UV_COMPILE_BYTECODE=1 \
@@ -29,8 +26,13 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 COPY . /work
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev
+    uv sync --locked --no-dev \
+    && groupadd --gid 1000 cooling \
+    && useradd --create-home --uid 1000 --gid cooling cooling \
+    && chown cooling:cooling /work
 
 ENV PATH="/opt/venv/bin:$PATH"
+
+USER cooling:cooling
 
 CMD ["snakemake", "--cores", "1"]

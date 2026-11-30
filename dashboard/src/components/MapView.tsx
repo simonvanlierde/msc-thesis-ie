@@ -256,13 +256,10 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
 
   return (
     <section id="map" aria-labelledby="map-h" ref={section}>
-      <h2 id="map-h">
+      <h3 id="map-h">
         Where cooling is needed <span className="h-scenario">· {scenarioLabel(scenario)}</span>
-      </h2>
-      <p className="lede">
-        Cooling demand for ~64,000 individual buildings, summed across The Hague's 112
-        neighbourhoods. Darker means higher cooling demand.
-      </p>
+      </h3>
+      <p className="lede">Cooling demand across The Hague's 112 neighbourhoods.</p>
 
       <div className="viewctl viewctl--map">
         <Segmented
@@ -322,11 +319,10 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
         </div>
       </div>
 
-      {scenario !== "SQ" && (
-        <p className="scope-note">
-          The map applies {scenarioLabel(scenario)} climate and comfort assumptions to today's
-          building footprints without future residential growth or office shrinkage, so
-          neighbourhood sums differ from the citywide totals above.
+      {buurten && scenario !== "SQ" && (
+        <p className="scope-note map__scope">
+          The map applies future climate and comfort assumptions to today's buildings. Citywide
+          totals also account for more new homes and fewer older offices.
         </p>
       )}
 
@@ -348,20 +344,20 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
             scenario={scenarioLabel(scenario)}
           />
           <figcaption>
-            {METRIC_LABEL[metric]}. The colour scale is fixed across all scenarios, so the maps
-            compare directly. Each tick on the strip is one neighbourhood; the taller lines mark the
-            class breaks.
+            {palette.mode === "dark" ? "Lighter" : "Darker"} shades show higher values. All
+            scenarios use the same scale. Each tick marks a neighbourhood, and taller ticks mark
+            colour breaks.
           </figcaption>
-          <BuurtTable fc={buurten} scenario={scenario} metric={metric} />
         </figure>
       ) : (
         <div className="note">
-          <p>Neighbourhood data is unavailable. The other results are still available.</p>
+          <p role="status">Could not load neighbourhood data. You can still use the charts.</p>
           <button type="button" className="iconbtn" onClick={onRetry}>
             Try again
           </button>
         </div>
       )}
+      {buurten && view && <BuurtTable fc={buurten} scenario={scenario} metric={metric} />}
     </section>
   );
 }

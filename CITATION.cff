@@ -2,11 +2,12 @@ cff-version: 1.2.0
 message: "If you use this software, please cite both the thesis and the dataset below."
 title: "Cooling for Comfort, Warming the World: cooling demand and environmental impact model for The Hague"
 abstract: >-
-  Codebase for an MSc Industrial Ecology thesis modelling residential and office
-  cooling demand and its environmental impacts in The Hague, the Netherlands,
-  combining geospatial building data, thermodynamic modelling and life-cycle-based
-  environmental impact assessment across 2020, 2030 and three 2050 scenarios.
+  Models residential and office cooling demand in The Hague, the Netherlands.
+  The model combines building and weather data with an hourly heat balance and
+  life-cycle impact assessment. The dashboard compares the status quo, 2030
+  and three 2050 scenarios.
 type: software
+version: "1.1.0"
 authors:
   - family-names: "van Lierde"
     given-names: "Simon"

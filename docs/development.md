@@ -41,8 +41,13 @@ CI runs the same checks and a Snakemake dry run on Python 3.15 for every pull re
 ([workflow](../.github/workflows/ci.yml)). On
 commit, the hooks run ruff (lint and format), the dashboard formatter and `ty`. On push, they run
 the test suite and the dashboard checks. Type errors fail both the hook and CI.
-Coverage includes branches. Unexpected warnings fail tests;
-the one documented filter covers a deprecated operator inside Rasterio 1.5.
+CI measures branch coverage and fails below 50% total coverage.
+The integration test that uses the full Hague GeoPackage skips in CI because that file is local.
+Unexpected warnings fail tests. The one documented exception covers a deprecated operator in Rasterio 1.5.
+
+The dashboard's [Content Security Policy](../dashboard/index.html) uses `style-src 'unsafe-inline'`.
+This permits inline CSS, including chart styles and any injected inline styles.
+The `script-src 'self'` directive blocks inline scripts.
 
 ## Sampling profiles
 

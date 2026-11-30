@@ -229,10 +229,10 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
     data: temporal.months.map((mo, i) => ({ x: mo, y: profiles.monthly[use][i] * factor(use) })),
   }));
 
-  // The hottest week of the weather record, hour by hour — the stress case the summer
-  // builds towards, and what the "sized for 98% of hours" systems must ride out.
+  // The electricity view uses the same week, selected by total cooling demand.
   const hw = profiles.heatwave;
   const hwWeek = weekLabel(hw.dates, temporal.months);
+  const coolingWeek = "week with the highest modelled cooling demand";
   const heatwave: Series[] = uses.map((use) => ({
     id: use,
     color: colorForUse(palette, use),
@@ -249,13 +249,12 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
 
   return (
     <section ref={container} id="when" aria-labelledby="when-h">
-      <h2 id="when-h">
+      <h3 id="when-h">
         When cooling is needed <span className="h-scenario">· {rowLabel(scenario)}</span>
-      </h2>
+      </h3>
       <p className="lede">
-        Monthly cooling energy across a typical year ({temporal.meta.weather_years} weather) and
-        hourly power during the hottest week of the record ({hwWeek}), using the chosen scenario's
-        climate and comfort assumptions scaled to its annual totals.
+        A typical year uses {temporal.meta.weather_years} weather. The model scales profiles from a
+        stratified sample of buildings to the selected scenario's annual totals.
       </p>
 
       <div className="viewctl">
@@ -267,8 +266,8 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
           onChange={setQuantity}
         />
         <p className="scope-note">
-          Cooling demand is indoor heat to remove; electricity use is what installed machines draw,
-          scaled from a 3,638-building sample to each scenario's totals.
+          Cooling demand measures heat to remove. Electricity use measures what cooling equipment
+          draws.
         </p>
       </div>
 
@@ -318,7 +317,7 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         <div className="chart">
           <ResponsiveLine<Series>
             role="img"
-            ariaLabel={`${rowLabel(scenario)}: hourly ${isElec ? "electric" : "cooling"} power through the hottest week of the weather record, ${hwWeek}, residential versus office, in gigawatts.`}
+            ariaLabel={`${rowLabel(scenario)}: hourly ${isElec ? "electric" : "cooling"} power during the ${coolingWeek}, ${hwWeek}, residential versus office, in gigawatts.`}
             data={heatwave}
             theme={theme}
             colors={(s) => s.color}
@@ -327,7 +326,7 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
             xScale={{ type: "point" }}
             yScale={{ type: "linear", min: 0, max: "auto" }}
             axisBottom={{
-              legend: `Heatwave week · ${hwWeek}`,
+              legend: hwWeek,
               legendOffset: 40,
               legendPosition: "middle",
               tickValues: hwTicks,
@@ -352,8 +351,8 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         </div>
         <Legend items={useLegend} title="Building use" />
         <figcaption>
-          Hourly {isElec ? "electric" : "cooling"} power · heatwave of {hwWeek}.{" "}
-          {USE_LABEL[peak.use] ?? peak.use} peak: {num(peak.y, 3)} GW at {peak.x}.
+          The {coolingWeek} · {hwWeek}. {USE_LABEL[peak.use] ?? peak.use} peak: {num(peak.y, 3)} GW
+          at {peak.x}.
         </figcaption>
       </figure>
 
