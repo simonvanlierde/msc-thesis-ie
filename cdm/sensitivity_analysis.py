@@ -53,6 +53,8 @@ def run_cooling_demand_stage(
     energy_class_parameters: list[dict[str, float]],
     multi_directional_solar_radiation_fractions_path: str,
     presence_load_factors_path: str,
+    *,
+    workers: int | None = None,
 ) -> pd.DataFrame:
     """Runs the expensive half of the model: building parameters, time series and hourly cooling demand.
 
@@ -69,6 +71,7 @@ def run_cooling_demand_stage(
         energy_class_parameters (list[dict[str, float]]): The list containing the energy class parameter dictionaries for the cooling demand model.
         multi_directional_solar_radiation_fractions_path (str): The path to the csv file containing the multi-directional solar radiation fractions.
         presence_load_factors_path (str): The path to the csv file containing the presence load factors.
+        workers: Threads computing building chunks. None uses the model default.
 
     Returns:
         pd.DataFrame: The buildings with their parameters and hourly cooling demand metrics added.
@@ -90,7 +93,7 @@ def run_cooling_demand_stage(
     )
 
     # Calculate the cooling demand
-    buildings = calc_cooling_demand_metrics_for_df(buildings, time_series, global_parameters, include_time_series=False)
+    buildings = calc_cooling_demand_metrics_for_df(buildings, time_series, global_parameters, workers=workers)
 
     # Drop duplicate columns from the DataFrame
     return buildings.loc[:, ~buildings.columns.duplicated()]
@@ -194,6 +197,7 @@ def _cooling_demand_from_static_parameters(
         static_parameters["energy_class_parameters"],
         static_parameters["multi_directional_solar_radiation_fractions_path"],
         static_parameters["presence_load_factors_path"],
+        workers=static_parameters.get("workers"),
     )
 
 
@@ -242,25 +246,19 @@ def run_SA_for_variable_in_global_parameters(
         global_parameters_with_variable = global_parameters.copy()
         global_parameters_with_variable[variable_name] = variable
 
-        if buildings_with_cooling_demand is not None:
-            _, impact_summary = run_impact_stage(
-                buildings_with_cooling_demand,
+        demand = buildings_with_cooling_demand
+        if demand is None:
+            demand = _cooling_demand_from_static_parameters(
+                static_parameters,
                 global_parameters_with_variable,
                 static_parameters["building_type_parameters"],
-                static_parameters["cooling_technology_parameters"],
             )
-        else:
-            # Run the cooling demand model with the current variable
-            _, impact_summary = run_CDM_model_for_SA(
-                static_parameters["buildings"],
-                static_parameters["raw_weather_data"],
-                global_parameters_with_variable,
-                static_parameters["building_type_parameters"],
-                static_parameters["energy_class_parameters"],
-                static_parameters["cooling_technology_parameters"],
-                static_parameters["multi_directional_solar_radiation_fractions_path"],
-                static_parameters["presence_load_factors_path"],
-            )
+        _, impact_summary = run_impact_stage(
+            demand,
+            global_parameters_with_variable,
+            static_parameters["building_type_parameters"],
+            static_parameters["cooling_technology_parameters"],
+        )
 
         # Add the results to the DataFrame
         _record_impact_intensities(df_variable_results, variable, impact_summary)

@@ -677,7 +677,6 @@ rule sensitivity:
         f"{LOG_DIR}/sensitivity.log",
     benchmark:
         f"{BENCHMARK_DIR}/sensitivity.tsv"
-    # The demand stage runs DEFAULT_CHUNK_WORKERS (4) chunk threads.
     threads: 4
     shell:
         """
@@ -690,6 +689,7 @@ rule sensitivity:
           --weather-csv {input.weather} \
           --image-dir {output.figures} \
           --steps {params.steps} \
+          --workers {threads} \
           --output {output.summary} > {log} 2>&1
         """
 
