@@ -203,9 +203,9 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
             unit={METRIC_UNIT[metric]}
           />
           <figcaption>
-            {METRIC_LABEL[metric]}. Scenario shown: {scenarioLabel(scenario)}. The colour scale is
-            fixed across all scenarios, so the maps compare directly. Each tick on the strip is one
-            neighbourhood; the taller lines mark the class breaks.
+            {METRIC_LABEL[metric]}. The colour scale is fixed across all scenarios, so the maps
+            compare directly. Each tick on the strip is one neighbourhood; the taller lines mark the
+            class breaks.
           </figcaption>
           <BuurtTable fc={buurten} scenario={scenario} metric={metric} />
         </figure>
