@@ -36,18 +36,15 @@ export function LcaView({ data, scenario, palette }: Props) {
 
   return (
     <section id="impact" aria-labelledby="impact-h">
-      <h2 id="impact-h">Life-cycle climate impact</h2>
+      <h3 id="impact-h">Life-cycle climate impact</h3>
       <p className="lede">
-        Greenhouse-gas emissions across the full life cycle of cooling: electricity to run
-        equipment, refrigerant leaks, and making and scrapping the machines. Electricity dominates
-        today. On cleaner-grid 2050 paths, equipment manufacturing takes a larger share of the
-        remaining emissions, and material-depletion impacts (assessed in the thesis, not plotted
-        here) more than triple as more buildings install cooling.
+        Electricity accounts for most cooling emissions today. With a cleaner grid, manufacturing
+        makes up more of the total. The thesis also found that material-depletion impacts more than
+        triple as more buildings install cooling.
       </p>
 
       <figure
         className="figure"
-        role="img"
         aria-label={`Life-cycle greenhouse-gas emissions by scenario, in kilotonnes CO2-equivalent: ${summary}. Selected: ${rowLabel(scenario)}.`}
       >
         <div className="lca__rows" aria-hidden="true">
@@ -78,8 +75,7 @@ export function LcaView({ data, scenario, palette }: Props) {
         </div>
         <Legend items={stageLegend} title="Life-cycle stage" />
         <figcaption>
-          Life-cycle greenhouse-gas emissions by stage and scenario, in kt CO₂-eq per year. Hover a
-          segment for its stage and share, or open the data table below.
+          Annual emissions in kt CO₂-eq. Open the table for values by life-cycle stage.
         </figcaption>
       </figure>
 

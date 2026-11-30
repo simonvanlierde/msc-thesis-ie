@@ -34,7 +34,7 @@ export const SCENARIO_META: Record<ScenarioKey, ScenarioMeta> = {
       warming: "Baseline · 2021–2025",
       comfort: "Cools at 25 °C",
       // 2025 Dutch grid intensity (electricitymaps.com), used in parameters.toml [scenario."SQ"].
-      grid: "262 g CO₂/kWh",
+      grid: "262 g CO₂-eq/kWh",
       refrigerant: "R-134A · GWP 1603",
     },
   },
@@ -43,11 +43,11 @@ export const SCENARIO_META: Record<ScenarioKey, ScenarioMeta> = {
     short: "2030",
     tagline: "Close, and mostly locked in",
     blurb:
-      "Summers average 0.3 °C warmer, while grid emissions fall from 262 to 159 g CO₂/kWh and refrigerants shift to R-32. Cooling demand stays flat and total emissions drop 28%, to 13.3 kt.",
+      "Summers average 0.3 °C warmer, while grid emissions fall from 262 to 159 g CO₂-eq/kWh and refrigerants shift to R-32. Cooling demand stays flat and total emissions drop 28%, to 13.3 kt.",
     assumptions: {
       warming: "+0.3 °C summer",
       comfort: "Cools at 25 °C",
-      grid: "159 g CO₂/kWh",
+      grid: "159 g CO₂-eq/kWh",
       refrigerant: "R-32 · GWP 809",
     },
   },
@@ -56,11 +56,11 @@ export const SCENARIO_META: Record<ScenarioKey, ScenarioMeta> = {
     short: "Low",
     tagline: "Adaptive comfort and clean grid",
     blurb:
-      "Citywide demand drops 7% (even as residential demand rises), and emissions fall to a seventh of today's (2.6 kt).",
+      "Home cooling demand rises. Citywide demand falls 7% and emissions fall to a seventh of today's.",
     assumptions: {
       warming: "+0.6 °C summer (KNMI low)",
       comfort: "Cools at 26 °C",
-      grid: "29 g CO₂/kWh",
+      grid: "29 g CO₂-eq/kWh",
       refrigerant: "Natural · GWP 0",
       stock: "+21% new homes, −43% old offices",
     },
@@ -69,12 +69,11 @@ export const SCENARIO_META: Record<ScenarioKey, ScenarioMeta> = {
     kind: "future",
     short: "Medium",
     tagline: "Status-quo policy",
-    blurb:
-      "Demand grows 24% with the city, to 655 GWh, while announced grid cleanup cuts emissions 73%, to 4.9 kt.",
+    blurb: "The growing city needs 24% more cooling. A cleaner grid cuts emissions 73%.",
     assumptions: {
       warming: "+0.9 °C summer (KNMI mid)",
       comfort: "Cools at 25 °C",
-      grid: "42 g CO₂/kWh",
+      grid: "42 g CO₂-eq/kWh",
       refrigerant: "Low-GWP · GWP ~1",
       stock: "+97% new homes, −23% old offices",
     },
@@ -83,12 +82,11 @@ export const SCENARIO_META: Record<ScenarioKey, ScenarioMeta> = {
     kind: "future",
     short: "High",
     tagline: "High growth and stalled cleanup",
-    blurb:
-      "Demand grows 79% and emissions reach 32.3 kt (1.8× today's) as grid cleanup stalls at 2030 levels.",
+    blurb: "Cooling demand grows 79%. Emissions reach 1.8 times today's.",
     assumptions: {
       warming: "+1.3 °C summer (KNMI high)",
       comfort: "Cools at 23 °C",
-      grid: "159 g CO₂/kWh (stalls)",
+      grid: "159 g CO₂-eq/kWh (stalls)",
       refrigerant: "EU F-gas ceiling · GWP 150",
       stock: "+182% new homes, −14% old offices",
     },

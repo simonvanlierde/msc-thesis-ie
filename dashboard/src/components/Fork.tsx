@@ -22,9 +22,8 @@ export function Fork({ scenario, onChange }: Props) {
     <Act id="fork" variant="fork" labelledBy="fork-h">
       <h2 id="fork-h">Choose the path to 2050</h2>
       <p className="lede">
-        Across three illustrative 2050 scenarios, cooling emissions span a 12-fold range, from a
-        seventh of today's (2.6 kt) to 1.8 times today's (32.3 kt). Pick one to update the charts
-        and map below.
+        Cooling emissions vary 12-fold across these three scenarios. Choose one to update the charts
+        and map.
       </p>
 
       <fieldset className="fork">
@@ -69,9 +68,9 @@ export function Fork({ scenario, onChange }: Props) {
       </fieldset>
 
       <p className="scope-note">
-        Illustrative scenarios, not forecasts. Grid intensity (g CO₂/kWh) is emissions per kWh of
-        electricity; global warming potential (GWP) measures refrigerant heat trapping relative to
-        CO₂ (higher is worse).
+        These scenarios illustrate possible futures. Grid intensity is grams of CO₂-equivalent per
+        kWh of electricity. Global warming potential (GWP) compares a refrigerant's warming effect
+        with that of CO₂.
       </p>
     </Act>
   );

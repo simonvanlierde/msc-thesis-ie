@@ -8,7 +8,9 @@ life-cycle climate emissions by stage.
 
 **[Open the live dashboard →](https://simonvanlierde.com/msc-thesis-ie/)**
 
-![The dashboard's map view: cooling demand across The Hague's 112 neighbourhoods, shown on the 2050 Medium scenario](docs/screenshot.png)
+[Share a link to a specific scenario](../docs/interface.md).
+
+![Map of cooling intensity in The Hague's 112 neighbourhoods in the 2050 Medium scenario](docs/screenshot.png)
 
 ## Run it locally
 

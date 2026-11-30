@@ -126,7 +126,7 @@ export function App() {
       </a>
       <header ref={mastRef} className={`masthead${heroPassed ? " masthead--titled" : ""}`}>
         <div className="wrap masthead__row">
-          <h1 className="masthead__title">
+          <div className="masthead__title">
             <span className="masthead__name">Cooling for Comfort</span>
             <span className="masthead__sep" aria-hidden="true">
               ·
@@ -137,7 +137,7 @@ export function App() {
                 ▾
               </span>
             </button>
-          </h1>
+          </div>
           <div id="city-pop" popover="auto" className="citypop">
             <strong>The Hague only.</strong> The open model pipeline can also run for other Dutch
             municipalities using a city configuration profile (see the repository docs).
@@ -172,6 +172,7 @@ export function App() {
       </div>
 
       <main id="main">
+        <h1 className="visually-hidden">Cooling for Comfort, Warming the World</h1>
         {failed && (
           <div className="errbox wrap" role="alert">
             <p>Could not load the model results. Check your connection and try again.</p>
@@ -180,7 +181,11 @@ export function App() {
             </button>
           </div>
         )}
-        {!(data || failed) && <p className="loading wrap">Loading model results…</p>}
+        {!(data || failed) && (
+          <p className="loading wrap" role="status">
+            Loading model results…
+          </p>
+        )}
 
         {data && (
           <>
@@ -196,7 +201,7 @@ export function App() {
             />
 
             <Act id="detail" variant="detail" labelledBy="detail-h">
-              <h2 id="detail-h">Where, when, and what drives the emissions</h2>
+              <h2 id="detail-h">Neighbourhoods, seasons and emissions</h2>
 
               {/* The fork's choice, kept switchable while deep in the detail views. Unlike the
                   impact act, the map and LCA show one scenario at a time down here, so Today
