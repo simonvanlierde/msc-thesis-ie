@@ -27,6 +27,7 @@ from cdm.sensitivity_analysis import (
     run_SA_for_variable_in_cooling_technology_parameters,
     run_SA_for_variable_in_global_parameters,
 )
+from cdm.thermodynamic import DEFAULT_CHUNK_WORKERS
 
 PARAMETER_DIR = Path("data/input/parameters")
 PARAMETERS_TOML = PARAMETER_DIR / "parameters.toml"
@@ -110,6 +111,8 @@ def build_static_parameters(
     params: dict,
     solar: str,
     presence: str,
+    *,
+    workers: int | None = None,
 ) -> dict:
     """Assemble the static_parameters dict the cdm.sensitivity_analysis runners expect."""
     return {
@@ -121,6 +124,7 @@ def build_static_parameters(
         "cooling_technology_parameters": params["cooling_technology"],
         "multi_directional_solar_radiation_fractions_path": solar,
         "presence_load_factors_path": presence,
+        "workers": workers,
     }
 
 
@@ -167,7 +171,14 @@ def main() -> None:
     parser.add_argument("--image-dir", required=True, help="Directory for the SA figures; declared as a rule output.")
     parser.add_argument("--output", required=True)
     parser.add_argument("--steps", type=int, default=21)
+    parser.add_argument(
+        "--workers",
+        type=int,
+        help=f"threads computing cooling demand chunks (default: up to {DEFAULT_CHUNK_WORKERS})",
+    )
     args = parser.parse_args()
+    if args.workers is not None and args.workers < 1:
+        parser.error("--workers must be at least 1")
 
     building_type_csv = PARAMETER_DIR / "parameters_building_type.csv"
     cooling_tech_csv = PARAMETER_DIR / "parameters_cooling_technology.csv"
@@ -198,6 +209,7 @@ def main() -> None:
         params,
         args.solar_fractions,
         args.presence_load_factors,
+        workers=args.workers,
     )
 
     image_dir = Path(args.image_dir)

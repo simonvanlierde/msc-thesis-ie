@@ -28,6 +28,10 @@ if TYPE_CHECKING:
 # NOTE: a fixed budget, not a measured one; tune it if a machine's memory profile differs.
 MAX_CHUNK_CELLS = 4_000_000
 
+# Chunk threads when the caller does not say: 4 gave 2.6x on the full stock and 12 only 2.9x (memory
+# bandwidth), and each extra thread holds another chunk's intermediates. Snakemake rules declare the same 4.
+DEFAULT_CHUNK_WORKERS = 4
+
 # The hourly (building, hour) blocks are held in float32: they dominate memory, and a Wh-scale
 # quantity keeps ~7 significant digits, far more than the model's inputs justify. The dtype must
 # be introduced where the arrays are *born* -- casting the finished flows costs more than the
@@ -501,8 +505,9 @@ def calc_cooling_demand_metrics_for_df(
         time_series (dict[str, np.ndarray]): The time series dictionary containing the weather data and presence load factors for the building.
         global_parameters (dict[str, float]): The dictionary containing the global parameters for the cooling demand model.
         include_time_series: (bool, optional): Whether to include the time series of the cooling demand metrics in the return values. Defaults to False.
-        workers (int | None, optional): Threads that compute chunks at once; ``None`` uses every core this
-            process may run on. Chunks are independent, so the result does not depend on it.
+        workers (int | None, optional): Threads that compute chunks at once; ``None`` means
+            ``DEFAULT_CHUNK_WORKERS``, capped at the cores this process may use. Chunks are independent,
+            so the result does not depend on it.
 
     Returns:
         pd.DataFrame: The DataFrame containing the cooling demand metrics for each building row.
@@ -524,7 +529,7 @@ def calc_cooling_demand_metrics_for_df(
 
     # Threads, not processes: the chunk work is NumPy ufuncs and partitions, which release the GIL, and
     # threads share the hourly series and the building frame without pickling them.
-    with ThreadPoolExecutor(max_workers=workers or os.process_cpu_count()) as pool:
+    with ThreadPoolExecutor(max_workers=workers or min(DEFAULT_CHUNK_WORKERS, os.process_cpu_count() or 1)) as pool:
         metrics = pd.concat(
             pool.map(
                 lambda chunk: calc_cooling_demand_metrics_for_chunk(

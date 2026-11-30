@@ -1,5 +1,5 @@
 // Narrative metadata per scenario for the 2050 comparison. The prose and the
-// four assumption chips come from the 2024 thesis (KNMI '14/'21 climate deltas,
+// model assumptions come from the 2024 thesis (KNMI '14/'21 climate deltas,
 // §3.3.2 Table 26; grid carbon intensities Table 29; refrigerant GWPs Table 32; comfort
 // thresholds §3.3.2.2) and the committed model inputs (parameters.toml).
 
@@ -14,7 +14,7 @@ export interface ScenarioMeta {
   /** One-line character of the path. */
   tagline: string;
   /** Plain-language description a non-expert grasps without a chart. */
-  blurb: string;
+  blurb?: string;
   /** Defining model assumptions (static inputs from parameters.toml). */
   assumptions: {
     warming: string;
@@ -30,8 +30,6 @@ export const SCENARIO_META: Record<ScenarioKey, ScenarioMeta> = {
     kind: "now",
     short: "Today",
     tagline: "The city as it is",
-    blurb:
-      "The Hague needs 527 GWh of cooling a year, and 54% goes unmet. Offices make up 11% of the floor area but cause 54% of cooling demand and 79% of cooling emissions.",
     assumptions: {
       warming: "Baseline · 2021–2025",
       comfort: "Cools at 25 °C",

@@ -1,5 +1,21 @@
 import { expect, test } from "@playwright/test";
 
+test("the open dashboard follows the OS until the reader chooses a theme", async ({ page }) => {
+  const root = page.locator("html");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  await expect(root).toHaveAttribute("data-theme", "light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(root).toHaveAttribute("data-theme", "dark");
+
+  await page.getByRole("button", { name: "Switch to light theme" }).click();
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(root).toHaveAttribute("data-theme", "light");
+  await page.reload();
+  await expect(root).toHaveAttribute("data-theme", "light");
+});
+
 test("a theme change cancels an obsolete initial map style", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   let releaseLight!: () => void;

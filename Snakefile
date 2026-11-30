@@ -1,6 +1,8 @@
 import re
 from pathlib import Path
 
+from sourceledger.manifest import load_manifest
+
 from cdm.constants import SCENARIOS
 
 configfile: "config/sources.yaml"
@@ -230,16 +232,30 @@ rule discover_pdok_3d_height_tiles:
         """
 
 
+def pdok_height_source_id(wildcards):
+    source_id = f"pdok-3d-tiles-{CITY_SLUG}"
+    sources = load_manifest(Path(SOURCES_MANIFEST))
+    if not any(source["id"] == source_id and source.get("status") == "implemented" for source in sources):
+        raise WorkflowError(f"register {source_id} as an implemented source in {SOURCES_MANIFEST}")
+    return source_id
+
+
 rule download_pdok_3d_height_tiles:
     retries: NETWORK_RETRIES
+    resources:
+        sourceledger=1,
     input:
         environment="uv.lock",
         script="scripts/gis/download_manifest_files.py",
         http="scripts/gis/pdok_http.py",
         manifest=f"{PDOK_3D_DIR}/height_tiles_manifest.json",
+        sources=ancient(SOURCES_MANIFEST),
     output:
         tiles=directory(f"{PDOK_3D_DIR}/height_tiles"),
         manifest=f"{PDOK_3D_DIR}/height_tiles_local_manifest.json",
+    params:
+        source_id=pdok_height_source_id,
+        year=PDOK_3D_YEAR,
     log:
         f"{LOG_DIR}/download_pdok_3d_height_tiles.log",
     shell:
@@ -248,6 +264,7 @@ rule download_pdok_3d_height_tiles:
           --manifest {input.manifest} \
           --output-dir {output.tiles} \
           --local-manifest {output.manifest} > {log} 2>&1
+        sourceledger record {params.source_id} {output.manifest} --parameter year={params.year} >> {log} 2>&1
         """
 
 
@@ -309,52 +326,67 @@ rule fetch_cbs_buurten:
 
 # sourceledger fetch refuses bytes that differ from the sha256 pinned in sources.toml, so a
 # changed upstream file stops the pipeline (exit code 3) instead of feeding it silently.
+# The sourceledger fetch rules keep their archive across reruns: update() stops Snakemake deleting
+# the old file first, so sourceledger can revalidate it (a 304 or a matching pin) instead of
+# downloading GBs again, and touch marks it current. sourceledger retries transient errors itself,
+# so the rules set no Snakemake retries. Only changes to a source's URL or pin invalidate its fetch.
+def archive_fetch_params(source_id):
+    sources = load_manifest(Path(SOURCES_MANIFEST))
+    for source in sources:
+        if source["id"] == source_id and source.get("status") == "implemented":
+            return (source["url"], source.get("sha256"))
+    raise WorkflowError(f"register {source_id} as an implemented source in {SOURCES_MANIFEST}")
+
+
 rule fetch_rivm_uhi_zip:
     # Heavy: ~1.95 GB national raster, cached in data/raw.
-    retries: NETWORK_RETRIES
     resources:
         sourceledger=1,
     input:
         environment="uv.lock",
-        manifest=SOURCES_MANIFEST,
+        manifest=ancient(SOURCES_MANIFEST),
     output:
-        RIVM_UHI_ZIP,
+        update(RIVM_UHI_ZIP),
+    params:
+        source=lambda wildcards: archive_fetch_params("rivm-uhi"),
     log:
         f"{LOG_DIR}/fetch_rivm_uhi_zip.log",
     shell:
-        "sourceledger fetch --only rivm-uhi > {log} 2>&1"
+        "sourceledger fetch --only rivm-uhi > {log} 2>&1 && touch {output}"
 
 
 rule fetch_habib_archive:
     # Heavy: 4TU serves the whole 99-municipality dataset as one ~4.5 GB national zip.
-    retries: NETWORK_RETRIES
     resources:
         sourceledger=1,
     input:
         environment="uv.lock",
-        manifest=SOURCES_MANIFEST,
+        manifest=ancient(SOURCES_MANIFEST),
     output:
-        HABIB_UHI_ARCHIVE,
+        update(HABIB_UHI_ARCHIVE),
+    params:
+        source=lambda wildcards: archive_fetch_params("habib-uhi"),
     log:
         f"{LOG_DIR}/fetch_habib_archive.log",
     shell:
-        "sourceledger fetch --only habib-uhi > {log} 2>&1"
+        "sourceledger fetch --only habib-uhi > {log} 2>&1 && touch {output}"
 
 
 rule fetch_knmi_soil_zip:
     # De Bilt soil temperatures for main.ipynb. KNMI rewrites this file daily, so it has no pin.
-    retries: NETWORK_RETRIES
     resources:
         sourceledger=1,
     input:
         environment="uv.lock",
-        manifest=SOURCES_MANIFEST,
+        manifest=ancient(SOURCES_MANIFEST),
     output:
-        KNMI_SOIL_ZIP,
+        update(KNMI_SOIL_ZIP),
+    params:
+        source=lambda wildcards: archive_fetch_params("knmi-soil"),
     log:
         f"{LOG_DIR}/fetch_knmi_soil_zip.log",
     shell:
-        "sourceledger fetch --only knmi-soil > {log} 2>&1"
+        "sourceledger fetch --only knmi-soil > {log} 2>&1 && touch {output}"
 
 
 rule fetch_uhi_raster:
@@ -558,7 +590,7 @@ rule thermodynamic_model:
         f"{LOG_DIR}/thermodynamic_model_{{scenario}}.log",
     benchmark:
         f"{BENCHMARK_DIR}/thermodynamic_model_{{scenario}}.tsv"
-    # Chunk threads: 4 gave 2.6x on 64k buildings, 12 only 2.9x (memory-bandwidth bound).
+    # Chunk threads: see DEFAULT_CHUNK_WORKERS in cdm/thermodynamic.py.
     threads: 4
     shell:
         """
@@ -677,7 +709,7 @@ rule sensitivity:
         f"{LOG_DIR}/sensitivity.log",
     benchmark:
         f"{BENCHMARK_DIR}/sensitivity.tsv"
-    threads: 1
+    threads: 4
     shell:
         """
         python scripts/run_sensitivity.py \
@@ -689,6 +721,7 @@ rule sensitivity:
           --weather-csv {input.weather} \
           --image-dir {output.figures} \
           --steps {params.steps} \
+          --workers {threads} \
           --output {output.summary} > {log} 2>&1
         """
 

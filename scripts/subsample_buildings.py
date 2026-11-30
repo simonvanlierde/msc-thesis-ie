@@ -55,14 +55,13 @@ def draw_representative_sample(
     building's multiplicity in the full stock (full stratum size / drawn) so aggregate_results
     can scale sample sums back up to stock totals. The full stock has no such column (weight 1).
     """
-    counts = strata.groupby(STRATIFY_COLUMNS, dropna=False).size()
-    fractions = counts / counts.sum()
+    # Group membership straight from groupby: an equality mask never matches a NaN stratum.
+    groups = strata.groupby(STRATIFY_COLUMNS, dropna=False).groups
 
     picked_index = []
     weights = []
-    for stratum, fraction in zip(fractions.index.tolist(), fractions, strict=True):
-        target = max(round(fraction * sample_size), 1)
-        members = strata.index[(strata[STRATIFY_COLUMNS] == list(stratum)).all(axis=1)]
+    for members in groups.values():
+        target = max(round(len(members) / len(strata) * sample_size), 1)
         take = min(target, len(members))
         # Seed offset by the stratum's own count keeps strata from drawing correlated rows.
         drawn = members.to_series().sample(n=take, random_state=seed + len(members)).tolist()

@@ -140,7 +140,7 @@ def parse_args() -> argparse.Namespace:
     cooling.add_argument(
         "--workers",
         type=int,
-        help="threads computing building chunks at once (default: every core this process may use)",
+        help="threads computing building chunks at once (default: 4, or fewer cores if that is all there is)",
     )
     cooling.set_defaults(func=run_cooling_demand)
 
