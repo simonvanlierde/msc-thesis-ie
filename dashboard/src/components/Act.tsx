@@ -7,14 +7,13 @@ interface Props {
   variant: string;
   /** For the payoff act: the active scenario key, so the tint commits to the chosen path. */
   path?: string;
-  eyebrow?: string;
   labelledBy?: string;
   children: ReactNode;
 }
 
 /** A scroll act: a tinted section that reveals as it enters the viewport (CSS handles the
  *  motion and reduced-motion; useInView only reports visibility). */
-export function Act({ id, variant, path, eyebrow, labelledBy, children }: Props) {
+export function Act({ id, variant, path, labelledBy, children }: Props) {
   const [ref, inView] = useInView<HTMLElement>();
   return (
     <section
@@ -24,10 +23,7 @@ export function Act({ id, variant, path, eyebrow, labelledBy, children }: Props)
       data-path={path}
       aria-labelledby={labelledBy}
     >
-      <div className="wrap act__inner">
-        {eyebrow && <p className="act__eyebrow">{eyebrow}</p>}
-        {children}
-      </div>
+      <div className="wrap act__inner">{children}</div>
     </section>
   );
 }

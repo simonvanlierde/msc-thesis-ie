@@ -13,15 +13,15 @@ function delta(a: number, b: number): string {
   return `${p > 0 ? "+" : p < 0 ? "−" : "±"}${Math.abs(p)}%`;
 }
 
-/** Act 2 — a short beat. By 2030 a cleaner grid pulls emissions down even as demand holds:
- *  the near future improves on its own, which sets up why 2050 is the real fork. */
+/** Act 2: by 2030, a cleaner grid pulls emissions down while demand holds steady,
+ *  setting up why the 2050 scenarios diverge so widely. */
 export function NearTerm({ data }: Props) {
   const sq = data.scenarios.SQ.totals;
   const y30 = data.scenarios["2030"].totals;
 
   return (
-    <Act id="near" variant="near" eyebrow="Soon · 2030" labelledBy="near-h">
-      <h2 id="near-h">By 2030, emissions bend down on their own</h2>
+    <Act id="near" variant="near" labelledBy="near-h">
+      <h2 id="near-h">By 2030, a cleaner grid cuts emissions</h2>
       <p className="lede">{SCENARIO_META["2030"].blurb}</p>
 
       <div className="deltas">
@@ -37,7 +37,9 @@ export function NearTerm({ data }: Props) {
               {delta(sq.E_cooling_kWh, y30.E_cooling_kWh)}
             </span>
           </div>
-          <div className="delta__note">Roughly flat: the city hasn't grown much yet.</div>
+          <div className="delta__note">
+            Roughly flat: residential growth and warming offset less old office space.
+          </div>
         </div>
         <div className="delta">
           <div className="delta__metric">Cooling-related emissions</div>
@@ -52,7 +54,7 @@ export function NearTerm({ data }: Props) {
             </span>
           </div>
           <div className="delta__note">
-            A cleaner grid (262 → 159 g CO₂/kWh) does the work, not less cooling.
+            Grid emissions drop from 262 to 159 g CO₂/kWh while cooling demand holds steady.
           </div>
         </div>
       </div>
