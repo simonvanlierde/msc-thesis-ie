@@ -65,7 +65,7 @@ test("a theme change cancels an obsolete initial map style", async ({ page }) =>
 test("the basemap is not requested until the map nears the viewport", async ({ page }) => {
   const carto: string[] = [];
   page.on("request", (request) => {
-    if (request.url().includes("cartocdn.com")) carto.push(request.url());
+    if (new URL(request.url()).hostname.endsWith(".cartocdn.com")) carto.push(request.url());
   });
   await page.goto("/");
   await expect(page.locator("#map canvas")).toBeAttached();
