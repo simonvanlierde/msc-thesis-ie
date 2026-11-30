@@ -126,6 +126,7 @@ OGC paging and the KNMI hourly POST stay on their scripts, because `sourceledger
 per source. The 3D height tiles are downloaded by their script too, since their list depends on the
 city; `sourceledger record pdok-3d-tiles-<city>` then logs the local manifest, which holds every
 tile's URL, size and sha256.
+For a new city, add its implemented source to `sources.toml` before running the tile download rule.
 `uv run sourceledger validate` checks the manifest.
 
 PDOK data is licensed under Public Domain Mark 1.0 (BAG, boundaries) and CC BY 4.0 (3D

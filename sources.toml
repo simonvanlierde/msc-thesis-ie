@@ -29,7 +29,7 @@ terms_url = "https://doi.org/10.4121/0159bc0e-3ab9-42b6-8b12-ad3b2294face"
 license = "CC-BY-SA-4.0"
 redistribute = true
 format = "file"
-sha256 = "befd12787746b35033711825e985ccddbf7eaaf468ac4ab40d8fdb5289bd2cf6" # md5 matches the 4TU files API
+sha256 = "befd12787746b35033711825e985ccddbf7eaaf468ac4ab40d8fdb5289bd2cf6"  # md5 matches the 4TU files API
 max_bytes = 6442450944
 timeout_s = 7200
 
@@ -78,6 +78,19 @@ max_bytes = 10485760
 [[source]]
 id = "pdok-3d-tiles-voorschoten"
 name = "PDOK 3D Basisvoorziening height statistics tiles, Voorschoten"
+status = "implemented"
+url = "https://api.pdok.nl/kadaster/3d-basisvoorziening/ogc/v1/collections/hoogtestatistieken_gebouwen"
+vintage = "2025 tiles"
+terms = "CC BY 4.0 (Kadaster, 3D Basisvoorziening)"
+terms_url = "https://www.pdok.nl/introductie/-/article/basisvoorziening-3d"
+license = "CC-BY-4.0"
+redistribute = true
+format = "file"
+max_bytes = 10485760
+
+[[source]]
+id = "pdok-3d-tiles-schiermonnikoog"
+name = "PDOK 3D Basisvoorziening height statistics tiles, Schiermonnikoog"
 status = "implemented"
 url = "https://api.pdok.nl/kadaster/3d-basisvoorziening/ogc/v1/collections/hoogtestatistieken_gebouwen"
 vintage = "2025 tiles"

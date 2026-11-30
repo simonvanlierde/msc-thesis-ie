@@ -1,6 +1,8 @@
 import re
 from pathlib import Path
 
+from sourceledger.manifest import load_manifest
+
 from cdm.constants import SCENARIOS
 
 configfile: "config/sources.yaml"
@@ -230,6 +232,14 @@ rule discover_pdok_3d_height_tiles:
         """
 
 
+def pdok_height_source_id(wildcards):
+    source_id = f"pdok-3d-tiles-{CITY_SLUG}"
+    sources = load_manifest(Path(SOURCES_MANIFEST))
+    if not any(source["id"] == source_id and source.get("status") == "implemented" for source in sources):
+        raise WorkflowError(f"register {source_id} as an implemented source in {SOURCES_MANIFEST}")
+    return source_id
+
+
 rule download_pdok_3d_height_tiles:
     retries: NETWORK_RETRIES
     resources:
@@ -239,11 +249,12 @@ rule download_pdok_3d_height_tiles:
         script="scripts/gis/download_manifest_files.py",
         http="scripts/gis/pdok_http.py",
         manifest=f"{PDOK_3D_DIR}/height_tiles_manifest.json",
+        sources=ancient(SOURCES_MANIFEST),
     output:
         tiles=directory(f"{PDOK_3D_DIR}/height_tiles"),
         manifest=f"{PDOK_3D_DIR}/height_tiles_local_manifest.json",
     params:
-        source_id=f"pdok-3d-tiles-{CITY_SLUG}",
+        source_id=pdok_height_source_id,
         year=PDOK_3D_YEAR,
     log:
         f"{LOG_DIR}/download_pdok_3d_height_tiles.log",
