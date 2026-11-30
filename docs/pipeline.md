@@ -7,15 +7,15 @@ The analysis in the notebooks is also a [Snakemake](https://snakemake.readthedoc
 
 ```bash
 uv sync                                                  # once
-uv run snakemake --cores 4                               # scenario results + overview figure
-uv run snakemake --configfile config/smoke.yaml --cores 4  # fast end-to-end check (minutes), under results/smoke/
+uv run snakemake --cores all                               # scenario results + overview figure
+uv run snakemake --configfile config/smoke.yaml --cores all  # fast end-to-end check (minutes), under results/smoke/
 ```
 
 Or run it in a container, so nothing depends on your own setup:
 
 ```bash
 docker build -t cooling-demand .
-docker run --rm -e EP_ONLINE_API_KEY -v "$PWD:/work" cooling-demand snakemake --cores 4
+docker run --rm -e EP_ONLINE_API_KEY -v "$PWD:/work" cooling-demand snakemake --cores all
 ```
 
 The pipeline writes everything it makes under `results/` (`results_dir` in `config/sources.yaml`
@@ -32,27 +32,27 @@ These targets are heavy, so I kept them out of the default `all` target:
 
 ```bash
 # Journal-paper figures (F1, F2, F5) and the manuscript numbers (results/paper_numbers.json).
-uv run snakemake --cores 4 paper
+uv run snakemake --cores all paper
 
 # One-at-a-time sensitivity analysis of the SQ scenario: 21 steps per parameter, single-threaded
 # (about 20 hours on the full stock). Set --config sa_steps=N for a coarser sweep.
-uv run snakemake --cores 4 sensitivity
+uv run snakemake --cores all sensitivity
 
 # Rebuild the dashboard data in dashboard/public/data from the scenario results.
-uv run snakemake --cores 4 dashboard_data
+uv run snakemake --cores all dashboard_data
 
 # Cooling-technology-mix sensitivity: 30 ordered technology pairs × a 20-step mix sweep,
 # each running the full model over the building stock. Lower --calculation-steps for a
 # faster, coarser table.
-uv run snakemake --cores 4 cooling_mix
+uv run snakemake --cores all cooling_mix
 
 # Clip the RIVM urban-heat-island raster to the city (downloads a ~1.95 GB national ZIP once).
-uv run snakemake --cores 4 data/input/geodata/UHI_effect_TheHague.tif
+uv run snakemake --cores all data/input/geodata/UHI_effect_TheHague.tif
 
 # Execute the analysis notebooks headless, keeping the executed copies as artifacts. gis needs
 # the UHI raster above; main needs a sample subset or ample RAM (its figures keep the full hourly
 # time series in memory).
-uv run snakemake --cores 4 notebooks
+uv run snakemake --cores all notebooks
 ```
 
 The notebook targets pass `results_dir` to both notebooks and the declared weather CSV to `main.ipynb`.

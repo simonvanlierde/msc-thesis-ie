@@ -58,8 +58,8 @@ geodata service).
 git clone https://github.com/simonvanlierde/msc-thesis-ie.git
 cd msc-thesis-ie
 uv sync                                                    # locked environment from uv.lock
-uv run snakemake --configfile config/smoke.yaml --cores 4  # fast end-to-end check (minutes)
-uv run snakemake --cores 4                                 # scenario results + overview figure
+uv run snakemake --configfile config/smoke.yaml --cores all  # fast end-to-end check (minutes)
+uv run snakemake --cores all                                 # scenario results + overview figure
 uv run --with jupyterlab jupyter lab                       # open main.ipynb and gis.ipynb
 ```
 
