@@ -1,5 +1,5 @@
 // Narrative metadata per scenario for the 2050 comparison. The prose and the
-// four assumption chips come from the 2024 thesis (KNMI '14/'21 climate deltas,
+// model assumptions come from the 2024 thesis (KNMI '14/'21 climate deltas,
 // §3.3.2 Table 26; grid carbon intensities Table 29; refrigerant GWPs Table 32; comfort
 // thresholds §3.3.2.2) and the committed model inputs (parameters.toml).
 

@@ -43,13 +43,13 @@ describe("useTheme", () => {
   });
 
   it("does not write storage until the user toggles", () => {
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: true }));
     renderHook(() => useTheme());
     expect(localStorage.getItem("cooling-dashboard.theme")).toBeNull();
   });
 
   it("falls back to the OS preference when nothing is stamped", () => {
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: true }));
     expect(renderHook(() => useTheme()).result.current[0]).toBe("dark");
   });
 });
