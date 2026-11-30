@@ -4,6 +4,7 @@ import { type GeoJSONSource, MapLibreMap, NavigationControl, setWorkerUrl } from
 // and the worker dies silently — no tiles are ever parsed, so the map never fires `load`.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useInView } from "../lib/useInView";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { attachTooltip, firstSymbolId, loadStyle, plainStyle } from "../lib/basemap";
 import {
@@ -55,6 +56,9 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
   const pal = useRef(palette);
   pal.current = palette;
   const hasBasemap = useRef(false);
+  // The CARTO basemap is the page's only third-party request, so it waits until the map
+  // section is within about a screen of the viewport. The plain local style shows until then.
+  const [section, near] = useInView<HTMLElement>("100% 0px");
 
   // Compute per-feature value + colour + the legend for the current scenario/metric/theme.
   // Class breaks pool every scenario's values, so the colour scale holds still when the
@@ -142,7 +146,7 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
   // One owner for initial and subsequent style requests; the current theme always wins.
   useEffect(() => {
     const m = map.current;
-    if (!(m && buurten)) return;
+    if (!(m && buurten && near)) return;
     let cancelled = false;
     container.current?.removeAttribute("data-map-idle");
     loadStyle(palette).then(({ style, basemap }) => {
@@ -157,7 +161,7 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [palette, buurten]);
+  }, [palette, buurten, near]);
 
   // Every style replacement recreates the source, even if the view data stays the same.
   useEffect(() => {
@@ -167,7 +171,7 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
   }, [view, styleVersion]);
 
   return (
-    <section id="map" aria-labelledby="map-h">
+    <section id="map" aria-labelledby="map-h" ref={section}>
       <h2 id="map-h">
         Where cooling is needed <span className="h-scenario">· {scenarioLabel(scenario)}</span>
       </h2>
