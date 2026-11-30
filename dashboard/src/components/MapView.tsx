@@ -48,6 +48,8 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
   const [metric, setMetric] = useState<MapMetric>("intensity");
   const [query, setQuery] = useState("");
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
+  const [noMatch, setNoMatch] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const [styleVersion, setStyleVersion] = useState(0);
@@ -90,6 +92,7 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
 
   const handleQueryChange = (value: string) => {
     setQuery(value);
+    setNoMatch(false);
     const norm = value.trim().toLowerCase();
     if (!norm) {
       selectBuurt(null);
@@ -109,7 +112,10 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
     if (match) {
       setQuery(match.properties.buurtnaam);
       selectBuurt(match.properties.buurtcode);
+    } else {
+      selectBuurt(null);
     }
+    setNoMatch(!match);
   };
 
   // Latest palette + basemap flag for the style.load handler, which outlives the render
@@ -268,6 +274,7 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
             <div className="mapsearch__row">
               <input
                 id="buurt-search"
+                ref={searchInput}
                 type="search"
                 list="buurt-options"
                 placeholder="e.g. Schildersbuurt-Noord"
@@ -283,22 +290,32 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
             </div>
           </div>
         )}
-        {selectedFeature && (
-          <p className="mapsearch__result" role="status">
-            <strong>{selectedFeature.properties.buurtnaam}:</strong>{" "}
-            {selectedValue === null ? "No data" : `${fmt1(selectedValue)} ${METRIC_UNIT[metric]}`}
+        <div className={selectedFeature || noMatch ? "mapsearch__result" : "visually-hidden"}>
+          <span role="status">
+            {selectedFeature && (
+              <>
+                <strong>{selectedFeature.properties.buurtnaam}:</strong>{" "}
+                {selectedValue === null
+                  ? "No data"
+                  : `${fmt1(selectedValue)} ${METRIC_UNIT[metric]}`}
+              </>
+            )}
+            {noMatch && "No matching neighbourhood."}
+          </span>
+          {selectedFeature && (
             <button
               type="button"
               className="iconbtn"
               onClick={() => {
                 setQuery("");
                 selectBuurt(null);
+                searchInput.current?.focus();
               }}
             >
               Reset view
             </button>
-          </p>
-        )}
+          )}
+        </div>
       </div>
 
       {buurten && view ? (
