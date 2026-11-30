@@ -326,52 +326,67 @@ rule fetch_cbs_buurten:
 
 # sourceledger fetch refuses bytes that differ from the sha256 pinned in sources.toml, so a
 # changed upstream file stops the pipeline (exit code 3) instead of feeding it silently.
+# The sourceledger fetch rules keep their archive across reruns: update() stops Snakemake deleting
+# the old file first, so sourceledger can revalidate it (a 304 or a matching pin) instead of
+# downloading GBs again, and touch marks it current. sourceledger retries transient errors itself,
+# so the rules set no Snakemake retries. Only changes to a source's URL or pin invalidate its fetch.
+def archive_fetch_params(source_id):
+    sources = load_manifest(Path(SOURCES_MANIFEST))
+    for source in sources:
+        if source["id"] == source_id and source.get("status") == "implemented":
+            return (source["url"], source.get("sha256"))
+    raise WorkflowError(f"register {source_id} as an implemented source in {SOURCES_MANIFEST}")
+
+
 rule fetch_rivm_uhi_zip:
     # Heavy: ~1.95 GB national raster, cached in data/raw.
-    retries: NETWORK_RETRIES
     resources:
         sourceledger=1,
     input:
         environment="uv.lock",
-        manifest=SOURCES_MANIFEST,
+        manifest=ancient(SOURCES_MANIFEST),
     output:
-        RIVM_UHI_ZIP,
+        update(RIVM_UHI_ZIP),
+    params:
+        source=lambda wildcards: archive_fetch_params("rivm-uhi"),
     log:
         f"{LOG_DIR}/fetch_rivm_uhi_zip.log",
     shell:
-        "sourceledger fetch --only rivm-uhi > {log} 2>&1"
+        "sourceledger fetch --only rivm-uhi > {log} 2>&1 && touch {output}"
 
 
 rule fetch_habib_archive:
     # Heavy: 4TU serves the whole 99-municipality dataset as one ~4.5 GB national zip.
-    retries: NETWORK_RETRIES
     resources:
         sourceledger=1,
     input:
         environment="uv.lock",
-        manifest=SOURCES_MANIFEST,
+        manifest=ancient(SOURCES_MANIFEST),
     output:
-        HABIB_UHI_ARCHIVE,
+        update(HABIB_UHI_ARCHIVE),
+    params:
+        source=lambda wildcards: archive_fetch_params("habib-uhi"),
     log:
         f"{LOG_DIR}/fetch_habib_archive.log",
     shell:
-        "sourceledger fetch --only habib-uhi > {log} 2>&1"
+        "sourceledger fetch --only habib-uhi > {log} 2>&1 && touch {output}"
 
 
 rule fetch_knmi_soil_zip:
     # De Bilt soil temperatures for main.ipynb. KNMI rewrites this file daily, so it has no pin.
-    retries: NETWORK_RETRIES
     resources:
         sourceledger=1,
     input:
         environment="uv.lock",
-        manifest=SOURCES_MANIFEST,
+        manifest=ancient(SOURCES_MANIFEST),
     output:
-        KNMI_SOIL_ZIP,
+        update(KNMI_SOIL_ZIP),
+    params:
+        source=lambda wildcards: archive_fetch_params("knmi-soil"),
     log:
         f"{LOG_DIR}/fetch_knmi_soil_zip.log",
     shell:
-        "sourceledger fetch --only knmi-soil > {log} 2>&1"
+        "sourceledger fetch --only knmi-soil > {log} 2>&1 && touch {output}"
 
 
 rule fetch_uhi_raster:

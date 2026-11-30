@@ -118,6 +118,10 @@ the environment or from `.env`, and the key is never committed.
 | `fetch_knmi_soil_zip` (opt-in) | Download the De Bilt soil-temperature zip with `sourceledger fetch --only knmi-soil` (no pin: KNMI rewrites it daily) | KNMI | `data/raw/knmi-soil.zip` |
 | `run_main_notebook` / `run_gis_notebook` (opt-in) | execute the analysis notebooks headless; keep the executed copy | pipeline outputs the notebook reads, `cdm/`, the notebook | `results/notebooks/{main,gis}.executed.ipynb` |
 
+Changing a source's URL or SHA-256 pin schedules that fetch again. `data/fetches.jsonl` is the
+committed provenance record. Run one pipeline per checkout. sourceledger locks `data/raw/`
+during a fetch, so a second fetch exits with "another fetch is already running".
+
 `sources.toml` lists the file-shaped downloads, their reuse terms and sha256 pins; `data/fetches.jsonl`
 logs every fetch. A file that differs from its pin stops the rule (`sourceledger fetch` exits 3), so a
 changed upstream file never reaches the model unnoticed. After an intended upstream revision, fetch
