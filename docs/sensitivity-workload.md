@@ -151,6 +151,25 @@ The rule divides its allocated threads between the requested processes and their
 threads. It limits native numerical libraries to one thread per chunk. More processes
 increase the memory needed for the stock and time-series calculations.
 
+### Four-slot layout trial
+
+The trial used 64,393 buildings from the September 2026 stock snapshot, with
+43,800 hours from the 2018–2022 KNMI backup. Each layout evaluated the same four
+points in each of the six demand-dependent global sweeps. It used Python 3.15.0
+on a shared Ryzen 7 H 255 host with 12 online logical CPUs.
+
+| Processes × chunk threads | Wall time | Peak sampled RSS | One-minute host load, start to end |
+| --- | ---: | ---: | ---: |
+| 1 × 4 | 8 min 1 s | 1.31 GiB | 10.8 to 12.5 |
+| 2 × 2 | 7 min 56 s | 1.74 GiB | 12.5 to 13.6 |
+| 4 × 1 | 7 min 41 s | 2.46 GiB | 13.6 to 12.6 |
+
+Each row is one run. Peak RSS is the largest one-second snapshot of summed
+process-tree RSS and can count shared pages more than once. The four-process
+layout finished about 4% sooner and used about 1.9 times the memory of the
+one-process layout. Given the variation in host load and the extra memory,
+the default remains one process with four chunk threads.
+
 ## Morris screening
 
 `uv run snakemake --cores 4 sensitivity_morris` screens four independently varied
