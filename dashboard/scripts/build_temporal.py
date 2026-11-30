@@ -194,7 +194,6 @@ def main(
         typical = {use: s.reshape(n_years, HOURS_PER_YEAR).mean(axis=0) for use, s in streams.items()}
 
         dates = pd.to_datetime(ts["date"][:HOURS_PER_YEAR])
-        # DatetimeIndex field accessors are attached dynamically; invisible to ty's pandas view.
         month = dates.month.to_numpy()
         uses = sorted(typical)  # e.g. ["office", "residential"]
 
