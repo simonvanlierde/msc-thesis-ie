@@ -558,7 +558,7 @@ rule thermodynamic_model:
         f"{LOG_DIR}/thermodynamic_model_{{scenario}}.log",
     benchmark:
         f"{BENCHMARK_DIR}/thermodynamic_model_{{scenario}}.tsv"
-    # Chunk threads: 4 gave 2.6x on 64k buildings, 12 only 2.9x (memory-bandwidth bound).
+    # Chunk threads: see DEFAULT_CHUNK_WORKERS in cdm/thermodynamic.py.
     threads: 4
     shell:
         """
@@ -677,7 +677,8 @@ rule sensitivity:
         f"{LOG_DIR}/sensitivity.log",
     benchmark:
         f"{BENCHMARK_DIR}/sensitivity.tsv"
-    threads: 1
+    # The demand stage runs DEFAULT_CHUNK_WORKERS (4) chunk threads.
+    threads: 4
     shell:
         """
         python scripts/run_sensitivity.py \
