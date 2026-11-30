@@ -36,23 +36,16 @@ export function Coda({ data, scenario }: Props) {
       <p className="lede">
         {lever ? (
           <>
-            You selected <strong>{scenarioLabel(scenario)}</strong>: {lever}. Across the three 2050
-            scenarios, emissions span a 12-fold range, from a seventh of today's to 1.8 times
-            today's.
+            Selected: <strong>{scenarioLabel(scenario)}</strong> ({lever}).
           </>
         ) : (
           <>
-            You selected <strong>{scenarioLabel(scenario)}</strong> (
-            {SCENARIO_META[scenario].tagline.toLowerCase()}). The three 2050 scenarios above span a
-            12-fold range in emissions depending on grid cleanup, refrigerants, building stock, and
-            comfort limits.
+            Selected: <strong>{scenarioLabel(scenario)}</strong> (
+            {SCENARIO_META[scenario].tagline.toLowerCase()}).
           </>
-        )}
-      </p>
-      <p className="lede">
-        Offices are the fastest place to start: cutting cooling demand or cleaning up systems in{" "}
-        {pct(h.areaShare, 1, 0)} of the city's floor area reaches {pct(h.ghgShare, 1, 0)} of today's
-        cooling emissions.
+        )}{" "}
+        Cutting cooling demand or cleaning up systems in offices ({pct(h.areaShare, 1, 0)} of floor
+        area) reaches {pct(h.ghgShare, 1, 0)} of today's cooling emissions.
       </p>
       <p className="coda__links">
         <a href="https://repository.tudelft.nl/record/uuid:32222863-536f-464a-b8c6-6c2283a7249a">

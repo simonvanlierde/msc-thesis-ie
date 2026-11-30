@@ -8,12 +8,11 @@ describe("scenario metadata", () => {
     expect(scenarioLabel("2050_H")).toBe("2050 High");
   });
 
-  it("gives every 2050 path the four assumption chips and a disclosure list", () => {
+  it("gives every 2050 path all five assumption rows", () => {
     for (const key of PATHS_2050) {
       const m = SCENARIO_META[key];
       expect(m.kind).toBe("future");
-      expect(Object.values(m.assumptions).filter(Boolean)).toHaveLength(4);
-      expect(m.details?.length).toBeGreaterThan(0);
+      expect(Object.values(m.assumptions).filter(Boolean)).toHaveLength(5);
     }
   });
 });

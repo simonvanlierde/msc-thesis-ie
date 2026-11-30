@@ -189,10 +189,6 @@ export function App() {
 
             <Act id="detail" variant="detail" labelledBy="detail-h">
               <h2 id="detail-h">Where, when, and what drives the emissions</h2>
-              <p className="lede">
-                Where cooling demand concentrates across The Hague, when demand peaks, and which
-                life-cycle stages cause emissions for the scenario you selected.
-              </p>
 
               {/* The fork's choice, kept switchable while deep in the detail views. Unlike the
                   impact act, the map and LCA show one scenario at a time down here, so Today

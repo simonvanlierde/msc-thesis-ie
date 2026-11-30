@@ -267,11 +267,8 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
           onChange={setQuantity}
         />
         <p className="scope-note">
-          Cooling demand is the indoor heat that needs removing. Electricity use is what installed
-          equipment draws from the grid (demand divided by seasonal efficiency, scaled by the share
-          of buildings with cooling). A stratified sample of today's buildings sets the curve
-          shapes; totals are scaled per building use (residential and office) to match each
-          scenario's citywide totals.
+          Cooling demand is indoor heat to remove; electricity use is what installed machines draw,
+          scaled from a 3,638-building sample to each scenario's totals.
         </p>
       </div>
 

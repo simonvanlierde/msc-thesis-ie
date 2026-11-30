@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { num } from "../lib/format";
 import type { Palette } from "../lib/palette";
-import { scenarioLabel as rowLabel, SCENARIO_META } from "../lib/scenarioMeta";
+import { scenarioLabel as rowLabel } from "../lib/scenarioMeta";
 import type { ScenarioKey, ScenariosData, ScenarioTotals } from "../lib/types";
 import { useInView } from "../lib/useInView";
 import { Act } from "./Act";
@@ -86,26 +86,14 @@ function CountUp({ value, digits, run }: { value: number; digits: number; run: b
 export function Payoff({ data, scenario, onChange, palette }: Props) {
   const order = data.meta.scenario_order;
   const [chartsRef, grow] = useInView<HTMLDivElement>();
-  const meta = SCENARIO_META[scenario];
 
   return (
-    <Act
-      id="payoff"
-      variant="payoff"
-      path={scenario}
-      eyebrow="2050 · the difference"
-      labelledBy="payoff-h"
-    >
+    <Act id="payoff" variant="payoff" path={scenario} labelledBy="payoff-h">
       <h2 id="payoff-h">The difference by 2050</h2>
 
       {/* Sticky, so the path stays switchable while the bars are in view — the fork's choice,
           kept in reach. Its own radiogroup name so it doesn't fight the fork's native group. */}
       <PathSwitch name="payoff-path" scenario={scenario} onChange={onChange} />
-
-      <p className="lede">
-        Showing <strong>{rowLabel(scenario)}</strong> ({meta.tagline.toLowerCase()}) alongside
-        today, 2030, and the other 2050 scenarios.
-      </p>
 
       <div className={`payoff${grow ? " payoff--grow" : ""}`} ref={chartsRef}>
         {METRICS.map((m) => (

@@ -74,7 +74,6 @@ export function TodayHero({ data }: Props) {
         <span>Cooling for Comfort,</span>
         <span className="wordmark__warm">Warming the World</span>
       </p>
-      <p className="act__eyebrow">Now · the city as it is</p>
       <h2 id="today-h" className="visually-hidden">
         Cooling in The Hague today
       </h2>
@@ -83,17 +82,12 @@ export function TodayHero({ data }: Props) {
         <em>{pct(h.ghgShare, 1, 0)}</em> of The Hague's cooling emissions.
       </p>
       <p className="lede">
-        The Hague's buildings need {num(s.totals.E_cooling_kWh / 1e6, 0)} GWh of cooling a year, and
-        54% of that demand goes unmet because most homes still lack cooling equipment. Offices
-        account for {pct(h.demandShare, 1, 0)} of cooling demand and most installed systems, so they
-        dominate today's emissions. As summers warm and more homes add cooling, the city's climate
-        impact depends on the electricity grid, refrigerants, and indoor temperature expectations.
+        The Hague needs {num(s.totals.E_cooling_kWh / 1e6, 0)} GWh of cooling a year; 54% goes unmet
+        because most homes have no active cooling, leaving offices to dominate today's emissions.
       </p>
       <p className="note hero__now">
-        "Now" combines the 2025 Dutch building register, 2021–2025 KNMI weather, the 2025 Dutch grid
-        (262 g CO₂-eq/kWh), and the 2020 equipment-ownership shares from my 2024 MSc thesis. Because
-        weather, grid, and heat-island inputs were updated, these numbers differ from the published
-        thesis.
+        Baseline: 2025 building register, 2021–2025 KNMI weather, 2025 Dutch grid (262 g
+        CO₂-eq/kWh), and 2020 thesis cooling shares. Numbers differ from the 2024 thesis.
       </p>
 
       <div className="tiles">

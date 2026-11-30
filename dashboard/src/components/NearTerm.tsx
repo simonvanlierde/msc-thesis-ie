@@ -20,7 +20,7 @@ export function NearTerm({ data }: Props) {
   const y30 = data.scenarios["2030"].totals;
 
   return (
-    <Act id="near" variant="near" eyebrow="Soon · 2030" labelledBy="near-h">
+    <Act id="near" variant="near" labelledBy="near-h">
       <h2 id="near-h">By 2030, a cleaner grid cuts emissions</h2>
       <p className="lede">{SCENARIO_META["2030"].blurb}</p>
 
