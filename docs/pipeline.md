@@ -121,7 +121,8 @@ the environment or from `.env`, and the key is never committed.
 `sources.toml` lists the file-shaped downloads, their reuse terms and sha256 pins; `data/fetches.jsonl`
 logs every fetch. A file that differs from its pin stops the rule (`sourceledger fetch` exits 3), so a
 changed upstream file never reaches the model unnoticed. After an intended upstream revision, fetch
-without the pin, review the new checksum in the log, and update `sha256` in `sources.toml`. The PDOK
+without the pin, review the new checksum in the log, and update `sha256` in `sources.toml`. A change to
+one source's URL or pin schedules that fetch again. The PDOK
 OGC paging (including the 3D height tiles, whose list depends on the city) and the KNMI hourly POST
 stay on their scripts, because `sourceledger` fetches one fixed URL per source.
 `uv run sourceledger validate` checks the manifest. `data/fetches.jsonl` is committed on purpose: it

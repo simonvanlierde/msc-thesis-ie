@@ -1,6 +1,8 @@
 import re
 from pathlib import Path
 
+from sourceledger.manifest import load_manifest
+
 from cdm.constants import SCENARIOS
 
 configfile: "config/sources.yaml"
@@ -312,8 +314,15 @@ rule fetch_cbs_buurten:
 # The sourceledger fetch rules keep their archive across reruns: update() stops Snakemake deleting
 # the old file first, so sourceledger can revalidate it (a 304 or a matching pin) instead of
 # downloading GBs again, and touch marks it current. sourceledger retries transient errors itself,
-# so the rules set no Snakemake retries. ancient() keeps an unrelated sources.toml edit from
-# rerunning every fetch.
+# so the rules set no Snakemake retries. Only changes to a source's URL or pin invalidate its fetch.
+def archive_fetch_params(source_id):
+    sources = load_manifest(Path(SOURCES_MANIFEST))
+    for source in sources:
+        if source["id"] == source_id and source.get("status") == "implemented":
+            return (source["url"], source.get("sha256"))
+    raise WorkflowError(f"register {source_id} as an implemented source in {SOURCES_MANIFEST}")
+
+
 rule fetch_rivm_uhi_zip:
     # Heavy: ~1.95 GB national raster, cached in data/raw.
     resources:
@@ -323,6 +332,8 @@ rule fetch_rivm_uhi_zip:
         manifest=ancient(SOURCES_MANIFEST),
     output:
         update(RIVM_UHI_ZIP),
+    params:
+        source=lambda wildcards: archive_fetch_params("rivm-uhi"),
     log:
         f"{LOG_DIR}/fetch_rivm_uhi_zip.log",
     shell:
@@ -338,6 +349,8 @@ rule fetch_habib_archive:
         manifest=ancient(SOURCES_MANIFEST),
     output:
         update(HABIB_UHI_ARCHIVE),
+    params:
+        source=lambda wildcards: archive_fetch_params("habib-uhi"),
     log:
         f"{LOG_DIR}/fetch_habib_archive.log",
     shell:
@@ -353,6 +366,8 @@ rule fetch_knmi_soil_zip:
         manifest=ancient(SOURCES_MANIFEST),
     output:
         update(KNMI_SOIL_ZIP),
+    params:
+        source=lambda wildcards: archive_fetch_params("knmi-soil"),
     log:
         f"{LOG_DIR}/fetch_knmi_soil_zip.log",
     shell:

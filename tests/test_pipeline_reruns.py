@@ -127,6 +127,23 @@ def test_reruns_after_dependency_change(workflow: Path, changed: str, expected: 
     assert jobs == expected, output
 
 
+@pytest.mark.parametrize("field", ["sha256", "url"])
+def test_habib_pin_or_url_change_schedules_its_fetch(workflow: Path, field: str) -> None:
+    manifest = workflow / "sources.toml"
+    text = manifest.read_text()
+    before, start, remainder = text.partition('[[source]]\nid = "habib-uhi"\n')
+    habib, end, after = remainder.partition("[[source]]")
+    value = "f" * 64 if field == "sha256" else "https://example.org/habib"
+    updated, count = re.subn(rf'^{field} = "[^"]+"', f'{field} = "{value}"', habib, flags=re.MULTILINE)
+    assert count == 1
+    manifest.write_text(before + start + updated + end + after)
+
+    output = _snakemake(workflow, "--dry-run")
+    jobs = set(re.findall(r"^(?:local)?rule (\w+):", output, re.MULTILINE))
+    expected = (MODEL_JOBS - {"prepare_bag_geodata"}) | {"fetch_habib_archive", "fetch_uhi_habib"}
+    assert jobs == expected, output
+
+
 @pytest.mark.parametrize("workflow", ["run_main_notebook", "dashboard_data"], indirect=True)
 @pytest.mark.parametrize("parameter", ["presence_load_factors.csv", "multidirectional_solar_radiation_fractions.csv"])
 def test_optional_targets_track_load_inputs(workflow: Path, parameter: str, request: pytest.FixtureRequest) -> None:
