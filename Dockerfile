@@ -5,7 +5,7 @@
 #
 #   docker build -t cooling-demand .
 #   docker run --rm -e EP_ONLINE_API_KEY -v "$PWD:/work" cooling-demand \
-#     snakemake --cores 4
+#     snakemake --cores all
 FROM ghcr.io/astral-sh/uv:python3.15-trixie-slim@sha256:053efa9652f89ac056731b55b4912131fca1dd644d472b6a40340a62f183a5db
 
 ENV UV_COMPILE_BYTECODE=1 \
