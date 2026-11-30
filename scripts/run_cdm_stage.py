@@ -28,17 +28,16 @@ from cdm.time_series import create_time_series
 PARAMETER_DIR = Path("data/input/parameters")
 PARAMETERS_TOML = PARAMETER_DIR / "parameters.toml"
 
+PARAMETER_TABLES = {
+    kind: PARAMETER_DIR / f"parameters_{kind}.csv" for kind in ("building_type", "energy_class", "cooling_technology")
+}
 
-def _load_parameters(scenario: str) -> dict:
-    """Load the scenario's parameters from the consolidated parameters.toml + per-group CSVs."""
+
+def load_parameters(scenario: str) -> dict:
+    """Load global and per-group parameters for a scenario."""
     return {
         "global": read_global_parameters(PARAMETERS_TOML, scenario),
-        "building_type": read_parameter_specific_data(PARAMETER_DIR / "parameters_building_type.csv", scenario),
-        "energy_class": read_parameter_specific_data(PARAMETER_DIR / "parameters_energy_class.csv", scenario),
-        "cooling_technology": read_parameter_specific_data(
-            PARAMETER_DIR / "parameters_cooling_technology.csv",
-            scenario,
-        ),
+        **{kind: read_parameter_specific_data(path, scenario) for kind, path in PARAMETER_TABLES.items()},
     }
 
 
@@ -60,7 +59,7 @@ def _drop_array_columns(buildings: pd.DataFrame) -> gpd.GeoDataFrame:
 
 def run_cooling_demand(args: argparse.Namespace) -> None:
     """Run the notebook's parameter assignment, time series and CDM steps."""
-    parameters = _load_parameters(args.scenario)
+    parameters = load_parameters(args.scenario)
     global_parameters = parameters["global"]
     building_type_parameters = parameters["building_type"]
     energy_class_parameters = parameters["energy_class"]

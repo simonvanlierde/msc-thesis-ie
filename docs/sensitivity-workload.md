@@ -131,22 +131,65 @@ The four impact-only sweeps recomputed an unchanged demand stage 84 times.
 Their variables are read only in `cdm/environmental.py`, so PR #93 moved them to the hoisted path of the cooling-technology sweeps.
 That removes 80 of 215 calls (37%), roughly 1.5 h of the 4 h estimate. The saving is counted, not timed.
 
-## Recommended parallelisation unit
+## Parallel sweep steps
 
-Parallelise per step: one task is one (analysis, step) demand-stage call.
+Six of the global sweeps have to recompute cooling demand at each point. Those points
+can run in separate processes, with the buildings and weather loaded once per worker.
+The result rows are assembled in sweep order before plotting and calculating elasticities.
+The other nine sweeps reuse a single demand calculation per sweep and evaluate impacts
+serially. On the full stock, their impact calculations take a small fraction of the
+demand computation time.
 
-- 215 tasks of about one minute (5-year) beat 15 per-analysis tasks. Five analyses have one heavy
-  call and ten have 21, so per-analysis scheduling leaves cores idle and its wall time is bounded by
-  21 serial calls (about 24 min at 68 s each) however many cores there are.
-- Tasks are independent and return five numbers, so assembling the result tables and the elasticities
-  stays serial and unchanged.
-- Each task needs the stock (about 0.57 GiB resident, 1–3 s to read), so one process per task slot is cheap.
-- Per-building chunks are already parallel inside a task: PR #90 runs the chunks of the demand stage
-  on a thread pool, 82 s at one worker, 32 s at four and 28 s at twelve for one 2030 scenario under load.
-  That flat curve suggests memory bandwidth, not core count, is the limit. Stacking 12 processes
-  on top of 12 threads each will not give 12 times more.
-- Decide the split by measurement, not by core count: time a fixed batch of 24 tasks with 1, 2, 4, 6 and 12
-  processes at one chunk thread each, then at two or four threads, and pick the best throughput.
-  Run this on a quiet host and record the load.
-- With the four impact-only sweeps hoisted (PR #93), the task list is 135 demand calls plus the cheap impact sweeps.
-  Measure the speedup against this page's baseline of the same code, not against 20 h 23 min.
+`snakemake --cores 4 sensitivity` uses four building-chunk threads by default. To try
+two concurrent sweep points with two chunk threads each:
+
+```bash
+uv run snakemake --cores 4 sensitivity --config sa_step_workers=2
+```
+
+The rule divides its allocated threads between the requested processes and their chunk
+threads. It limits native numerical libraries to one thread per chunk. More processes
+increase the memory needed for the stock and time-series calculations.
+
+### Four-slot layout trial
+
+The trial used 64,393 buildings from the September 2026 stock snapshot, with
+43,800 hours from the 2018–2022 KNMI backup. Each layout evaluated the same four
+points in each of the six demand-dependent global sweeps. It used Python 3.15.0
+on a shared Ryzen 7 H 255 host with 12 online logical CPUs.
+
+| Processes × chunk threads | Wall time | Peak sampled RSS | One-minute host load, start to end |
+| --- | ---: | ---: | ---: |
+| 1 × 4 | 8 min 1 s | 1.31 GiB | 10.8 to 12.5 |
+| 2 × 2 | 7 min 56 s | 1.74 GiB | 12.5 to 13.6 |
+| 4 × 1 | 7 min 41 s | 2.46 GiB | 13.6 to 12.6 |
+
+Each row is one run. Peak RSS is the largest one-second snapshot of summed
+process-tree RSS and can count shared pages more than once. The four-process
+layout finished about 4% sooner and used about 1.9 times the memory of the
+one-process layout. Given the variation in host load and the extra memory,
+the default remains one process with four chunk threads.
+
+## Morris screening
+
+`uv run snakemake --cores 4 sensitivity_morris` screens four independently varied
+inputs in the SQ scenario. It saves a CSV with the mean signed elementary effect
+(`mu`), mean absolute effect (`mu_star`), standard deviation (`sigma`), and the
+bootstrap confidence half-width for `mu_star` for each output and input pair.
+Larger `mu_star` indicates a larger effect over the chosen range. A large
+`sigma` can indicate nonlinearity or interactions. Interpret the indices as
+screening for these bounds and this stock.
+
+| Input | Range |
+| --- | --- |
+| Cooling threshold temperature | 23–26 °C |
+| Urban heat island scale | 0.5–1.5 times the baseline ceiling |
+| Summer temperature shift | 0–1.27 °C |
+| Grid carbon intensity | 0.029–0.2622 kg CO₂e/kWh |
+
+The default 16 trajectories and seed 42 are configurable via
+`sa_morris_trajectories` and `sa_morris_seed`. Each trajectory varies one input at a
+time from different joint starting points. The ranges define an illustrative
+screening experiment. All other parameters are fixed at SQ values. The outputs
+are cooling demand, peak cooling power, electricity use, greenhouse-gas
+emissions and material demand, all per floor area.

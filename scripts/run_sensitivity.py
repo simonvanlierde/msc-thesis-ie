@@ -1,21 +1,25 @@
 """Run the curated sensitivity-analysis set and emit SM figures + a summary table.
 
-Mirrors scripts/run_cooling_mix_sensitivity.py. The full ~20-SA notebook section is
-replaced by the 15 SAs the paper draft actually leans on (see the design spec). Runs
-on the ``sample`` subset at coarse ``--steps`` resolution, off the notebook critical path.
+Each sweep evaluates the stock and weather supplied by the pipeline. Thermodynamic
+points can run concurrently while impact-only sweeps reuse their cooling demand.
 """
 
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
 from dataclasses import dataclass
+from multiprocessing import get_context
 from pathlib import Path
 
 import matplotlib as mpl
 
 mpl.use("Agg")  # headless: the SA plot helpers call plt.show(); Agg makes that a no-op
 
+import numpy as np
 import pandas as pd
+from tqdm import tqdm
 
 from cdm import figures_sensitivity
 from cdm.constants import SCENARIOS
@@ -23,6 +27,8 @@ from cdm.figures_sensitivity import post_process_SA_results
 from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
 from cdm.sensitivity_analysis import (
+    IMPACT_ONLY_GLOBAL_PARAMETERS,
+    global_sensitivity_step,
     run_SA_for_total_market_penetration,
     run_SA_for_variable_in_cooling_technology_parameters,
     run_SA_for_variable_in_global_parameters,
@@ -128,6 +134,33 @@ def build_static_parameters(
     }
 
 
+# Each child receives the stock once and returns only the five intensities per point.
+_worker_parameters: dict = {}
+
+
+def _init_step_worker(static_parameters: dict) -> None:
+    _worker_parameters.update(static_parameters)
+
+
+def _global_sensitivity_pool(static_parameters: dict, step_workers: int) -> ProcessPoolExecutor:
+    return ProcessPoolExecutor(
+        max_workers=step_workers,
+        mp_context=get_context("spawn"),
+        initializer=_init_step_worker,
+        initargs=(static_parameters,),
+    )
+
+
+def _evaluate_global_step(variable_name: str, value: float) -> dict[str, float]:
+    return global_sensitivity_step(variable_name, value, _worker_parameters["global_parameters"], _worker_parameters)
+
+
+def _run_parallel_global_sweep(spec: SASpec, steps: int, pool: ProcessPoolExecutor) -> pd.DataFrame:
+    values = np.linspace(spec.start, spec.end, steps)
+    rows = pool.map(_evaluate_global_step, [spec.variable_name] * steps, values)
+    return pd.DataFrame(tqdm(rows, total=steps), index=values)
+
+
 def _run_sa(spec: SASpec, static_parameters: dict, steps: int, building_type_prevalence: pd.Series) -> pd.DataFrame:
     """Dispatch one SA to the runner matching its kind."""
     if spec.kind == "global":
@@ -176,7 +209,10 @@ def main() -> None:
         type=int,
         help=f"threads computing cooling demand chunks (default: up to {DEFAULT_CHUNK_WORKERS})",
     )
+    parser.add_argument("--step-workers", type=int, default=1, help="processes evaluating independent sweep points")
     args = parser.parse_args()
+    if args.step_workers < 1:
+        parser.error("--step-workers must be at least 1")
     if args.workers is not None and args.workers < 1:
         parser.error("--workers must be at least 1")
 
@@ -219,25 +255,35 @@ def main() -> None:
     figures_sensitivity.SA_IMAGE_DIR = str(image_dir)
 
     rows = []
-    for spec in SA_SPECS:
-        sa_results = _run_sa(spec, static_parameters, args.steps, building_type_prevalence)
-        refs = reference_values_for(
-            spec,
-            global_param_dict,
-            cooling_tech_param_dict,
-            building_type_param_dict,
-            building_type_prevalence,
-        )
-        elasticities = post_process_SA_results(
-            SA_results=sa_results,
-            reference_values=refs,
-            variable_name_print=spec.print_name,
-            variable_unit_print=spec.unit,
-        )
-        # post_process_SA_results returns a Series (elasticity per impact at the reference value).
-        row = {"variable": spec.variable_name}
-        row.update({f"elasticity_{label}": float(elasticities[label]) for label in elasticities.index})
-        rows.append(row)
+    step_workers = min(args.step_workers, args.steps)
+    executor = (
+        _global_sensitivity_pool({**static_parameters, "workers": args.workers or 1}, step_workers)
+        if step_workers > 1
+        else nullcontext()
+    )
+    with executor as pool:
+        for spec in SA_SPECS:
+            if pool is not None and spec.kind == "global" and spec.variable_name not in IMPACT_ONLY_GLOBAL_PARAMETERS:
+                sa_results = _run_parallel_global_sweep(spec, args.steps, pool)
+            else:
+                sa_results = _run_sa(spec, static_parameters, args.steps, building_type_prevalence)
+            refs = reference_values_for(
+                spec,
+                global_param_dict,
+                cooling_tech_param_dict,
+                building_type_param_dict,
+                building_type_prevalence,
+            )
+            elasticities = post_process_SA_results(
+                SA_results=sa_results,
+                reference_values=refs,
+                variable_name_print=spec.print_name,
+                variable_unit_print=spec.unit,
+            )
+            # post_process_SA_results returns a Series (elasticity per impact at the reference value).
+            row = {"variable": spec.variable_name}
+            row.update({f"elasticity_{label}": float(elasticities[label]) for label in elasticities.index})
+            rows.append(row)
 
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)

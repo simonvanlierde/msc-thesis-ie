@@ -37,12 +37,19 @@ def _record_impact_intensities(
     impact_summary: dict[str, dict[str, float]],
 ) -> None:
     """Write the five per-floor-area impact intensities from an impact summary into one results row."""
+    for label, value in _impact_intensities(impact_summary).items():
+        results.loc[index_value, label] = value
+
+
+def _impact_intensities(impact_summary: dict[str, dict[str, float]]) -> dict[str, float]:
     intensities = impact_summary["impacts_per_floor_area"]
-    results.loc[index_value, "Cooling energy demand (kWh/m2)"] = intensities["E_cooling_capped_at_percentile_kWh_m2"]
-    results.loc[index_value, "Peak cooling power demand (W/m2)"] = intensities["P_cooling_peak_percentile_W_m2"]
-    results.loc[index_value, "Electricity use (kWh/m2)"] = intensities["electricity_use_intensity_kWh_m2"]
-    results.loc[index_value, "GHG emissions (kg CO2eq/m2)"] = intensities["GHG_emissions_intensity_kgCO2eq_m2"]
-    results.loc[index_value, "Material demand (kg/m2)"] = intensities["material_use_intensity_kg_m2"]
+    return {
+        "Cooling energy demand (kWh/m2)": intensities["E_cooling_capped_at_percentile_kWh_m2"],
+        "Peak cooling power demand (W/m2)": intensities["P_cooling_peak_percentile_W_m2"],
+        "Electricity use (kWh/m2)": intensities["electricity_use_intensity_kWh_m2"],
+        "GHG emissions (kg CO2eq/m2)": intensities["GHG_emissions_intensity_kgCO2eq_m2"],
+        "Material demand (kg/m2)": intensities["material_use_intensity_kg_m2"],
+    }
 
 
 def run_cooling_demand_stage(
@@ -242,28 +249,38 @@ def run_SA_for_variable_in_global_parameters(
 
     # Loop over the variable range
     for variable in tqdm(variable_range):
-        # Create a copy of the global_parameters in which the variable is changed to the current variable
-        global_parameters_with_variable = global_parameters.copy()
-        global_parameters_with_variable[variable_name] = variable
-
-        demand = buildings_with_cooling_demand
-        if demand is None:
-            demand = _cooling_demand_from_static_parameters(
-                static_parameters,
-                global_parameters_with_variable,
-                static_parameters["building_type_parameters"],
-            )
-        _, impact_summary = run_impact_stage(
-            demand,
-            global_parameters_with_variable,
-            static_parameters["building_type_parameters"],
-            static_parameters["cooling_technology_parameters"],
+        row = global_sensitivity_step(
+            variable_name,
+            variable,
+            global_parameters,
+            static_parameters,
+            buildings_with_cooling_demand,
         )
-
-        # Add the results to the DataFrame
-        _record_impact_intensities(df_variable_results, variable, impact_summary)
+        for label, value in row.items():
+            df_variable_results.loc[variable, label] = value
 
     return df_variable_results
+
+
+def global_sensitivity_step(
+    variable_name: str,
+    value: float,
+    global_parameters: dict[str, float],
+    static_parameters: dict,
+    demand: pd.DataFrame | None = None,
+) -> dict[str, float]:
+    """Evaluate one global-parameter sweep point, optionally reusing invariant demand."""
+    parameters = {**global_parameters, variable_name: value}
+    building_type_parameters = static_parameters["building_type_parameters"]
+    if demand is None:
+        demand = _cooling_demand_from_static_parameters(static_parameters, parameters, building_type_parameters)
+    _, impacts = run_impact_stage(
+        demand,
+        parameters,
+        building_type_parameters,
+        static_parameters["cooling_technology_parameters"],
+    )
+    return _impact_intensities(impacts)
 
 
 def run_SA_for_variable_in_cooling_technology_parameters(

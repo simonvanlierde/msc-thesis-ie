@@ -687,8 +687,7 @@ rule cooling_mix_sensitivity:
         """
 
 
-# Curated sensitivity-analysis set (the 15 SAs the paper draft leans on), downsampled onto the
-# sample subset. Replaces the ~20-SA main.ipynb section. Opt-in; pulled by `notebooks`.
+# Curated sensitivity analysis of the configured stock. Opt-in; pulled by `notebooks`.
 rule sensitivity:
     input:
         environment="uv.lock",
@@ -705,6 +704,7 @@ rule sensitivity:
     params:
         buildings_layer=f"BAG_buildings_{SUBSET}",
         steps=int(config.get("sa_steps", 21)),
+        step_workers=lambda wildcards, threads: min(threads, max(1, int(config.get("sa_step_workers", 1)))),
     log:
         f"{LOG_DIR}/sensitivity.log",
     benchmark:
@@ -712,7 +712,9 @@ rule sensitivity:
     threads: 4
     shell:
         """
-        python scripts/run_sensitivity.py \
+        chunk_workers=$(({threads} / {params.step_workers}))
+        OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
+          python -m scripts.run_sensitivity \
           --scenario SQ \
           --buildings {input.buildings} \
           --buildings-layer {params.buildings_layer} \
@@ -721,8 +723,48 @@ rule sensitivity:
           --weather-csv {input.weather} \
           --image-dir {output.figures} \
           --steps {params.steps} \
-          --workers {threads} \
+          --workers "$chunk_workers" \
+          --step-workers {params.step_workers} \
           --output {output.summary} > {log} 2>&1
+        """
+
+
+rule sensitivity_morris:
+    input:
+        environment=rules.sensitivity.input.environment,
+        buildings=rules.sensitivity.input.buildings,
+        parameters=rules.sensitivity.input.parameters,
+        weather=rules.sensitivity.input.weather,
+        solar_fractions=rules.sensitivity.input.solar_fractions,
+        presence_load_factors=rules.sensitivity.input.presence_load_factors,
+        script="scripts/run_morris_sensitivity.py",
+        runner="scripts/run_cdm_stage.py",
+        model_src=MODEL_SRC,
+    output:
+        f"{RESULTS_DIR}/sensitivity_morris.csv",
+    params:
+        buildings_layer=f"BAG_buildings_{SUBSET}",
+        trajectories=int(config.get("sa_morris_trajectories", 16)),
+        seed=int(config.get("sa_morris_seed", 42)),
+    log:
+        f"{LOG_DIR}/sensitivity_morris.log",
+    benchmark:
+        f"{BENCHMARK_DIR}/sensitivity_morris.tsv"
+    threads: 4
+    shell:
+        """
+        OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
+          python -m scripts.run_morris_sensitivity \
+          --scenario SQ \
+          --buildings {input.buildings} \
+          --buildings-layer {params.buildings_layer} \
+          --solar-fractions {input.solar_fractions} \
+          --presence-load-factors {input.presence_load_factors} \
+          --weather-csv {input.weather} \
+          --trajectories {params.trajectories} \
+          --seed {params.seed} \
+          --workers {threads} \
+          --output {output} > {log} 2>&1
         """
 
 
