@@ -87,3 +87,31 @@ test("map table retains neighbourhoods without a scenario value", async ({ page 
   );
   await expect(table.locator("tbody tr")).toHaveCount(data.features.length);
 });
+
+test("320px at 200% root font size keeps tile values inside their tile", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      document.documentElement.style.fontSize = "200%";
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator(".tile__value").first()).toBeVisible({ timeout: 20_000 });
+  const overflow = await page
+    .locator(".tile__value, .chain__fig")
+    .evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).length);
+  expect(overflow).toBe(0);
+});
+
+test("charts and the map name the selected scenario; changes are announced", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#map [data-map-idle]")).toBeAttached({ timeout: 30_000 });
+  await expect(page.getByRole("img", { name: /^2050 Medium: monthly/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /^2050 Medium: hourly/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /^2050 Medium: distribution/ })).toBeVisible();
+  await expect(page.getByRole("group", { name: /^2050 Medium: interactive/ })).toBeVisible();
+  await expect(page.locator('[role="status"].visually-hidden')).toHaveText("");
+  await page.locator("#detail label", { hasText: "Today" }).click();
+  await expect(page.locator('[role="status"].visually-hidden')).toHaveText("Showing Today");
+  await expect(page.getByRole("img", { name: /^Today: monthly/ })).toBeVisible();
+});

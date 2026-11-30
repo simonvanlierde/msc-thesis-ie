@@ -333,7 +333,7 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
             className="map"
             ref={container}
             role="group"
-            aria-label={`Interactive choropleth map of ${METRIC_LABEL[metric]} across The Hague neighbourhoods. A data table of all neighbourhoods follows.`}
+            aria-label={`${scenarioLabel(scenario)}: interactive choropleth map of ${METRIC_LABEL[metric]} across The Hague neighbourhoods. A data table of all neighbourhoods follows.`}
           />
           <Legend items={view.legend} title={METRIC_LABEL[metric]} />
           <ValueStrip
@@ -341,6 +341,7 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
             breaks={view.breaks}
             fmt={fmt1}
             unit={METRIC_UNIT[metric]}
+            scenario={scenarioLabel(scenario)}
           />
           <figcaption>
             {METRIC_LABEL[metric]}. The colour scale is fixed across all scenarios, so the maps
