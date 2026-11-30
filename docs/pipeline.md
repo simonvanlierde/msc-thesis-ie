@@ -102,7 +102,7 @@ the environment or from `.env`, and the key is never committed.
 | `fetch_city_boundary` | Municipal extent by name | PDOK Bestuurlijke gebieden OGC API `gemeentegebied` | city boundary GeoJSON + CRS84 bbox |
 | `fetch_bag_residences` | Official BAG residence/use acquisition | PDOK BAG OGC API `verblijfsobject`, city bbox | `data/raw/pdok_bag/verblijfsobject_{city}.gpkg` |
 | `discover_pdok_3d_height_tiles` | Height-tile discovery | PDOK 3D Basisvoorziening OGC API `hoogtestatistieken_gebouwen`, city bbox | height-tile manifest |
-| `download_pdok_3d_height_tiles` | Official height geodata acquisition | PDOK 3D Basisvoorziening tile download links | local GeoPackage ZIP tiles and manifest |
+| `download_pdok_3d_height_tiles` | Official height geodata acquisition, logged with `sourceledger record` | PDOK 3D Basisvoorziening tile download links | local GeoPackage ZIP tiles and a manifest with each tile's sha256 |
 | `provide_ep_online_energy_labels` | Credentialed energy-label source boundary | EP-Online public export | `data/raw/ep_online/current/energy_labels.csv` |
 | `fetch_weather` | KNMI weather-series retrieval | KNMI hourly API (station + year window), committed backup fallback | `results/weather/knmi_{station}_{start}_{end}.csv` |
 | `prepare_bag_geodata` | Scripted replacement for the BAG/geodata joins in `gis.ipynb` | PDOK BAG residences, PDOK 3D height tiles, EP-Online labels, city boundary (clip) | `results/geodata/BAG_buildings_with_residence_data_nouhi_full.gpkg` |
@@ -124,7 +124,7 @@ changed upstream file never reaches the model unnoticed. After an intended upstr
 without the pin, review the new checksum in the log, and update `sha256` in `sources.toml`. The PDOK
 OGC paging (including the 3D height tiles, whose list depends on the city) and the KNMI hourly POST
 stay on their scripts, because `sourceledger` fetches one fixed URL per source.
-`uv run sourceledger validate` checks the manifest.
+`uv run sourceledger status` reads and checks the manifest without downloading data.
 
 PDOK data is licensed under Public Domain Mark 1.0 (BAG, boundaries) and CC BY 4.0 (3D
 Basisvoorziening). I checked the column names of the PDOK 3D height data against a 2025
@@ -132,3 +132,7 @@ Basisvoorziening). I checked the column names of the PDOK 3D height data against
 `rf_h_ground`, `rf_h_roof_70p`). If a later release changes these columns,
 `scripts/gis/prepare_pdok_model_geodata.py` stops with an error that lists the columns it found. It
 does not guess.
+
+The tile download rule runs `sourceledger record pdok-3d-tiles-<city>` after writing the local
+manifest with each tile's URL, size and sha256. Add an implemented source to `sources.toml`
+before running the rule for a new city.

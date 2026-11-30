@@ -1,7 +1,7 @@
 #:schema https://raw.githubusercontent.com/simonvanlierde/sourceledger/v0.6.0/src/sourceledger/sources.schema.json
 # File-shaped inputs, fetched by the Snakefile rules through `sourceledger fetch --only <id>`.
-# PDOK OGC paging (boundary, BAG, 3D height tiles, CBS) and the KNMI hourly POST stay on their
-# scripts: sourceledger fetches one fixed URL per source.
+# PDOK OGC paging (boundary, BAG, CBS) and the KNMI hourly POST stay on their scripts: sourceledger
+# fetches one fixed URL per source. The 3D height tiles are recorded, not fetched (see below).
 
 [[source]]
 id = "rivm-uhi"
@@ -29,7 +29,7 @@ terms_url = "https://doi.org/10.4121/0159bc0e-3ab9-42b6-8b12-ad3b2294face"
 license = "CC-BY-SA-4.0"
 redistribute = true
 format = "file"
-sha256 = "befd12787746b35033711825e985ccddbf7eaaf468ac4ab40d8fdb5289bd2cf6" # md5 matches the 4TU files API
+sha256 = "befd12787746b35033711825e985ccddbf7eaaf468ac4ab40d8fdb5289bd2cf6"  # md5 matches the 4TU files API
 max_bytes = 6442450944
 timeout_s = 7200
 
@@ -44,3 +44,59 @@ terms_url = "https://www.knmi.nl/over-het-knmi/open-data"
 license = "CC-BY-4.0"
 redistribute = true
 format = "file"
+
+# PDOK serves the 3D height statistics as one zip per map sheet, found per city by bbox. The
+# discover and download scripts fetch them; `sourceledger record` logs the local manifest, which
+# lists every tile's URL, size and sha256. Tiles are versioned per year, so no pin is set here.
+
+[[source]]
+id = "pdok-3d-tiles-s-gravenhage"
+name = "PDOK 3D Basisvoorziening height statistics tiles, The Hague"
+status = "implemented"
+url = "https://api.pdok.nl/kadaster/3d-basisvoorziening/ogc/v1/collections/hoogtestatistieken_gebouwen"
+vintage = "2025 tiles"
+terms = "CC BY 4.0 (Kadaster, 3D Basisvoorziening)"
+terms_url = "https://www.pdok.nl/introductie/-/article/basisvoorziening-3d"
+license = "CC-BY-4.0"
+redistribute = true
+format = "file"
+max_bytes = 10485760
+
+[[source]]
+id = "pdok-3d-tiles-oegstgeest"
+name = "PDOK 3D Basisvoorziening height statistics tiles, Oegstgeest"
+status = "implemented"
+url = "https://api.pdok.nl/kadaster/3d-basisvoorziening/ogc/v1/collections/hoogtestatistieken_gebouwen"
+vintage = "2025 tiles"
+terms = "CC BY 4.0 (Kadaster, 3D Basisvoorziening)"
+terms_url = "https://www.pdok.nl/introductie/-/article/basisvoorziening-3d"
+license = "CC-BY-4.0"
+redistribute = true
+format = "file"
+max_bytes = 10485760
+
+[[source]]
+id = "pdok-3d-tiles-voorschoten"
+name = "PDOK 3D Basisvoorziening height statistics tiles, Voorschoten"
+status = "implemented"
+url = "https://api.pdok.nl/kadaster/3d-basisvoorziening/ogc/v1/collections/hoogtestatistieken_gebouwen"
+vintage = "2025 tiles"
+terms = "CC BY 4.0 (Kadaster, 3D Basisvoorziening)"
+terms_url = "https://www.pdok.nl/introductie/-/article/basisvoorziening-3d"
+license = "CC-BY-4.0"
+redistribute = true
+format = "file"
+max_bytes = 10485760
+
+[[source]]
+id = "pdok-3d-tiles-schiermonnikoog"
+name = "PDOK 3D Basisvoorziening height statistics tiles, Schiermonnikoog"
+status = "implemented"
+url = "https://api.pdok.nl/kadaster/3d-basisvoorziening/ogc/v1/collections/hoogtestatistieken_gebouwen"
+vintage = "2025 tiles"
+terms = "CC BY 4.0 (Kadaster, 3D Basisvoorziening)"
+terms_url = "https://www.pdok.nl/introductie/-/article/basisvoorziening-3d"
+license = "CC-BY-4.0"
+redistribute = true
+format = "file"
+max_bytes = 10485760
