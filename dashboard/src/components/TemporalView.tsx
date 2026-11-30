@@ -254,10 +254,10 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
       </h2>
       <p className="lede">
         Hour by hour, when the city needs cooling: the thesis model run over{" "}
-        {temporal.meta.weather_years} weather with the {rowLabel(scenario)} scenario's climate and
-        comfort assumptions, calibrated to its annual totals. Cooling concentrates in the warm
-        months, and within them in a few extreme days: the second chart zooms into the hottest week
-        of the weather record, {hwWeek}.
+        {temporal.meta.weather_years} weather with the chosen scenario's climate and comfort
+        assumptions, calibrated to its annual totals. Cooling concentrates in the warm months, and
+        within them in a few extreme days: the second chart zooms into the hottest week of the
+        weather record, {hwWeek}.
       </p>
 
       <div className="viewctl">
@@ -314,8 +314,7 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         </div>
         <Legend items={useLegend} title="Building use" />
         <figcaption>
-          {isElec ? "Electricity for cooling" : "Cooling energy"} by month · typical year ·{" "}
-          {rowLabel(scenario)}.
+          {isElec ? "Electricity for cooling" : "Cooling energy"} by month · typical year.
         </figcaption>
       </figure>
 
@@ -357,9 +356,8 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         </div>
         <Legend items={useLegend} title="Building use" />
         <figcaption>
-          Hourly {isElec ? "electric" : "cooling"} power · heatwave of {hwWeek} ·{" "}
-          {rowLabel(scenario)}. {USE_LABEL[peak.use] ?? peak.use} peak: {num(peak.y, 3)} GW at{" "}
-          {peak.x}.
+          Hourly {isElec ? "electric" : "cooling"} power · heatwave of {hwWeek}.{" "}
+          {USE_LABEL[peak.use] ?? peak.use} peak: {num(peak.y, 3)} GW at {peak.x}.
         </figcaption>
       </figure>
 

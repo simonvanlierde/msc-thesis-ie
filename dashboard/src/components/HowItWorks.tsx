@@ -22,14 +22,14 @@ function buildSteps(d: ScenariosData): Step[] {
   return [
     {
       title: "Heat piles up",
-      body: "Every building gains heat: sun through windows, warm outside air, people, appliances. The model runs an hourly heat balance per building; whatever pushes one past its comfort threshold (25 °C today) becomes cooling demand, surplus heat that must be removed. The urban heat island makes it worse, and unevenly: from a 5 m map of the city, each building gets its own extra-heat ceiling (most fall between +2.7 and +4.5 °C), applied hour by hour and strongest on calm, clear nights in the dense centre.",
+      body: "Buildings gain heat from sun, warm air, people and appliances. An hourly heat balance per building turns whatever pushes it past its comfort threshold (25 °C today) into cooling demand. A 5 m map gives each building its own urban-heat-island ceiling (mostly +2.7 to +4.5 °C), strongest on calm, clear nights in the dense centre.",
       fig: "+8.6 °C",
       figCap: "central The Hague vs its rural surroundings, measured on a hot day",
       flow: `${num(t.E_cooling_kWh / 1e6, 0)} GWh of cooling demand a year`,
     },
     {
       title: "There are many ways to shed it",
-      body: "Some heat never becomes a machine's problem: shading, ventilation and building fabric can avoid or dump part of it passively. The rest takes active cooling, from portable ACs to split units, chillers, and air-, ground- and water-source heat pumps.",
+      body: "Shading, ventilation and building fabric avoid or dump part of the heat passively. The rest takes active cooling: portable ACs, split units, chillers, and air-, ground- and water-source heat pumps.",
       fig: "6",
       figCap: "active cooling technologies tracked by the model",
       flow: "the active share, split across technologies",
@@ -43,21 +43,21 @@ function buildSteps(d: ScenariosData): Step[] {
     },
     {
       title: "…but only where cooling is installed",
-      body: "Only some buildings have cooling equipment at all. The model scales the electricity down by the share that do, per building type, to what is actually drawn from the grid.",
+      body: "Only some buildings have cooling equipment, so the model scales electricity down by the share that do, per building type.",
       fig: "15%",
       figCap: "of Hague homes have cooling, against roughly 75% of offices",
       flow: `${num(t.electricity_kWh / 1e6, 0)} GWh of electricity actually drawn a year`,
     },
     {
       title: "Electricity carries emissions",
-      body: "Generating that electricity emits greenhouse gases; how much depends on how clean the grid is, the biggest lever between the 2050 paths. This page tracks climate only; the thesis also assessed resource depletion.",
+      body: "Generating that electricity emits greenhouse gases; grid cleanliness is the biggest lever between the 2050 paths. This page tracks climate only; the thesis also assessed resource depletion.",
       fig: pct(ghg.electricity, ghgTotal, 0),
       figCap: "of cooling's climate impact today is grid electricity",
       flow: `${num(ghg.electricity / 1e6, 1)} kt CO₂-eq from the grid`,
     },
     {
       title: "So does the equipment itself",
-      body: `Making, installing and scrapping cooling machines has its own footprint, plus refrigerant leaks along the way (another ${pct(ghg.refrigerant_leaks, ghgTotal, 0)} of today's impact). Installed capacity scales with the peak: systems are sized to cover cooling demand for 98% of the year, riding out the hottest 2% of hours.`,
+      body: `Making, installing and scrapping cooling machines has its own footprint, plus refrigerant leaks (another ${pct(ghg.refrigerant_leaks, ghgTotal, 0)} of today's impact). Capacity scales with the peak: systems ride out the hottest 2% of hours.`,
       fig: "98%",
       figCap: "of hours the installed cooling capacity is sized to cover",
     },
