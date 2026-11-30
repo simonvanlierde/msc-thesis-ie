@@ -34,8 +34,8 @@ These targets are heavy, so I kept them out of the default `all` target:
 # Journal-paper figures (F1, F2, F5) and the manuscript numbers (results/paper_numbers.json).
 uv run snakemake --cores all paper
 
-# One-at-a-time sensitivity analysis of the SQ scenario: 21 steps per parameter, single-threaded
-# (about 20 hours on the full stock). Set --config sa_steps=N for a coarser sweep.
+# One-at-a-time sensitivity analysis of the SQ scenario: 21 steps per parameter. The heat balance
+# uses every core; docs/sensitivity-workload.md has the time estimate. Set --config sa_steps=N for a coarser sweep.
 uv run snakemake --cores all sensitivity
 
 # Rebuild the dashboard data in dashboard/public/data from the scenario results.
