@@ -229,10 +229,10 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
     data: temporal.months.map((mo, i) => ({ x: mo, y: profiles.monthly[use][i] * factor(use) })),
   }));
 
-  // The hottest week of the weather record, hour by hour — the stress case the summer
-  // builds towards, and what the "sized for 98% of hours" systems must ride out.
+  // The electricity view uses the same week, selected by total cooling demand.
   const hw = profiles.heatwave;
   const hwWeek = weekLabel(hw.dates, temporal.months);
+  const coolingWeek = "week with the highest modelled cooling demand";
   const heatwave: Series[] = uses.map((use) => ({
     id: use,
     color: colorForUse(palette, use),
@@ -253,8 +253,8 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         When cooling is needed <span className="h-scenario">· {rowLabel(scenario)}</span>
       </h3>
       <p className="lede">
-        A typical year uses {temporal.meta.weather_years} weather. The model scales profiles from
-        3,638 buildings to the selected scenario's annual totals.
+        A typical year uses {temporal.meta.weather_years} weather. The model scales profiles from a
+        stratified sample of buildings to the selected scenario's annual totals.
       </p>
 
       <div className="viewctl">
@@ -317,7 +317,7 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         <div className="chart">
           <ResponsiveLine<Series>
             role="img"
-            ariaLabel={`${rowLabel(scenario)}: hourly ${isElec ? "electric" : "cooling"} power through the hottest week of the weather record, ${hwWeek}, residential versus office, in gigawatts.`}
+            ariaLabel={`${rowLabel(scenario)}: hourly ${isElec ? "electric" : "cooling"} power during the ${coolingWeek}, ${hwWeek}, residential versus office, in gigawatts.`}
             data={heatwave}
             theme={theme}
             colors={(s) => s.color}
@@ -326,7 +326,7 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
             xScale={{ type: "point" }}
             yScale={{ type: "linear", min: 0, max: "auto" }}
             axisBottom={{
-              legend: `Heatwave week · ${hwWeek}`,
+              legend: hwWeek,
               legendOffset: 40,
               legendPosition: "middle",
               tickValues: hwTicks,
@@ -351,8 +351,8 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         </div>
         <Legend items={useLegend} title="Building use" />
         <figcaption>
-          Hottest week on record · {hwWeek}. {USE_LABEL[peak.use] ?? peak.use} peak:{" "}
-          {num(peak.y, 3)} GW at {peak.x}.
+          The {coolingWeek} · {hwWeek}. {USE_LABEL[peak.use] ?? peak.use} peak: {num(peak.y, 3)} GW
+          at {peak.x}.
         </figcaption>
       </figure>
 

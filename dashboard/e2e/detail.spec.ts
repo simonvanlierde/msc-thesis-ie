@@ -5,12 +5,24 @@ const SHOWN_MONTHS = /^(Jan|Mar|May|Jul|Sep|Nov)$/;
 const OMITTED_MONTHS = /^(Feb|Apr|Jun|Aug|Oct|Dec)$/;
 const DAY_TICK = /^\d+ [A-Z][a-z]{2}$/;
 const PEAK_DESCRIPTION = /peak: .* GW at/;
+const COOLING_WEEK = /week with the highest modelled cooling demand/i;
 
 test("all plotted data has a table that follows the selected quantity", async ({ page }) => {
-  await page.goto("/");
   const buurten = await (await page.request.get("/data/cooling_by_buurt.geojson")).json();
   const temporal = await (await page.request.get("/data/temporal.json")).json();
   const scenarios = await (await page.request.get("/data/scenarios.json")).json();
+  temporal.meta.sample_buildings = 400;
+  await page.route("**/data/temporal.json", (route) => route.fulfill({ json: temporal }));
+  await page.goto("/");
+  const profiles = page.locator("#when");
+  const caption = profiles.locator("figcaption").filter({ hasText: COOLING_WEEK });
+  await expect(profiles.locator(".lede")).toContainText("a stratified sample of buildings");
+  await expect(caption).toBeVisible();
+  await expect(
+    profiles.getByRole("img", {
+      name: /hourly cooling power.*week with the highest modelled cooling demand/i,
+    }),
+  ).toBeVisible();
   await expect(page.locator("#map table tbody tr")).toHaveCount(buurten.features.length);
   const hourly = page.locator("#when details").filter({ hasText: "Data table: hourly" });
   await expect(hourly.locator("tbody tr")).toHaveCount(
@@ -27,6 +39,12 @@ test("all plotted data has a table that follows the selected quantity", async ({
   await expect(firstValue).toHaveText(text(cooling));
   // Click the visible label: the radio itself is a 1px transparent box under it.
   await page.locator("#when label", { hasText: "Electricity use" }).click();
+  await expect(caption).toBeVisible();
+  await expect(
+    profiles.getByRole("img", {
+      name: /hourly electric power.*week with the highest modelled cooling demand/i,
+    }),
+  ).toBeVisible();
   await expect(hourly.locator("caption")).toContainText("Electric power");
   await expect(firstValue).toHaveText(
     text(cooling * elecFactors(scenarios.scenarios["2050_M"].archetypes).residential),

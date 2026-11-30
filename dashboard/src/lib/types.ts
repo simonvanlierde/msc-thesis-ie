@@ -68,8 +68,8 @@ export interface TemporalData {
   /** Present-day (SQ) profiles, kept top-level for the OG-image build. */
   diurnal_by_season: Record<string, Record<string, number[]>>;
   monthly: Record<string, number[]>;
-  /** Per-scenario profiles — what the dashboard charts. The heatwave is the hottest
-   *  7 consecutive days of the weather record, hourly; dates are local ISO hours. */
+  /** The heatwave covers the seven consecutive days with the most modelled cooling energy
+   *  in each scenario. Dates are local ISO hours. */
   by_scenario: Record<
     ScenarioKey,
     {
