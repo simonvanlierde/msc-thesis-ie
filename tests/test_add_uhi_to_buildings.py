@@ -13,12 +13,11 @@ from shapely.geometry import Point
 
 from scripts.gis.add_uhi_to_buildings import sample_uhi_max
 
-RASTER = Path("data/input/geodata/UHImax_habib_TheHague_5m.tif")
+RASTER = Path(__file__).parent / "fixtures" / "UHImax_habib_clip.tif"
 FALLBACK = 1.0
 BUFFER_M = 30
 
 
-@pytest.mark.skipif(not RASTER.exists(), reason="habib raster not fetched")
 def test_sample_inside_city() -> None:
     """Buildings inside The Hague get real neighbourhood-mean values, not all the fallback.
 
@@ -33,7 +32,6 @@ def test_sample_inside_city() -> None:
     assert not (out["UHI_max_C"] == FALLBACK).all()
 
 
-@pytest.mark.skipif(not RASTER.exists(), reason="habib raster not fetched")
 def test_sample_outside_coverage_uses_fallback() -> None:
     """A point far outside the raster (Schiermonnikoog) gets the fallback value."""
     gdf = gpd.GeoDataFrame(geometry=[Point(221000, 609500)], crs="EPSG:28992")
@@ -41,7 +39,6 @@ def test_sample_outside_coverage_uses_fallback() -> None:
     assert float(out["UHI_max_C"].iloc[0]) == FALLBACK
 
 
-@pytest.mark.skipif(not RASTER.exists(), reason="habib raster not fetched")
 def test_sample_window_fully_on_nodata_uses_fallback() -> None:
     """A point just past the raster's edge, whose whole buffer window misses valid data, falls back."""
     with rasterio.open(RASTER) as src:
