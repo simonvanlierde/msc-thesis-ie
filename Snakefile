@@ -119,8 +119,12 @@ rule paper_figures:
         f"{FIGURES_DIR}/F5_intensity_distribution.png",
     log:
         f"{LOG_DIR}/paper_figures{SUBSET_SUFFIX}.log",
+    params:
+        results_dir=RESULTS_DIR,
+        subset=SUBSET,
+        figures_dir=FIGURES_DIR,
     shell:
-        "python scripts/make_paper_figures.py --input-dir {RESULTS_DIR} --subset {SUBSET} --figures-dir {FIGURES_DIR} > {log} 2>&1"
+        "python scripts/make_paper_figures.py --input-dir {params.results_dir} --subset {params.subset} --figures-dir {params.figures_dir} > {log} 2>&1"
 
 
 # The JSON is the artifact (unrounded); the txt is the rendered report the draft is
@@ -135,11 +139,14 @@ rule paper_numbers:
         txt=f"{PAPER_NUMBERS}.txt",
     log:
         f"{LOG_DIR}/paper_numbers{SUBSET_SUFFIX}.log",
+    params:
+        results_dir=RESULTS_DIR,
+        subset=SUBSET,
     shell:
         """
         python scripts/paper_numbers.py \
-          --results-dir {RESULTS_DIR} \
-          --subset {SUBSET} \
+          --results-dir {params.results_dir} \
+          --subset {params.subset} \
           --json-output {output.json} > {output.txt} 2> {log}
         """
 
@@ -844,18 +851,20 @@ rule dashboard_build:
         temporal=f"{DASHBOARD_STAGE_DIR}/temporal.json",
     params:
         city=CITY_NAME,
+        results_dir=RESULTS_DIR,
+        geodata_dir=RESULTS_GEODATA_DIR,
     log:
         f"{LOG_DIR}/dashboard_build.log",
     shell:
         """
         {{
           python dashboard/scripts/build_scenarios.py \
-            --results-dir {RESULTS_DIR} --out {output.scenarios}
+            --results-dir {params.results_dir} --out {output.scenarios}
           python dashboard/scripts/build_choropleth.py \
             --divisions {input.buurten} --city "{params.city}" \
-            --geodata-dir {RESULTS_GEODATA_DIR} --out {output.choropleth}
+            --geodata-dir {params.geodata_dir} --out {output.choropleth}
           python dashboard/scripts/build_temporal.py \
-            --geodata-dir {RESULTS_GEODATA_DIR} --results-dir {RESULTS_DIR} \
+            --geodata-dir {params.geodata_dir} --results-dir {params.results_dir} \
             --weather-csv {input.weather} --out {output.temporal}
         }} > {log} 2>&1
         """
