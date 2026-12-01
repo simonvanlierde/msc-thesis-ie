@@ -34,9 +34,14 @@ def _flat(node: object, path: str = "") -> dict[str, object]:
     return {path: node}
 
 
-def test_snakemake_paper_numbers_matches_pinned_json(tmp_path: Path) -> None:
+# The rule must read the files of the configured subset, not hard-coded _full ones.
+@pytest.mark.parametrize("subset", ["full", "sample"])
+def test_snakemake_paper_numbers_matches_pinned_json(tmp_path: Path, subset: str) -> None:
     for scenario in SCENARIOS:
-        shutil.copy(REFERENCE_RESULTS_DIR / f"CDM_results_{scenario}_full.csv", tmp_path)
+        shutil.copy(
+            REFERENCE_RESULTS_DIR / f"CDM_results_{scenario}_full.csv",
+            tmp_path / f"CDM_results_{scenario}_{subset}.csv",
+        )
     output = tmp_path / "paper_numbers.json"
 
     # --nolock: a pipeline run in the same checkout must not block (or be blocked by) the test.
@@ -55,6 +60,7 @@ def test_snakemake_paper_numbers_matches_pinned_json(tmp_path: Path) -> None:
             "paper_numbers",
             "--config",
             f"results_dir={tmp_path}",
+            f"building_subset={subset}",
             "--",
             str(output),
         ],

@@ -116,7 +116,7 @@ rule paper_figures:
     log:
         f"{LOG_DIR}/paper_figures.log",
     shell:
-        "python scripts/make_paper_figures.py --input-dir {RESULTS_DIR} --figures-dir {RESULTS_DIR}/figures > {log} 2>&1"
+        "python scripts/make_paper_figures.py --input-dir {RESULTS_DIR} --subset {SUBSET} --figures-dir {RESULTS_DIR}/figures > {log} 2>&1"
 
 
 # The JSON is the artifact (unrounded); the txt is the rendered report the draft is
@@ -135,6 +135,7 @@ rule paper_numbers:
         """
         python scripts/paper_numbers.py \
           --results-dir {RESULTS_DIR} \
+          --subset {SUBSET} \
           --json-output {output.json} > {output.txt} 2> {log}
         """
 
@@ -646,7 +647,7 @@ rule scenario_overview_figure:
         f"{LOG_DIR}/scenario_overview_figure.log",
     shell:
         # Derive the input dir from a declared input rather than the global, so provenance stays accurate.
-        "python docs/make_overview_figure.py --input-dir $(dirname {input.csvs[0]}) --output {output} > {log} 2>&1"
+        "python docs/make_overview_figure.py --input-dir $(dirname {input.csvs[0]}) --subset {SUBSET} --output {output} > {log} 2>&1"
 
 
 rule cooling_mix_sensitivity:

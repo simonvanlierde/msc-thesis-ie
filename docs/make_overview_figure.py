@@ -29,11 +29,11 @@ SCENARIOS = {
 }
 
 
-def load_scenario_totals(input_dir: Path) -> pd.DataFrame:
+def load_scenario_totals(input_dir: Path, subset: str = "full") -> pd.DataFrame:
     """Aggregate each scenario's results into stock-wide totals."""
     rows = []
     for suffix, label in SCENARIOS.items():
-        df = pd.read_csv(input_dir / f"CDM_results_{suffix}_full.csv")
+        df = pd.read_csv(input_dir / f"CDM_results_{suffix}_{subset}.csv")
         rows.append(
             {
                 "scenario": label,
@@ -54,9 +54,10 @@ def main() -> None:
         help="Directory holding the CDM_results_*.csv files.",
     )
     parser.add_argument("--output", type=Path, default=DEFAULT_FIGURE_PATH, help="Output PNG path.")
+    parser.add_argument("--subset", default="full", help="Building subset of the result files: full or sample.")
     args = parser.parse_args()
 
-    totals = load_scenario_totals(args.input_dir)
+    totals = load_scenario_totals(args.input_dir, args.subset)
 
     fig, (ax_demand, ax_ghg) = plt.subplots(1, 2, figsize=(10, 4.2))
 
