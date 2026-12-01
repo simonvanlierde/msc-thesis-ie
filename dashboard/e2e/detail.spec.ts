@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { elecFactors } from "../src/lib/transform";
+import { mountDetailViews } from "./helpers";
 
 const SHOWN_MONTHS = /^(Jan|Mar|May|Jul|Sep|Nov)$/;
 const OMITTED_MONTHS = /^(Feb|Apr|Jun|Aug|Oct|Dec)$/;
@@ -14,6 +15,7 @@ test("all plotted data has a table that follows the selected quantity", async ({
   temporal.meta.sample_buildings = 400;
   await page.route("**/data/temporal.json", (route) => route.fulfill({ json: temporal }));
   await page.goto("/");
+  await mountDetailViews(page);
   const profiles = page.locator("#when");
   const caption = profiles.locator("figcaption").filter({ hasText: COOLING_WEEK });
   await expect(profiles.locator(".lede")).toContainText("a stratified sample of buildings");
@@ -54,6 +56,7 @@ test("all plotted data has a table that follows the selected quantity", async ({
 test("320px layout keeps tables locally scrollable", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/");
+  await mountDetailViews(page);
   await expect(page.locator("#when table").first()).toBeAttached();
   await page.locator("details.datatable").evaluateAll((tables) => {
     for (const table of tables) table.setAttribute("open", "");
@@ -66,9 +69,9 @@ test("320px layout keeps tables locally scrollable", async ({ page }) => {
 });
 
 test("optional map data can recover without a page reload", async ({ page }) => {
-  await page.route("**/data/cooling_by_buurt.geojson", (route) => route.abort());
+  await page.route("**/data/cooling_by_buurt.geojson", (route) => route.fulfill({ status: 404 }));
   await page.goto("/");
-  await expect(page.locator("#when")).toBeAttached();
+  await mountDetailViews(page);
   await page.unroute("**/data/cooling_by_buurt.geojson");
   await page.locator("#map").getByRole("button", { name: "Try again" }).click();
   await expect(page.locator("#map [data-map-idle]")).toBeAttached({ timeout: 30_000 });
@@ -79,6 +82,7 @@ test("optional map data can recover without a page reload", async ({ page }) => 
 test("phone charts keep month and day ticks apart", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
+  await mountDetailViews(page);
   const monthly = page.locator("#when .chart").first();
   await expect(monthly.locator("svg")).toBeAttached();
   await expect(monthly.locator("text").filter({ hasText: SHOWN_MONTHS })).toHaveCount(6);
@@ -98,6 +102,7 @@ test("map table retains neighbourhoods without a scenario value", async ({ page 
   missing["2050_M__E_cooling_kWh"] = undefined;
   await page.route("**/data/cooling_by_buurt.geojson", (route) => route.fulfill({ json: data }));
   await page.goto("/");
+  await mountDetailViews(page);
   const table = page.locator("#map details.datatable");
   await table.locator("summary").click();
   await expect(table.locator("tbody tr").filter({ hasText: missing.buurtnaam })).toContainText(
@@ -123,6 +128,7 @@ test("320px at 200% root font size keeps tile values inside their tile", async (
 
 test("charts and the map name the selected scenario; changes are announced", async ({ page }) => {
   await page.goto("/");
+  await mountDetailViews(page);
   await expect(page.getByRole("img", { name: /^2050 Medium: monthly/ })).toBeVisible();
   await expect(page.getByRole("img", { name: /^2050 Medium: hourly/ })).toBeVisible();
   await expect(page.getByRole("img", { name: /^2050 Medium: distribution/ })).toBeVisible();
@@ -131,4 +137,22 @@ test("charts and the map name the selected scenario; changes are announced", asy
   await page.locator("#detail label", { hasText: "Today" }).click();
   await expect(page.locator('[role="status"].visually-hidden')).toHaveText("Showing Today");
   await expect(page.getByRole("img", { name: /^Today: monthly/ })).toBeVisible();
+});
+
+test("a link to a section scrolls there once the data has loaded", async ({ page }) => {
+  await page.goto("/#payoff");
+  await expect(page.locator("#payoff")).toBeInViewport({ timeout: 20_000 });
+});
+
+test("choosing Today in the detail views leaves a note on the 2050 switchers", async ({ page }) => {
+  await page.goto("/");
+  await mountDetailViews(page);
+  await page.locator("#detail label", { hasText: "Today" }).click();
+  await expect(page.locator("#fork .fork__note")).toHaveText("Showing Today – pick a 2050 path.");
+  await expect(page.locator("#payoff .payoff__switch-note")).toHaveText(
+    "Showing Today – pick a 2050 path",
+  );
+  await expect(page.locator("#fork input:checked")).toHaveCount(0);
+  await page.locator("#fork label", { hasText: "Low" }).first().click();
+  await expect(page.locator("#fork .fork__note, #payoff .payoff__switch-note")).toHaveCount(0);
 });

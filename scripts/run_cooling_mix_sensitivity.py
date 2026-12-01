@@ -2,12 +2,9 @@
 
 This reproduces the sensitivity-analysis loop in ``main.ipynb`` (the cells that
 build ``cooling_mix_elasticities_table``): for every ordered pair of the six
-cooling technologies, it sweeps a 0->100% mix share between the two, runs the
-full cooling-demand + LCA model at each step, and records the mean elasticity of
-electricity demand, carbon emissions and material demand with respect to the mix.
-
-Cost note: with the defaults this is 30 tech pairs x ``calculation_steps`` full
-model runs over the whole building stock, so it is deliberately heavy.
+cooling technologies, it sweeps the share of the first technology from 0% to 100%.
+All pairs share one cooling-demand calculation. Each mix point evaluates the impacts
+used to calculate the mean elasticities of electricity demand, emissions and material demand.
 """
 
 from __future__ import annotations
@@ -22,13 +19,14 @@ mpl.use("Agg")  # post_process_SA_cooling_tech_mix always writes figures; run he
 
 import pandas as pd
 
+from cdm.constants import SCENARIOS
 from cdm.figures_sensitivity import post_process_SA_cooling_tech_mix
 from cdm.readers import (
     read_buildings,
     read_global_parameters,
     read_parameter_specific_data,
 )
-from cdm.sensitivity_analysis import run_SA_for_cooling_technology_mix
+from cdm.sensitivity_analysis import cooling_demand_from_static_parameters, run_SA_for_cooling_technology_mix
 
 COOLING_TECHS = ["ASHP", "GSHP", "WSHP", "chiller", "AC_split", "AC_mobile"]
 PARAMETER_DIR = Path("data/input/parameters")
@@ -55,6 +53,11 @@ def build_elasticities_table(
 ) -> pd.DataFrame:
     """Run the mix sweep for every ordered technology pair and collect mean elasticities."""
     Path(image_dir).mkdir(parents=True, exist_ok=True)
+    baseline_demand = cooling_demand_from_static_parameters(
+        static_parameters,
+        static_parameters["global_parameters"],
+        building_type_parameters,
+    )
     rows = []
     for cooling_one, cooling_two in permutations(COOLING_TECHS, 2):
         sa_results = run_SA_for_cooling_technology_mix(
@@ -63,6 +66,7 @@ def build_elasticities_table(
             building_type_parameters=building_type_parameters,
             static_parameters=static_parameters,
             calculation_steps=calculation_steps,
+            baseline_demand=baseline_demand,
         )
         # Returns mean elasticity per impact, ordered [electricity, GHG, material]
         elasticities = post_process_SA_cooling_tech_mix(
@@ -88,7 +92,7 @@ def build_elasticities_table(
 def main() -> None:
     """Regenerate the cooling-technology-mix elasticities table."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("--scenario", default="SQ")
+    parser.add_argument("--scenario", choices=SCENARIOS, default="SQ")
     parser.add_argument("--buildings", required=True)
     parser.add_argument("--buildings-layer", required=True)
     parser.add_argument("--solar-fractions", required=True)

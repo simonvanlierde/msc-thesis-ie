@@ -11,20 +11,21 @@ I could not find the log, commit or machine behind it, so nothing below validate
 
 `SA_SPECS` in `scripts/run_sensitivity.py` lists 15 analyses, each swept over `sa_steps` = 21 values
 on the full stock (64,393 eligible buildings), the status-quo scenario and the 2021–2025 weather window
-(43,800 hours). One step is one call of the cooling-demand stage (building parameters, hourly time
-series, heat balance over building chunks) plus a cheap impact stage.
+(43,800 hours). Each point evaluates environmental impacts. The sweeps share the heat balance
+where their inputs allow it.
 
-| Group | Analyses | Demand-stage calls | Why |
-| --- | --- | --- | --- |
-| Global parameters that enter the demand | 6: `people_density_office`, `int_heat_gain_light_W_m2`, `T_thresh_C`, `uhi_scale`, `peak_cooling_percentile_cap`, `delta_T_summer_C` | 6 × 21 = 126 | The demand changes on every step. |
-| Global parameters that enter only the impacts | 4: grid, production and end-of-life carbon intensity, refrigerant GWP | 4 × 1 | Hoisted since PR #93; before that, 4 × 21 = 84 (see below). |
-| Cooling-technology parameters | 4: `SEER`, leakage, material density, lifetime | 4 × 1 | The demand stage is hoisted out of the loop. |
-| Total market penetration | 1 | 1 | Hoisted as well. |
+| Sweeps | Stock-wide demand evaluations | Work reused across points |
+| --- | ---: | --- |
+| Cooling threshold, urban heat island, summer temperature | 3 × 21 | Solar and internal heat |
+| Lighting | 21 | Transmission, infiltration, ventilation and solar heat |
+| Office density | About 1.2 | Non-office demand across 21 points |
+| Peak cooling percentile cap | 1 | Hourly demand and sorted building-years across 20 distinct caps |
+| Four global impact factors, four technology parameters, and market penetration | 1 | Entire demand stage |
 
-Total: 135 demand-stage calls (215 before PR #93). Every hoisted analysis also makes 21 impact-stage calls.
+These evaluations previously numbered 135 after PR #93 and 215 before it.
 
 PR #81 profiled `T_thresh_C` and `SEER` with three steps, one weather year (8,760 hours).
-That covered one analysis from the first group and one from the third.
+That covered the cooling-threshold sweep and one technology parameter.
 It did not cover the 5-year window, the four impact-only sweeps or the market-penetration sweep.
 It also did not cover the post-processing.
 
@@ -98,7 +99,8 @@ The impact stage, I/O and parameter assignment are noise. Memory peaks at 0.57 G
 
 ## Extrapolation
 
-Single process, current code, full stock, 5-year window, 21 steps:
+Historical estimate for a single process before PR #93 (215 demand-stage calls), full stock, 5-year window and 21 steps.
+The current code makes about 87 stock-wide demand evaluations. The runs under [Full-stock timings](#full-stock-timings) were measured at 107, before the office-density change.
 
 | Part | Calls | Seconds each | Total |
 | --- | --- | --- | --- |
@@ -131,29 +133,76 @@ The four impact-only sweeps recomputed an unchanged demand stage 84 times.
 Their variables are read only in `cdm/environmental.py`, so PR #93 moved them to the hoisted path of the cooling-technology sweeps.
 That removes 80 of 215 calls (37%), roughly 1.5 h of the 4 h estimate. The saving is counted, not timed.
 
-## Parallel sweep steps
+### Peak-percentile sweep
 
-Six of the global sweeps have to recompute cooling demand at each point. Those points
-can run in separate processes, with the buildings and weather loaded once per worker.
-The result rows are assembled in sweep order before plotting and calculating elasticities.
-The other nine sweeps reuse a single demand calculation per sweep and evaluate impacts
-serially. On the full stock, their impact calculations take a small fraction of the
-demand computation time.
+The sweep computes one heat balance per chunk and sorts each building-year once. It uses
+linear percentile interpolation and sums the extra range between successive caps.
+The output has one row per whole cap; repeated caps are dropped.
 
-`snakemake --cores 4 sensitivity` uses four building-chunk threads by default. To try
-two concurrent sweep points with two chunk threads each:
+One run per version used the archived 64,393 buildings, 2018–2022 backup weather, Python 3.15.0,
+and four chunk threads pinned to the same physical cores. The 21 output rows matched exactly.
 
-```bash
-uv run snakemake --cores 4 sensitivity --config sa_step_workers=2
-```
+| Peak-percentile implementation | Wall time | CPU time | Peak RSS |
+| --- | ---: | ---: | ---: |
+| Recompute demand for each point | 314 s | 1,142 s | 1,031 MiB |
+| Reuse hourly demand and partition for each cap | 62.2 s | 238 s | 753 MiB |
+| Sort once and sum ranges across caps | 24.3 s | 77.1 s | 687 MiB |
 
-The rule divides its allocated threads between the requested processes and their chunk
-threads. It limits native numerical libraries to one thread per chunk. More processes
-increase the memory needed for the stock and time-series calculations.
+### Weather sweeps and scalar memory
+
+These runs used the same five years of backup weather and four chunk threads.
+Each weather pair used one run per version. All output rows matched exactly.
+
+| Sweep | Buildings | Points | Previous wall time | Current wall time |
+| --- | ---: | ---: | ---: | ---: |
+| Cooling threshold | 64,393 | 3 | 88.5 s | 79.1 s |
+| Cooling threshold | 2,504 | 21 | 26.7 s | 20.8 s |
+| Urban heat island scale | 2,504 | 21 | 32.2 s | 26.2 s |
+| Summer temperature shift | 2,504 | 21 | 20.6 s | 15.8 s |
+
+The scalar demand stage now adds each flow as soon as it is computed. On the same
+2,504-building sample, median peak RSS fell from 762 MiB to 612 MiB across three
+runs per version. The scalar metric vectors matched exactly.
+
+### Office density sweep
+
+Office people density changes only the population of the 638 office buildings.
+The sweep computes the other 63,755 buildings once and the offices once per point.
+
+Four runs alternated between versions on the archived 64,393 buildings, with
+2018–2022 backup weather, 21 points, four chunk threads and one BLAS thread. All
+21 summary rows matched exactly in every pairing. Unrounded per-building demand
+also matched exactly at the first and last points.
+
+| Run, in order | Wall time | Peak sampled RSS | One-minute host load, start to end |
+| --- | ---: | ---: | ---: |
+| Recompute every building, 1 | 815 s | 720 MiB | 23.9 to 36.3 |
+| Offices only, 1 | 53.9 s | 762 MiB | 36.3 to 29.8 |
+| Recompute every building, 2 | 417 s | 692 MiB | 29.8 to 18.4 |
+| Offices only, 2 | 21.3 s | 726 MiB | 18.4 to 15.9 |
+
+Wall time is the profiler's figure, which excludes imports. The host was heavily
+loaded, so treat the speedup of 15 to 20 times as a range. The test suite ran
+during the first recompute run. Peak RSS rose by 34 to 42 MiB because the stacked frame holds 21
+copies of the office rows.
+
+## Parallelism
+
+The office density sweep computes the non-office buildings once
+and the offices once per point in the same chunked pass.
+The lighting sweep reuses transmission, infiltration, ventilation and solar heat within each
+chunk, recalculating internal heat and the demand metrics for each lighting value.
+Cooling threshold, urban heat island scale and summer temperature use chunk threads.
+They compute solar and internal heat once per chunk and reuse them across the points of each sweep.
+The peak-percentile sweep runs all caps against the same hourly demand. The nine impact-only
+sweeps share one demand calculation and evaluate impacts serially.
+
+The rule passes its allocated threads as the total `--workers` budget.
+It limits native numerical libraries to one thread per chunk.
 
 ### Four-slot layout trial
 
-The trial used 64,393 buildings from the September 2026 stock snapshot, with
+Before the office and lighting reuse changes, the trial used 64,393 buildings from the September 2026 stock snapshot, with
 43,800 hours from the 2018–2022 KNMI backup. Each layout evaluated the same four
 points in each of the six demand-dependent global sweeps. It used Python 3.15.0
 on a shared Ryzen 7 H 255 host with 12 online logical CPUs.
@@ -168,7 +217,7 @@ Each row is one run. Peak RSS is the largest one-second snapshot of summed
 process-tree RSS and can count shared pages more than once. The four-process
 layout finished about 4% sooner and used about 1.9 times the memory of the
 one-process layout. Given the variation in host load and the extra memory,
-the default remains one process with four chunk threads.
+the trial favoured one process with four chunk threads.
 
 ### Full-stock timings
 

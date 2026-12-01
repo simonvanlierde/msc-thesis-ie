@@ -2,8 +2,8 @@
 
 Runs the full model (parameter assignment -> cooling technologies -> time series ->
 cooling demand -> environmental impacts) under the SQ scenario, using the *real* SQ
-parameter files and the *real* local weather backup, and checks the total annual
-cooling energy demand against a pinned reference so a refactor that shifts the result
+parameter files and the *real* local weather backup, and checks the annual
+cooling energy demand per end use against pinned references so a refactor that shifts the result
 by more than the tolerance fails.
 
 Three variants run the same harness on different building stocks:
@@ -24,9 +24,13 @@ import pandas as pd
 import pytest
 import requests
 
+from cdm.aggregation import aggregate_results
+from cdm.hourly import summarize_hourly_flows
+from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
 from cdm.sensitivity_analysis import run_CDM_model_for_SA, run_cooling_demand_stage, run_impact_stage
-from cdm.time_series import get_raw_weather_data
+from cdm.thermodynamic import calc_cooling_demand_metrics_for_df
+from cdm.time_series import create_time_series, get_raw_weather_data
 
 PARAMETER_DIR = Path("data/input/parameters")
 PARAMETERS_TOML = PARAMETER_DIR / "parameters.toml"
@@ -40,16 +44,19 @@ BAG_FIXTURE = Path(__file__).parent / "fixtures" / "bag_2000.gpkg"
 
 SAMPLE_SIZE = 2000
 SAMPLE_SEED = 42
-TOLERANCE = 0.05
+# Per-end-use totals are checked at 1%: float32 FLOW_DTYPE rounding stays well below that, while a 2% shift
+# in one end use (which a 5% check on the sum would hide) fails.
+TOLERANCE = 0.01
+REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-only real stock
 
 # Golden references: total annual cooling energy demand (kWh) under SQ, captured from
 # the pipeline. A refactor should not move either by more than TOLERANCE.
 # Updated for the per-building condition-scaled UHI (replacing the citywide day/night uplift):
 # neither stock's buildings carry a raster-sampled UHI_max_C, so both fall back to the citywide
 # uhi_fallback_C = 1 K, a large drop from the old 8.3 degC daytime uplift (~52-59% lower demand).
-REFERENCE_SYNTHETIC_TOTAL_E_COOLING_KWH = 75_997_845.95
+REFERENCE_SYNTHETIC_KWH = {"office": 33_859_333.93, "residential": 42_138_512.02}
 REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 12_289_401.45
-REFERENCE_BAG_SYNTHETIC_LABELS_TOTAL_KWH = 11_973_527.75
+REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 5_721_098.96, "residential": 6_252_428.79}
 
 # Skip cleanly if the real parameter / weather inputs are not checked out.
 REQUIRED_INPUTS = [
@@ -132,8 +139,8 @@ def _load_sq_inputs(monkeypatch: pytest.MonkeyPatch) -> dict:
     }
 
 
-def _run_sq_total_cooling_demand(monkeypatch: pytest.MonkeyPatch, buildings: pd.DataFrame) -> float:
-    """Run the full SQ pipeline on ``buildings`` (forcing the local weather backup); return total E_cooling_kWh."""
+def _run_sq_total_cooling_demand(monkeypatch: pytest.MonkeyPatch, buildings: pd.DataFrame) -> pd.Series:
+    """Run the full SQ pipeline on ``buildings`` (forcing the local weather backup); return E_cooling_kWh totals per end use."""
     inputs = _load_sq_inputs(monkeypatch)
 
     result, _impact_summary = run_CDM_model_for_SA(
@@ -146,16 +153,23 @@ def _run_sq_total_cooling_demand(monkeypatch: pytest.MonkeyPatch, buildings: pd.
         inputs["multi_directional_solar_radiation_fractions_path"],
         inputs["presence_load_factors_path"],
     )
-    return result["E_cooling_kWh"].sum()
+    return result.groupby("end_use")["E_cooling_kWh"].sum()
 
 
-def _assert_within_tolerance(total_kwh: float, reference_kwh: float) -> None:
-    """Fail if ``total_kwh`` drifts from ``reference_kwh`` by more than TOLERANCE."""
+def _assert_within_tolerance(total_kwh: float, reference_kwh: float, tolerance: float = TOLERANCE) -> None:
+    """Fail if ``total_kwh`` drifts from ``reference_kwh`` by more than ``tolerance``."""
     relative_change = abs(total_kwh - reference_kwh) / reference_kwh
-    assert relative_change < TOLERANCE, (
+    assert relative_change < tolerance, (
         f"Total SQ cooling demand {total_kwh:,.0f} kWh drifted {relative_change:.1%} "
-        f"from the reference {reference_kwh:,.0f} kWh (tolerance {TOLERANCE:.0%})."
+        f"from the reference {reference_kwh:,.0f} kWh (tolerance {tolerance:.0%})."
     )
+
+
+def _assert_end_uses_within_tolerance(totals: pd.Series, reference: dict[str, float]) -> None:
+    """Fail if any end use's total drifts from its reference, or an end use appears or vanishes."""
+    assert set(totals.index) == set(reference)
+    for end_use, reference_kwh in reference.items():
+        _assert_within_tolerance(totals[end_use], reference_kwh)
 
 
 @pytest.mark.skipif(
@@ -163,8 +177,8 @@ def _assert_within_tolerance(total_kwh: float, reference_kwh: float) -> None:
     reason="real SQ parameter / weather inputs are not checked out",
 )
 def test_full_pipeline_sq_synthetic_stock(monkeypatch: pytest.MonkeyPatch) -> None:
-    total_kwh = _run_sq_total_cooling_demand(monkeypatch, make_synthetic_stock())
-    _assert_within_tolerance(total_kwh, REFERENCE_SYNTHETIC_TOTAL_E_COOLING_KWH)
+    totals = _run_sq_total_cooling_demand(monkeypatch, make_synthetic_stock())
+    _assert_end_uses_within_tolerance(totals, REFERENCE_SYNTHETIC_KWH)
 
 
 @pytest.mark.skipif(
@@ -212,6 +226,70 @@ def test_hoisted_demand_stage_matches_monolithic_run(monkeypatch: pytest.MonkeyP
     pd.testing.assert_frame_equal(split[combined.columns], combined)
 
 
+@pytest.mark.parametrize("weighted", [False, True])
+def test_hourly_summary_matches_building_array_aggregation(monkeypatch: pytest.MonkeyPatch, weighted: bool) -> None:
+    inputs = _load_sq_inputs(monkeypatch)
+    parameters = inputs["global_parameters"]
+    stock = make_synthetic_stock(n=7)
+    stock["id_BAG"] = np.arange(len(stock))
+    stock["status"] = "active"
+    stock.index = [4, 8, 2, 1, 7, 9, 3]
+    if weighted:
+        stock["stock_weight"] = np.linspace(1.25, 4.25, len(stock))
+    stock = add_parameters_to_buildings(
+        stock,
+        parameters,
+        inputs["building_type_parameters"],
+        inputs["energy_class_parameters"],
+    )
+    time_series = create_time_series(
+        parameters,
+        inputs["raw_weather_data"],
+        inputs["multi_directional_solar_radiation_fractions_path"],
+        inputs["presence_load_factors_path"],
+    )
+    monkeypatch.setattr("cdm.thermodynamic.MAX_CHUNK_CELLS", 2 * len(time_series["date"]))
+    reference = calc_cooling_demand_metrics_for_df(stock.copy(), time_series, parameters, include_time_series=True)
+    reference, _ = run_impact_stage(
+        reference,
+        parameters,
+        inputs["building_type_parameters"],
+        inputs["cooling_technology_parameters"],
+    )
+    scalar, hourly = summarize_hourly_flows(stock.copy(), time_series, parameters, workers=2)
+    scalar, _ = run_impact_stage(
+        scalar,
+        parameters,
+        inputs["building_type_parameters"],
+        inputs["cooling_technology_parameters"],
+    )
+    assert scalar.columns.intersection(reference.filter(like="Q_").columns).empty
+    pd.testing.assert_frame_equal(scalar, reference[scalar.columns], rtol=1e-8, atol=1e-8)
+    expected_columns = [
+        "Q_transmission_Wh",
+        "Q_infiltration_Wh",
+        "Q_ventilation_Wh",
+        "Q_solar_radiation_Wh",
+        "Q_internal_heat_Wh",
+        "Q_cooling_demand_Wh",
+    ]
+    assert list(hourly.columns) == expected_columns
+    assert set(hourly.index) == {"office", "residential"}
+
+    for grouping, actual in (("end_use", hourly), ("status", hourly.sum().to_frame("active").T)):
+        expected = aggregate_results(
+            reference,
+            parameters,
+            groupby_columns=(grouping,),
+            scale_with_building_stock=False,
+            include_time_series=True,
+        ).set_index(grouping)
+        for group in expected.index:
+            for column in expected_columns:
+                # The reference sums float32 arrays, including flows of mixed sign.
+                np.testing.assert_allclose(actual.loc[group, column], expected.loc[group, column], rtol=5e-7, atol=0.01)
+
+
 @pytest.mark.skipif(
     not (REAL_BAG_GPKG.exists() and all(path.exists() for path in REQUIRED_INPUTS)),
     reason="real BAG GeoPackage is not checked out (gitignored Zenodo product)",
@@ -219,8 +297,8 @@ def test_hoisted_demand_stage_matches_monolithic_run(monkeypatch: pytest.MonkeyP
 def test_full_pipeline_sq_real_bag_sample(monkeypatch: pytest.MonkeyPatch) -> None:
     stock = read_buildings(REAL_BAG_GPKG, REAL_BAG_LAYER)
     buildings = stock.sample(n=SAMPLE_SIZE, random_state=SAMPLE_SEED).reset_index(drop=True)
-    total_kwh = _run_sq_total_cooling_demand(monkeypatch, buildings)
-    _assert_within_tolerance(total_kwh, REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH)
+    totals = _run_sq_total_cooling_demand(monkeypatch, buildings)
+    _assert_within_tolerance(totals.sum(), REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH, REAL_BAG_TOLERANCE)
 
 
 def test_bag_fixture_contains_only_open_inputs() -> None:
@@ -255,5 +333,5 @@ def test_full_pipeline_sq_bag_with_synthetic_labels(monkeypatch: pytest.MonkeyPa
     )
     # Cycle through labels in sorted BAG-id order without reading any EP-Online data.
     buildings["energy_label_int"] = np.arange(len(buildings)) % 12 + 1
-    total_kwh = _run_sq_total_cooling_demand(monkeypatch, buildings)
-    _assert_within_tolerance(total_kwh, REFERENCE_BAG_SYNTHETIC_LABELS_TOTAL_KWH)
+    totals = _run_sq_total_cooling_demand(monkeypatch, buildings)
+    _assert_end_uses_within_tolerance(totals, REFERENCE_BAG_SYNTHETIC_LABELS_KWH)

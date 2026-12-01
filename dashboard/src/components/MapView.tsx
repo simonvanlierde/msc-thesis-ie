@@ -21,6 +21,7 @@ import type { BuurtCollection, ScenarioKey } from "../lib/types";
 import { useInView } from "../lib/useInView";
 import { Legend } from "./Legend";
 import { Segmented } from "./Segmented";
+import { TableScroll } from "./TableScroll";
 import { ValueStrip } from "./ValueStrip";
 
 // v6 loads its worker from a separate file at runtime and bundlers cannot rewrite that URL, so
@@ -34,7 +35,7 @@ interface Props {
   onRetry: () => void;
 }
 
-export const METRIC_LABEL: Record<MapMetric, string> = {
+const METRIC_LABEL: Record<MapMetric, string> = {
   intensity: "Cooling intensity (kWh per m² floor area)",
   total: "Total cooling demand (GWh)",
 };
@@ -161,6 +162,8 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
       // CARTO attribution becomes available when its style replaces the plain fallback.
       attributionControl: { compact: true },
       dragRotate: false,
+      // One finger or a plain wheel scrolls the page; the map needs two fingers or Ctrl/Cmd.
+      cooperativeGestures: true,
       // lets the WebGL canvas appear in screenshots (maplibre v5 nests this option)
       canvasContextAttributes: { preserveDrawingBuffer: true },
     });
@@ -381,8 +384,7 @@ function BuurtTable({
   return (
     <details className="datatable">
       <summary>Data table: all neighbourhoods</summary>
-      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users must be able to scroll wide tables */}
-      <section className="table-scroll" aria-label="Neighbourhood data" tabIndex={0}>
+      <TableScroll label="Neighbourhood data">
         <table>
           <caption>
             {METRIC_LABEL[metric]} · {scenarioLabel(scenario)}
@@ -402,7 +404,7 @@ function BuurtTable({
             ))}
           </tbody>
         </table>
-      </section>
+      </TableScroll>
     </details>
   );
 }

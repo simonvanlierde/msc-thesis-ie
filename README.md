@@ -105,7 +105,10 @@ See [docs/development.md](docs/development.md) for hooks, benchmarks, and figure
 
 ## Citation
 
-If you use this work, please cite the thesis and the dataset (see [`CITATION.cff`](CITATION.cff)):
+If you use this work, please cite the thesis and the dataset (see [`CITATION.cff`](CITATION.cff)).
+To cite the code itself, use the software entry in `CITATION.cff` ("Cite this repository" on GitHub).
+
+The thesis:
 
 > van Lierde, S. (2024). *Cooling for Comfort, Warming the World: Residential and Office Cooling and
 > its Environmental Implications in The Hague.* MSc thesis, Industrial Ecology, Leiden University &

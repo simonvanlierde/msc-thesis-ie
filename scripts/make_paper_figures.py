@@ -38,9 +38,9 @@ F2_METRICS = {
 }
 
 
-def load_sq(input_dir: Path) -> pd.DataFrame:
+def load_sq(input_dir: Path, subset: str = "full") -> pd.DataFrame:
     """Load the SQ scenario results into a DataFrame."""
-    df = pd.read_csv(input_dir / "CDM_results_SQ_full.csv")
+    df = pd.read_csv(input_dir / f"CDM_results_SQ_{subset}.csv")
     df["is_office"] = df["building_type"].str.contains("office", case=False)
     return df
 
@@ -162,12 +162,12 @@ def make_f2_contribution(sq: pd.DataFrame, path: Path) -> None:
     plt.close(fig)
 
 
-def load_buildings(input_dir: Path) -> pd.DataFrame:
+def load_buildings(input_dir: Path, subset: str = "full") -> pd.DataFrame:
     """Per-building results (the CSV is aggregated per archetype x energy class)."""
-    gpkg = input_dir / "geodata" / "buildings_with_CDM_results_SQ_full.gpkg"
+    gpkg = input_dir / "geodata" / f"buildings_with_CDM_results_SQ_{subset}.gpkg"
     df = pyogrio.read_dataframe(
         gpkg,
-        layer="buildings_with_CDM_results_SQ_full",
+        layer=f"buildings_with_CDM_results_SQ_{subset}",
         columns=["building_type", "E_cooling_kWh", "floor_area_total_m2"],
         read_geometry=False,
     )
@@ -204,11 +204,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-dir", type=Path, default=Path("results"))
     parser.add_argument("--figures-dir", type=Path, default=Path("results/figures"))
+    parser.add_argument("--subset", default="full", help="Building subset of the result files: full or sample.")
     args = parser.parse_args()
 
     make_f1_schematic(args.figures_dir / "F1_pipeline_schematic.png")
-    make_f2_contribution(load_sq(args.input_dir), args.figures_dir / "F2_contribution_by_type.png")
-    make_f5_intensity(load_buildings(args.input_dir), args.figures_dir / "F5_intensity_distribution.png")
+    make_f2_contribution(load_sq(args.input_dir, args.subset), args.figures_dir / "F2_contribution_by_type.png")
+    make_f5_intensity(load_buildings(args.input_dir, args.subset), args.figures_dir / "F5_intensity_distribution.png")
     print(f"Saved F1, F2, F5 to {args.figures_dir}")  # noqa: T201 -- intentional user-facing console output
 
 

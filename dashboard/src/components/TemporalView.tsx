@@ -6,12 +6,13 @@ import { scenarioLabel as rowLabel } from "../lib/scenarioMeta";
 import type { ScenarioKey, TemporalData } from "../lib/types";
 import { Legend } from "./Legend";
 import { Segmented } from "./Segmented";
+import { TableScroll } from "./TableScroll";
 
 interface Props {
   temporal: TemporalData;
   scenario: ScenarioKey;
-  /** kWh electricity per kWh cooling demand, per use (PUE × market penetration),
-   *  for the selected scenario. */
+  /** kWh electricity per kWh cooling demand, per use, for the selected scenario
+   *  (an annual ratio; see elecFactors). */
   elec: { residential: number; office: number };
   palette: Palette;
 }
@@ -48,11 +49,14 @@ function hourLabel(iso: string, months: string[]): string {
   return `${Number(iso.slice(8, 10))} ${months[Number(iso.slice(5, 7)) - 1]} ${iso.slice(11, 16)}`;
 }
 
-/** "9–15 June 2023", from the heatwave's first and last ISO hours. */
+/** "9 Jun – 16 Jun 2023" from the heatwave's first and last ISO hours. Each end carries
+ *  its own month (and year, when the week spans New Year). */
 function weekLabel(dates: string[], months: string[]): string {
   const first = dates[0];
   const last = dates[dates.length - 1];
-  return `${Number(first.slice(8, 10))}–${Number(last.slice(8, 10))} ${months[Number(first.slice(5, 7)) - 1]} ${first.slice(0, 4)}`;
+  const day = (iso: string) => `${Number(iso.slice(8, 10))} ${months[Number(iso.slice(5, 7)) - 1]}`;
+  const sameYear = first.slice(0, 4) === last.slice(0, 4);
+  return `${day(first)}${sameYear ? "" : ` ${first.slice(0, 4)}`} – ${day(last)} ${last.slice(0, 4)}`;
 }
 
 function nivoTheme(p: Palette) {
@@ -215,7 +219,7 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
     label: USE_LABEL[u] ?? u,
   }));
 
-  // Electricity = cooling × (PUE × market penetration), a constant per use in the model —
+  // Electricity ≈ cooling × each use's annual electricity-to-cooling ratio (see elecFactors),
   // so the toggle rescales each series rather than needing a second dataset.
   const factor = (use: string) =>
     quantity === "electricity" ? (use === "office" ? elec.office : elec.residential) : 1;
@@ -244,8 +248,12 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
   const peak = heatwave
     .flatMap((series) => series.data.map((point) => ({ ...point, use: series.id })))
     .reduce((highest, point) => (point.y > highest.y ? point : highest));
-  // Narrow charts label every other day to keep dates apart.
-  const hwTicks = heatwave[0].data.filter((_, i) => i % (compact ? 48 : 24) === 0).map((d) => d.x);
+  // One tick per midnight (the week need not start at 00:00); narrow charts label every
+  // other day to keep dates apart.
+  const hwTicks = heatwave[0].data
+    .map((d) => d.x)
+    .filter((x) => x.endsWith(" 00:00"))
+    .filter((_, i) => !compact || i % 2 === 0);
 
   return (
     <section ref={container} id="when" aria-labelledby="when-h">
@@ -267,7 +275,9 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         />
         <p className="scope-note">
           Cooling demand measures heat to remove. Electricity use measures what cooling equipment
-          draws.
+          draws. Hourly electricity here is approximate: it scales cooling demand by each building
+          use's annual ratio, so it slightly overstates the peak hours that installed equipment
+          cannot cover.
         </p>
       </div>
 
@@ -330,10 +340,7 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
               legendOffset: 40,
               legendPosition: "middle",
               tickValues: hwTicks,
-              format: (v) =>
-                compact
-                  ? String(v).split(" ").slice(0, 2).join(" ")
-                  : String(v).replace(" 00:00", ""),
+              format: (v) => String(v).replace(" 00:00", ""),
             }}
             axisLeft={{
               legend: powerLabel,
@@ -358,8 +365,7 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
 
       <details className="datatable">
         <summary>Data table: monthly {isElec ? "electricity" : "cooling energy"} (GWh)</summary>
-        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users must be able to scroll wide tables */}
-        <section className="table-scroll" aria-label="Monthly data" tabIndex={0}>
+        <TableScroll label="Monthly data">
           <table>
             <caption>
               {isElec ? "Electricity for cooling" : "Cooling energy"} by month and building use
@@ -386,12 +392,11 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
               ))}
             </tbody>
           </table>
-        </section>
+        </TableScroll>
       </details>
       <details className="datatable">
         <summary>Data table: hourly {isElec ? "electric" : "cooling"} power (GW)</summary>
-        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users must be able to scroll wide tables */}
-        <section className="table-scroll" aria-label="Hourly data" tabIndex={0}>
+        <TableScroll label="Hourly data">
           <table>
             <caption>
               {powerLabel} by hour and building use · {hwWeek} · {rowLabel(scenario)}
@@ -417,7 +422,7 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
               ))}
             </tbody>
           </table>
-        </section>
+        </TableScroll>
       </details>
     </section>
   );

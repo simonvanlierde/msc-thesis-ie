@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import zipfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
-import pytest
 import rasterio
 
 from scripts.gis import fetch_uhi_habib
 
-RASTER = Path("data/input/geodata/UHImax_habib_TheHague_5m.tif")
+if TYPE_CHECKING:
+    import pytest
+
+RASTER = Path(__file__).parent / "fixtures" / "UHImax_habib_clip.tif"
 
 
-@pytest.mark.skipif(not RASTER.exists(), reason="raster not fetched yet (network rule)")
 def test_habib_raster_is_valid() -> None:
     """The fetched UHImax raster is RD New, 5 m, plausible-valued, and covers The Hague."""
     with rasterio.open(RASTER) as src:

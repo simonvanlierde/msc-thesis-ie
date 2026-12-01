@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { mountDetailViews } from "./helpers";
 
 test("the open dashboard follows the OS until the reader chooses a theme", async ({ page }) => {
   const root = page.locator("html");
@@ -50,6 +51,7 @@ test("a theme change cancels an obsolete initial map style", async ({ page }) =>
   );
   await page.goto("/");
   // The basemap style is only requested once the map nears the viewport.
+  await mountDetailViews(page);
   await page.locator("#map").scrollIntoViewIfNeeded();
   await lightPending;
   await page.getByRole("button", { name: "Switch to dark theme" }).click();
@@ -78,15 +80,22 @@ test("a theme change cancels an obsolete initial map style", async ({ page }) =>
   );
 });
 
-test("the basemap is not requested until the map nears the viewport", async ({ page }) => {
+test("the map code and basemap load only when the map nears the viewport", async ({ page }) => {
   const carto: string[] = [];
+  const mapChunks: string[] = [];
   page.on("request", (request) => {
-    if (new URL(request.url()).hostname.endsWith(".cartocdn.com")) carto.push(request.url());
+    const url = new URL(request.url());
+    if (url.hostname.endsWith(".cartocdn.com")) carto.push(request.url());
+    if (url.pathname.includes("/assets/MapView-")) mapChunks.push(request.url());
   });
   await page.goto("/");
-  await expect(page.locator("#map canvas")).toBeAttached();
+  await expect(page.getByRole("heading", { name: /choose the path to 2050/i })).toBeVisible();
   await page.waitForTimeout(1000);
+  expect(mapChunks).toEqual([]);
   expect(carto).toEqual([]);
-  await page.locator("#map").scrollIntoViewIfNeeded();
+  await expect(page.locator("#map")).toHaveCount(0);
+  await mountDetailViews(page);
+  await expect(page.locator("#map canvas")).toBeAttached();
   await expect.poll(() => carto.length).toBeGreaterThan(0);
+  expect(mapChunks.length).toBeGreaterThan(0);
 });

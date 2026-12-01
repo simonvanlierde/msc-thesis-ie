@@ -1,7 +1,8 @@
 """Generate the headline scenario-overview figure used in the README.
 
 Reads the aggregated model results from ``data/output/`` and plots total cooling
-energy demand and total greenhouse-gas emissions across the modelled scenarios.
+energy demand (with each building's hourly demand capped at its 98th percentile) and total
+greenhouse-gas emissions across the modelled scenarios.
 
 Run from the repository root:
 
@@ -29,11 +30,11 @@ SCENARIOS = {
 }
 
 
-def load_scenario_totals(input_dir: Path) -> pd.DataFrame:
+def load_scenario_totals(input_dir: Path, subset: str = "full") -> pd.DataFrame:
     """Aggregate each scenario's results into stock-wide totals."""
     rows = []
     for suffix, label in SCENARIOS.items():
-        df = pd.read_csv(input_dir / f"CDM_results_{suffix}_full.csv")
+        df = pd.read_csv(input_dir / f"CDM_results_{suffix}_{subset}.csv")
         rows.append(
             {
                 "scenario": label,
@@ -54,14 +55,15 @@ def main() -> None:
         help="Directory holding the CDM_results_*.csv files.",
     )
     parser.add_argument("--output", type=Path, default=DEFAULT_FIGURE_PATH, help="Output PNG path.")
+    parser.add_argument("--subset", default="full", help="Building subset of the result files: full or sample.")
     args = parser.parse_args()
 
-    totals = load_scenario_totals(args.input_dir)
+    totals = load_scenario_totals(args.input_dir, args.subset)
 
     fig, (ax_demand, ax_ghg) = plt.subplots(1, 2, figsize=(10, 4.2))
 
     ax_demand.bar(totals["scenario"], totals["cooling_demand_GWh"], color="#2b6cb0")
-    ax_demand.set_title("Annual cooling energy demand")
+    ax_demand.set_title("Annual cooling demand, capped at the 98th percentile")
     ax_demand.set_ylabel("GWh per year")
 
     ax_ghg.bar(totals["scenario"], totals["ghg_emissions_ktonne"], color="#c05621")

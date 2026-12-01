@@ -102,7 +102,6 @@ def workflow(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
                 "download_pdok_3d_height_tiles",
                 "fetch_habib_archive",
                 "fetch_uhi_habib",
-                "provide_ep_online_energy_labels",
                 "fetch_weather",
             },
         ),
@@ -181,3 +180,15 @@ def test_smoke_tile_manifest_can_be_recorded(workflow: Path) -> None:
         timeout=30,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("workflow", ["dashboard_data"], indirect=True)
+def test_dashboard_data_copies_into_a_new_data_dir(workflow: Path) -> None:
+    stage = workflow / "results/smoke/dashboard_stage"
+    stage.mkdir(parents=True, exist_ok=True)
+    for name in ("scenarios.json", "cooling_by_buurt.geojson", "temporal.json"):
+        (stage / name).write_text("{}\n")
+    shutil.rmtree(workflow / "results/smoke/dashboard_data", ignore_errors=True)
+    _snakemake(workflow, "dashboard_data", "--allowed-rules", "dashboard_data", "--force")
+    copied = sorted(path.name for path in (workflow / "results/smoke/dashboard_data").iterdir())
+    assert copied == ["cooling_by_buurt.geojson", "scenarios.json", "temporal.json"]

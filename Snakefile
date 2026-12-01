@@ -31,10 +31,15 @@ RESULTS_DIR = config.get("results_dir", "results")
 RESULTS_GEODATA_DIR = f"{RESULTS_DIR}/geodata"
 INTERMEDIATE_DIR = f"{RESULTS_DIR}/intermediate"
 LOG_DIR = f"{RESULTS_DIR}/logs"
+# Paper outputs of a sample run get their own names, so they never overwrite the full-stock ones.
+SUBSET_SUFFIX = "" if SUBSET == "full" else f"_{SUBSET}"
+FIGURES_DIR = f"{RESULTS_DIR}/figures{SUBSET_SUFFIX}"
+PAPER_NUMBERS = f"{RESULTS_DIR}/paper_numbers{SUBSET_SUFFIX}"
 BENCHMARK_DIR = f"{RESULTS_DIR}/benchmarks"
 # The dashboard ships the committed data in dashboard/public/data; a profile for another
 # city (config/smoke.yaml) points this elsewhere so it cannot overwrite the shipped files.
 DASHBOARD_DATA_DIR = config.get("dashboard_data_dir", "dashboard/public/data")
+DASHBOARD_STAGE_DIR = f"{RESULTS_DIR}/dashboard_stage"
 
 # Active city (name -> PDOK boundary -> bbox). CITY_SLUG namespaces the raw
 # fetches so switching cities never reuses another city's data.
@@ -91,15 +96,15 @@ NETWORK_RETRIES = 3
 rule all:
     input:
         expand(f"{RESULTS_DIR}/CDM_results_{{scenario}}_{SUBSET}.csv", scenario=SCENARIOS),
-        f"{RESULTS_DIR}/figures/scenario_overview.png",
+        f"{FIGURES_DIR}/scenario_overview.png",
 
 
 # Journal-paper artifacts: main-text figures F1/F2/F5 and the manuscript numbers
 # report. Opt-in target so `all` stays lean: `snakemake paper`.
 rule paper:
     input:
-        f"{RESULTS_DIR}/figures/F2_contribution_by_type.png",
-        f"{RESULTS_DIR}/paper_numbers.json",
+        f"{FIGURES_DIR}/F2_contribution_by_type.png",
+        f"{PAPER_NUMBERS}.json",
 
 
 rule paper_figures:
@@ -109,13 +114,13 @@ rule paper_figures:
         geodata=f"{RESULTS_GEODATA_DIR}/buildings_with_CDM_results_SQ_{SUBSET}.gpkg",
         script="scripts/make_paper_figures.py",
     output:
-        f"{RESULTS_DIR}/figures/F1_pipeline_schematic.png",
-        f"{RESULTS_DIR}/figures/F2_contribution_by_type.png",
-        f"{RESULTS_DIR}/figures/F5_intensity_distribution.png",
+        f"{FIGURES_DIR}/F1_pipeline_schematic.png",
+        f"{FIGURES_DIR}/F2_contribution_by_type.png",
+        f"{FIGURES_DIR}/F5_intensity_distribution.png",
     log:
-        f"{LOG_DIR}/paper_figures.log",
+        f"{LOG_DIR}/paper_figures{SUBSET_SUFFIX}.log",
     shell:
-        "python scripts/make_paper_figures.py --input-dir {RESULTS_DIR} --figures-dir {RESULTS_DIR}/figures > {log} 2>&1"
+        "python scripts/make_paper_figures.py --input-dir {RESULTS_DIR} --subset {SUBSET} --figures-dir {FIGURES_DIR} > {log} 2>&1"
 
 
 # The JSON is the artifact (unrounded); the txt is the rendered report the draft is
@@ -126,14 +131,15 @@ rule paper_numbers:
         csvs=expand(f"{RESULTS_DIR}/CDM_results_{{scenario}}_{SUBSET}.csv", scenario=SCENARIOS),
         script="scripts/paper_numbers.py",
     output:
-        json=f"{RESULTS_DIR}/paper_numbers.json",
-        txt=f"{RESULTS_DIR}/paper_numbers.txt",
+        json=f"{PAPER_NUMBERS}.json",
+        txt=f"{PAPER_NUMBERS}.txt",
     log:
-        f"{LOG_DIR}/paper_numbers.log",
+        f"{LOG_DIR}/paper_numbers{SUBSET_SUFFIX}.log",
     shell:
         """
         python scripts/paper_numbers.py \
           --results-dir {RESULTS_DIR} \
+          --subset {SUBSET} \
           --json-output {output.json} > {output.txt} 2> {log}
         """
 
@@ -146,9 +152,7 @@ rule cooling_mix:
 
 # Executed-notebook target: run both analysis notebooks headless and keep the
 # executed copies (figures, maps and sensitivity analyses embedded) as artifacts.
-# Opt-in and never part of `all` — main.ipynb keeps hourly series per building
-# and the curated sensitivity sweep runs the model dozens of times, so this is
-# deliberately heavy.
+# The notebook target also runs the curated sensitivity sweep.
 rule notebooks:
     input:
         f"{RESULTS_DIR}/notebooks/main.executed.ipynb",
@@ -437,9 +441,8 @@ rule fetch_uhi_habib:
 
 rule provide_ep_online_energy_labels:
     retries: NETWORK_RETRIES
-    input:
-        environment="uv.lock",
-        script="scripts/gis/ensure_energy_labels.py",
+    # NOTE: no uv.lock or script input. Snakemake deletes an out-of-date output before the job
+    # runs, so any newer input would discard the valid ~1.5 GB export and download it again.
     output:
         EP_ONLINE_LABELS,
     log:
@@ -546,7 +549,7 @@ rule add_uhi_to_buildings:
         """
 
 
-# Representative subset for the memory-bound notebook figures. Reads the full stock and
+# Representative subset for faster notebook runs. Reads the full stock and
 # writes a schema-identical GeoPackage, so every downstream rule treats `sample` like `full`.
 rule subsample_buildings:
     input:
@@ -647,12 +650,12 @@ rule scenario_overview_figure:
         csvs=expand(f"{RESULTS_DIR}/CDM_results_{{scenario}}_{SUBSET}.csv", scenario=SCENARIOS),
         script="docs/make_overview_figure.py",
     output:
-        f"{RESULTS_DIR}/figures/scenario_overview.png",
+        f"{FIGURES_DIR}/scenario_overview.png",
     log:
-        f"{LOG_DIR}/scenario_overview_figure.log",
+        f"{LOG_DIR}/scenario_overview_figure{SUBSET_SUFFIX}.log",
     shell:
         # Derive the input dir from a declared input rather than the global, so provenance stays accurate.
-        "python docs/make_overview_figure.py --input-dir $(dirname {input.csvs[0]}) --output {output} > {log} 2>&1"
+        "python docs/make_overview_figure.py --input-dir $(dirname {input.csvs[0]}) --subset {SUBSET} --output {output} > {log} 2>&1"
 
 
 rule cooling_mix_sensitivity:
@@ -708,7 +711,6 @@ rule sensitivity:
     params:
         buildings_layer=f"BAG_buildings_{SUBSET}",
         steps=int(config.get("sa_steps", 21)),
-        step_workers=lambda wildcards, threads: min(threads, max(1, int(config.get("sa_step_workers", 1)))),
     log:
         f"{LOG_DIR}/sensitivity.log",
     benchmark:
@@ -716,7 +718,6 @@ rule sensitivity:
     threads: 4
     shell:
         """
-        chunk_workers=$(({threads} / {params.step_workers}))
         OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
           python -m scripts.run_sensitivity \
           --scenario SQ \
@@ -727,8 +728,7 @@ rule sensitivity:
           --weather-csv {input.weather} \
           --image-dir {output.figures} \
           --steps {params.steps} \
-          --workers "$chunk_workers" \
-          --step-workers {params.step_workers} \
+          --workers {threads} \
           --output {output.summary} > {log} 2>&1
         """
 
@@ -775,8 +775,7 @@ rule sensitivity_morris:
 rule run_main_notebook:
     input:
         environment="uv.lock",
-        # Pinned to the sample subset regardless of SUBSET: the notebook keeps hourly series for
-        # every building it models, which the full stock cannot fit in memory (~90+ GB).
+        # Use the representative sample for a faster notebook run regardless of SUBSET.
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_sample.gpkg",
         parameters=[PARAMETERS_TOML, *PARAMETER_GROUP_FILES],
         weather=WEATHER_CSV,
@@ -809,9 +808,10 @@ rule run_main_notebook:
 
 
 # The dashboard's precomputed JSON is committed (the site deploys without a pipeline run), so
-# this is opt-in and not part of `all`: `snakemake dashboard_data` regenerates it in place and
-# reports it as out-of-date whenever the model, parameters or results move underneath it.
-rule dashboard_data:
+# this is opt-in and not part of `all`: `snakemake dashboard_data` builds it under
+# DASHBOARD_STAGE_DIR, then copies it over the committed files, and reports it as out-of-date
+# whenever the model, parameters or results move underneath it.
+rule dashboard_build:
     input:
         environment="uv.lock",
         # Pinned to the full stock (not SUBSET), like run_gis_notebook: the dashboard ships the
@@ -836,13 +836,13 @@ rule dashboard_data:
         ],
         model_src=MODEL_SRC,
     output:
-        scenarios=f"{DASHBOARD_DATA_DIR}/scenarios.json",
-        choropleth=f"{DASHBOARD_DATA_DIR}/cooling_by_buurt.geojson",
-        temporal=f"{DASHBOARD_DATA_DIR}/temporal.json",
+        scenarios=f"{DASHBOARD_STAGE_DIR}/scenarios.json",
+        choropleth=f"{DASHBOARD_STAGE_DIR}/cooling_by_buurt.geojson",
+        temporal=f"{DASHBOARD_STAGE_DIR}/temporal.json",
     params:
         city=CITY_NAME,
     log:
-        f"{LOG_DIR}/dashboard_data.log",
+        f"{LOG_DIR}/dashboard_build.log",
     shell:
         """
         {{
@@ -856,6 +856,22 @@ rule dashboard_data:
             --weather-csv {input.weather} --out {output.temporal}
         }} > {log} 2>&1
         """
+
+
+rule dashboard_data:
+    # Snakemake deletes a failed job's declared outputs, so the committed files are not outputs:
+    # a failed build or copy removes only this flag, never the shipped data. The flag also means
+    # reverting the committed files by hand does not make this target out of date.
+    input:
+        scenarios=f"{DASHBOARD_STAGE_DIR}/scenarios.json",
+        choropleth=f"{DASHBOARD_STAGE_DIR}/cooling_by_buurt.geojson",
+        temporal=f"{DASHBOARD_STAGE_DIR}/temporal.json",
+    output:
+        touch(f"{DASHBOARD_STAGE_DIR}/published.flag"),
+    params:
+        data_dir=DASHBOARD_DATA_DIR,
+    shell:
+        "mkdir -p {params.data_dir:q} && cp {input.scenarios:q} {input.choropleth:q} {input.temporal:q} {params.data_dir:q}/"
 
 
 rule run_gis_notebook:

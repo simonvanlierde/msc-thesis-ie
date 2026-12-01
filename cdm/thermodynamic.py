@@ -20,7 +20,7 @@ import pandas as pd
 from cdm.constants import HOURS_PER_YEAR, SOLAR_DIRECTIONS
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 # Buildings are processed in chunks of at most this many (building, hour) cells, so peak memory
 # stays flat as the building stock grows. Each (n_buildings, n_hours) float32 intermediate costs
@@ -39,6 +39,7 @@ DEFAULT_CHUNK_WORKERS = 4
 # so summing 43,800 hours does not lose precision.
 FLOW_DTYPE = np.float32
 ACCUM_DTYPE = np.float64
+_PERCENTILE_SCALE = 100
 
 # Parameter derivation functions
 
@@ -294,9 +295,12 @@ def calc_cooling_demand_from_thermal_flows(
     np.add(Q_net, Q_ventilation, out=Q_net)
     np.add(Q_net, Q_solar_radiation, out=Q_net)
     np.add(Q_net, Q_internal_heat, out=Q_net)
+    return _uncapped_demand_metrics(Q_net)
 
-    # Only if Q_net is positive, there is a cooling demand equal in size to Q_net. Otherwise, there is no cooling demand.
-    Q_cooling_demand_Wh = np.maximum(Q_net, 0, out=Q_net)  # Q_net is a fresh array, so clipping it in place is safe
+
+def _uncapped_demand_metrics(Q_net: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Clip an owned net heat buffer in place and reduce its uncapped annual metrics."""
+    Q_cooling_demand_Wh = np.maximum(Q_net, 0, out=Q_net)
 
     # Split the hourly demand into full years (rows of HOURS_PER_YEAR hours)
     years = Q_cooling_demand_Wh.shape[-1] // HOURS_PER_YEAR
@@ -399,7 +403,88 @@ def calc_delta_T_air(
     uhi_max_C = buildings["UHI_max_C"].to_numpy(dtype=FLOW_DTYPE)[:, np.newaxis]
     base = np.asarray(time_series["T_outdoor_minus_indoor_C"], dtype=FLOW_DTYPE)
     fraction = np.asarray(time_series["UHI_fraction"], dtype=FLOW_DTYPE)
-    return base[np.newaxis, :] + uhi_max_C * global_parameters["uhi_scale"] * fraction[np.newaxis, :]
+    base, fraction = np.broadcast_arrays(base, fraction)
+    delta_T_air = uhi_max_C * global_parameters["uhi_scale"] * fraction[np.newaxis, :]
+    # The UHI term already owns an hourly buffer with the promoted dtype.
+    return np.add(base[np.newaxis, :], delta_T_air, out=delta_T_air)
+
+
+def _calculate_heat_flows(
+    buildings: pd.DataFrame,
+    time_series: dict[str, np.ndarray],
+    global_parameters: dict[str, float],
+) -> dict[str, np.ndarray]:
+    # Per-building, per-hour outdoor-minus-indoor temperature difference, shape
+    # (n_buildings, n_hours); broadcasts identically into the flow functions below.
+    delta_T_air = calc_delta_T_air(buildings, time_series, global_parameters)
+
+    # Determine the thermal flows in Wh, each of shape (n_buildings, n_hours)
+    return {
+        "Q_transmission_Wh": calc_Q_transmission(buildings, delta_T_air, global_parameters),
+        "Q_infiltration_Wh": calc_Q_infiltration(buildings, delta_T_air, global_parameters),
+        "Q_ventilation_Wh": calc_Q_ventilation(buildings, delta_T_air, time_series, global_parameters),
+        "Q_solar_radiation_Wh": calc_Q_solar_radiation(buildings, time_series),
+        "Q_internal_heat_Wh": calc_Q_internal_heat(buildings, time_series, global_parameters),
+    }
+
+
+def _external_heat(
+    buildings: pd.DataFrame,
+    time_series: dict[str, np.ndarray],
+    global_parameters: dict[str, float],
+    solar: np.ndarray | None = None,
+) -> np.ndarray:
+    """Sum transmission, infiltration, ventilation and solar flows in model order."""
+    delta_T_air = calc_delta_T_air(buildings, time_series, global_parameters)
+    # A fresh sum preserves the first pair's dtype. Both paths accumulate later flows in the same order.
+    Q_net = np.add(
+        calc_Q_transmission(buildings, delta_T_air, global_parameters),
+        calc_Q_infiltration(buildings, delta_T_air, global_parameters),
+    )
+    np.add(Q_net, calc_Q_ventilation(buildings, delta_T_air, time_series, global_parameters), out=Q_net)
+    del delta_T_air
+    np.add(Q_net, calc_Q_solar_radiation(buildings, time_series) if solar is None else solar, out=Q_net)
+    return Q_net
+
+
+def _calculate_scalar_demand(
+    buildings: pd.DataFrame,
+    time_series: dict[str, np.ndarray],
+    global_parameters: dict[str, float],
+    *,
+    solar: np.ndarray | None = None,
+    internal: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return chronological demand and uncapped annual metrics without retaining heat flows."""
+    Q_net = _external_heat(buildings, time_series, global_parameters, solar)
+    np.add(
+        Q_net,
+        calc_Q_internal_heat(buildings, time_series, global_parameters) if internal is None else internal,
+        out=Q_net,
+    )
+    return _uncapped_demand_metrics(Q_net)
+
+
+def _cooling_metrics(
+    buildings: pd.DataFrame,
+    cap: int,
+    energy: np.ndarray,
+    peak: np.ndarray,
+    capped_energy: np.ndarray,
+    capped_peak: np.ndarray,
+) -> pd.DataFrame:
+    floor_area = buildings["floor_area_total_m2"].to_numpy(dtype=FLOW_DTYPE)
+    return pd.DataFrame(
+        {
+            "E_cooling_kWh": energy,
+            f"E_cooling_capped_at_{cap}th_percentile_kWh": capped_energy,
+            f"E_cooling_capped_at_{cap}th_percentile_Wh_m2": capped_energy * 1000 / floor_area,
+            "P_cooling_peak_kW": peak,
+            f"P_cooling_peak_{cap}th_percentile_kW": capped_peak,
+            f"P_cooling_peak_{cap}th_percentile_W_m2": capped_peak * 1000 / floor_area,
+        },
+        index=buildings.index,
+    )
 
 
 def calc_cooling_demand_metrics_for_chunk(
@@ -407,6 +492,8 @@ def calc_cooling_demand_metrics_for_chunk(
     time_series: dict[str, np.ndarray],
     global_parameters: dict[str, float],
     include_time_series: bool = False,
+    *,
+    hourly_consumer: Callable[[dict[str, np.ndarray]], None] | None = None,
 ) -> pd.DataFrame:
     """Calculates the cooling demand metrics for a chunk of buildings that fits in memory at once.
 
@@ -418,27 +505,29 @@ def calc_cooling_demand_metrics_for_chunk(
         global_parameters (dict[str, float]): The dictionary containing the global parameters for the cooling demand model.
         include_time_series: (bool, optional): Whether to include the hourly time series (as per-building arrays) in the result. Defaults to False.
 
+        hourly_consumer: Optional reducer called with chronological flows and demand before
+            partitioning. The reducer should neither modify nor retain the supplied arrays.
+
     Returns:
         pd.DataFrame: The cooling demand metrics, indexed like ``buildings``.
     """
     # The percentile that the peak cooling power demand (kW) should be capped at, also used for column naming
     cap = int(global_parameters["peak_cooling_percentile_cap"])
 
-    # Per-building, per-hour outdoor-minus-indoor temperature difference, shape
-    # (n_buildings, n_hours); broadcasts identically into the flow functions below.
-    delta_T_air = calc_delta_T_air(buildings, time_series, global_parameters)
-
-    # Determine the thermal flows in Wh, each of shape (n_buildings, n_hours)
-    heat_flows = {
-        "Q_transmission_Wh": calc_Q_transmission(buildings, delta_T_air, global_parameters),
-        "Q_infiltration_Wh": calc_Q_infiltration(buildings, delta_T_air, global_parameters),
-        "Q_ventilation_Wh": calc_Q_ventilation(buildings, delta_T_air, time_series, global_parameters),
-        "Q_solar_radiation_Wh": calc_Q_solar_radiation(buildings, time_series),
-        "Q_internal_heat_Wh": calc_Q_internal_heat(buildings, time_series, global_parameters),
-    }
-
-    # Determine the cooling demand metrics from the thermal flows
-    Q_cooling_demand_Wh, E_cooling_kWh, P_cooling_peak_kW = calc_cooling_demand_from_thermal_flows(*heat_flows.values())
+    if include_time_series or hourly_consumer is not None:
+        heat_flows = _calculate_heat_flows(buildings, time_series, global_parameters)
+        Q_cooling_demand_Wh, E_cooling_kWh, P_cooling_peak_kW = calc_cooling_demand_from_thermal_flows(
+            *heat_flows.values(),
+        )
+        if hourly_consumer is not None:
+            hourly_consumer({**heat_flows, "Q_cooling_demand_Wh": Q_cooling_demand_Wh})
+    else:
+        heat_flows = {}
+        Q_cooling_demand_Wh, E_cooling_kWh, P_cooling_peak_kW = _calculate_scalar_demand(
+            buildings,
+            time_series,
+            global_parameters,
+        )
 
     # Determine the cooling demand metrics for the peak percentile of the cooling power demand
     (
@@ -448,21 +537,13 @@ def calc_cooling_demand_metrics_for_chunk(
         E_cooling_capped_at_percentile_kWh,
     ) = calc_cooling_demand_percentile(Q_cooling_demand_Wh, cap, include_time_series)
 
-    # Determine the capped cooling energy and peak power demand per floor area
-    floor_area_total_m2 = buildings["floor_area_total_m2"].to_numpy(dtype=FLOW_DTYPE)
-
-    metrics = pd.DataFrame(
-        {
-            "E_cooling_kWh": E_cooling_kWh,
-            f"E_cooling_capped_at_{cap}th_percentile_kWh": E_cooling_capped_at_percentile_kWh,
-            f"E_cooling_capped_at_{cap}th_percentile_Wh_m2": E_cooling_capped_at_percentile_kWh
-            * 1000
-            / floor_area_total_m2,
-            "P_cooling_peak_kW": P_cooling_peak_kW,
-            f"P_cooling_peak_{cap}th_percentile_kW": P_cooling_peak_percentile_kW,
-            f"P_cooling_peak_{cap}th_percentile_W_m2": P_cooling_peak_percentile_kW * 1000 / floor_area_total_m2,
-        },
-        index=buildings.index,
+    metrics = _cooling_metrics(
+        buildings,
+        cap,
+        E_cooling_kWh,
+        P_cooling_peak_kW,
+        E_cooling_capped_at_percentile_kWh,
+        P_cooling_peak_percentile_kW,
     )
 
     if include_time_series:
@@ -491,6 +572,39 @@ def _chunks(buildings: pd.DataFrame, n_hours: int) -> Iterator[pd.DataFrame]:
         yield buildings.iloc[start : start + chunk_size]
 
 
+def _map_building_chunks[T](
+    buildings: pd.DataFrame,
+    time_series: dict[str, np.ndarray],
+    calculate_chunk: Callable[[pd.DataFrame, dict[str, np.ndarray]], T],
+    workers: int | None,
+) -> Iterator[T]:
+    """Prepare hourly inputs once and yield chunk results in building order."""
+    n_hours = len(time_series["T_outdoor_minus_indoor_C"])
+    if n_hours % HOURS_PER_YEAR != 0:
+        # The demand series is reshaped into whole years; a partial year (a weather CSV that still
+        # holds a Feb 29, or a truncated series) otherwise fails the reshape with a cryptic
+        # "cannot reshape" deep in the chunk loop. Fail here, at the boundary, with the real counts.
+        msg = (
+            f"weather series has {n_hours} hours, not a whole number of {HOURS_PER_YEAR}-hour years "
+            f"({n_hours / HOURS_PER_YEAR:.4f}); drop leap days and supply full years."
+        )
+        raise ValueError(msg)
+
+    # Cast the hourly series once, not per chunk: a float64 series here would promote every
+    # (n_buildings, n_hours) block it touches straight back to float64.
+    time_series = {name: np.asarray(series, dtype=FLOW_DTYPE) for name, series in time_series.items()}
+
+    # Threads, not processes: the chunk work is NumPy ufuncs and partitions, which release the GIL, and
+    # threads share the hourly series and the building frame without pickling them.
+    worker_count = workers or min(DEFAULT_CHUNK_WORKERS, os.process_cpu_count() or 1)
+    with ThreadPoolExecutor(max_workers=worker_count) as pool:
+        yield from pool.map(
+            lambda chunk: calculate_chunk(chunk, time_series),
+            _chunks(buildings, n_hours),
+            buffersize=2 * worker_count,
+        )
+
+
 def calc_cooling_demand_metrics_for_df(
     df_buildings: pd.DataFrame,
     time_series: dict[str, np.ndarray],
@@ -512,39 +626,176 @@ def calc_cooling_demand_metrics_for_df(
     Returns:
         pd.DataFrame: The DataFrame containing the cooling demand metrics for each building row.
     """
-    n_hours = len(time_series["T_outdoor_minus_indoor_C"])
-    if n_hours % HOURS_PER_YEAR != 0:
-        # The demand series is reshaped into whole years; a partial year (a weather CSV that still
-        # holds a Feb 29, or a truncated series) otherwise fails the reshape with a cryptic
-        # "cannot reshape" deep in the chunk loop. Fail here, at the boundary, with the real counts.
-        msg = (
-            f"weather series has {n_hours} hours, not a whole number of {HOURS_PER_YEAR}-hour years "
-            f"({n_hours / HOURS_PER_YEAR:.4f}); drop leap days and supply full years."
-        )
+    if df_buildings.empty:
+        # pd.concat over zero chunks would fail with the unhelpful "No objects to concatenate".
+        msg = "No buildings to calculate cooling demand for: the building frame is empty."
         raise ValueError(msg)
 
-    # Cast the hourly series once, not per chunk: a float64 series here would promote every
-    # (n_buildings, n_hours) block it touches straight back to float64.
-    time_series = {name: np.asarray(series, dtype=FLOW_DTYPE) for name, series in time_series.items()}
-
-    # Threads, not processes: the chunk work is NumPy ufuncs and partitions, which release the GIL, and
-    # threads share the hourly series and the building frame without pickling them.
-    with ThreadPoolExecutor(max_workers=workers or min(DEFAULT_CHUNK_WORKERS, os.process_cpu_count() or 1)) as pool:
-        metrics = pd.concat(
-            pool.map(
-                lambda chunk: calc_cooling_demand_metrics_for_chunk(
-                    chunk,
-                    time_series,
-                    global_parameters,
-                    include_time_series,
-                ),
-                _chunks(df_buildings, n_hours),
+    metrics = pd.concat(
+        _map_building_chunks(
+            df_buildings,
+            time_series,
+            lambda chunk, series: calc_cooling_demand_metrics_for_chunk(
+                chunk,
+                series,
+                global_parameters,
+                include_time_series,
             ),
-        )
-
+            workers,
+        ),
+    )
     df_buildings[metrics.columns] = metrics
-
     return df_buildings
+
+
+def _capped_metrics_for_caps(
+    demand: np.ndarray,
+    ascending_caps: list[int],
+) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+    years = demand.reshape(len(demand), -1, HOURS_PER_YEAR)
+    years.sort(axis=-1)
+    has_nan = np.isnan(years[..., -1])
+    energy_below_cap = np.zeros(years.shape[:-1], dtype=ACCUM_DTYPE)
+    first_unsummed_hour = 0
+    results = {}
+    for cap in ascending_caps:
+        # Match NumPy's scalar linear percentile, including float32 rounding on each operation.
+        rank = (HOURS_PER_YEAR - 1) * (cap / _PERCENTILE_SCALE)
+        lower = int(rank)
+        fraction = rank - lower
+        left = years[..., lower]
+        right = years[..., min(lower + 1, HOURS_PER_YEAR - 1)]
+        delta = right - left
+        remainder = 1 - fraction
+        peak = left + delta * fraction if fraction < remainder else right - delta * remainder
+        peak = np.where(has_nan, np.nan, peak)
+
+        # Sorted hours at or below the lower rank keep their original values. Each other hour
+        # contributes the cap, so we only have to sum the range added since the previous cap.
+        end = lower + 1
+        energy_below_cap += years[..., first_unsummed_hour:end].sum(axis=-1, dtype=ACCUM_DTYPE)
+        first_unsummed_hour = end
+        capped_energy = energy_below_cap + peak.astype(ACCUM_DTYPE) * (HOURS_PER_YEAR - end)
+        results[cap] = (
+            capped_energy.mean(axis=-1, dtype=ACCUM_DTYPE) / 1000,
+            peak.mean(axis=-1, dtype=ACCUM_DTYPE) / 1000,
+        )
+    return results
+
+
+def iter_cooling_demand_by_cap(
+    buildings: pd.DataFrame,
+    time_series: dict[str, np.ndarray],
+    global_parameters: dict[str, float],
+    caps: tuple[int, ...],
+    workers: int | None = None,
+) -> Iterator[tuple[int, pd.DataFrame]]:
+    """Yield metrics in cap order, sharing the heat balance and annual sort within each chunk."""
+    if buildings.empty:
+        msg = "A percentile-cap sweep requires at least one building."
+        raise ValueError(msg)
+    ascending_caps = sorted(set(caps))
+    if not ascending_caps or ascending_caps[0] < 0 or ascending_caps[-1] > _PERCENTILE_SCALE:
+        msg = "Cooling demand requires at least one percentile cap in the range [0, 100]."
+        raise ValueError(msg)
+
+    def calculate_chunk(
+        chunk: pd.DataFrame,
+        series: dict[str, np.ndarray],
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        demand, energy, peak = _calculate_scalar_demand(chunk, series, global_parameters)
+        capped = _capped_metrics_for_caps(demand, ascending_caps)
+        capped_energy, capped_peak = zip(*(capped[cap] for cap in caps), strict=True)
+        return energy, peak, np.stack(capped_energy), np.stack(capped_peak)
+
+    energy_chunks, peak_chunks, capped_energy_chunks, capped_peak_chunks = zip(
+        *_map_building_chunks(buildings, time_series, calculate_chunk, workers),
+        strict=True,
+    )
+    energy = np.concatenate(energy_chunks)
+    peak = np.concatenate(peak_chunks)
+    capped_energy = np.concatenate(capped_energy_chunks, axis=1)
+    capped_peak = np.concatenate(capped_peak_chunks, axis=1)
+    for cap, cap_energy, cap_peak in zip(caps, capped_energy, capped_peak, strict=True):
+        yield cap, _cooling_metrics(buildings, cap, energy, peak, cap_energy, cap_peak)
+
+
+def _iter_sweep_metrics(
+    buildings: pd.DataFrame,
+    time_series: dict[str, np.ndarray],
+    point_count: int,
+    cap: int,
+    chunk_demand: Callable[[pd.DataFrame, dict[str, np.ndarray]], Iterator[tuple[np.ndarray, np.ndarray, np.ndarray]]],
+    workers: int | None,
+) -> Iterator[pd.DataFrame]:
+    if buildings.empty:
+        msg = "A demand sweep requires at least one building."
+        raise ValueError(msg)
+
+    def calculate_chunk(chunk: pd.DataFrame, series: dict[str, np.ndarray]) -> np.ndarray:
+        results = []
+        for demand, energy, peak in chunk_demand(chunk, series):
+            _, capped_peak, _, capped_energy = calc_cooling_demand_percentile(demand, cap)
+            results.append((energy, peak, capped_energy, capped_peak))
+            del demand
+        return np.asarray(results)
+
+    results = np.empty((point_count, 4, len(buildings)), dtype=ACCUM_DTYPE)
+    position = 0
+    for chunk_results in _map_building_chunks(buildings, time_series, calculate_chunk, workers):
+        end = position + chunk_results.shape[-1]
+        results[..., position:end] = chunk_results
+        position = end
+    for energy, peak, capped_energy, capped_peak in results:
+        yield _cooling_metrics(buildings, cap, energy, peak, capped_energy, capped_peak)
+
+
+def iter_weather_sweep_demand(
+    buildings: pd.DataFrame,
+    time_series: dict[str, np.ndarray],
+    points: list[tuple[dict[str, float], np.ndarray]],
+    workers: int | None,
+) -> Iterator[pd.DataFrame]:
+    """Reuse solar and internal heat across points with the same stock, profiles and cap."""
+    base_parameters = points[0][0]
+    cap = int(base_parameters["peak_cooling_percentile_cap"])
+
+    def chunk_demand(
+        chunk: pd.DataFrame,
+        series: dict[str, np.ndarray],
+    ) -> Iterator[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+        series = series.copy()
+        solar = calc_Q_solar_radiation(chunk, series)
+        internal = calc_Q_internal_heat(chunk, series, base_parameters)
+        for parameters, temperature_delta in points:
+            series["T_outdoor_minus_indoor_C"] = temperature_delta
+            yield _calculate_scalar_demand(chunk, series, parameters, solar=solar, internal=internal)
+
+    return _iter_sweep_metrics(buildings, time_series, len(points), cap, chunk_demand, workers)
+
+
+def iter_lighting_sweep_demand(
+    buildings: pd.DataFrame,
+    time_series: dict[str, np.ndarray],
+    points: list[dict[str, float]],
+    workers: int | None,
+) -> Iterator[pd.DataFrame]:
+    """Reuse external heat flows when only lighting heat gain changes."""
+    base_parameters = points[0]
+    cap = int(base_parameters["peak_cooling_percentile_cap"])
+
+    def chunk_demand(
+        chunk: pd.DataFrame,
+        series: dict[str, np.ndarray],
+    ) -> Iterator[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+        external = _external_heat(chunk, series, base_parameters)
+        net = np.empty_like(external)
+        for parameters in points:
+            # The previous point's percentile may reorder net. This addition overwrites it.
+            np.add(external, calc_Q_internal_heat(chunk, series, parameters), out=net)
+            yield _uncapped_demand_metrics(net)
+
+    return _iter_sweep_metrics(buildings, time_series, len(points), cap, chunk_demand, workers)
 
 
 # Environmental impact calculation functions

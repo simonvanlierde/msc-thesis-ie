@@ -72,8 +72,8 @@ habib_uhi:
   uhimax_zip_member: "UHI_NL/0_primary_dataset/UHImax/UHImax_'s-Gravenhage.tif"
 
 # Building subset the model runs on (layer suffix in the prepared GeoPackage).
-# "full" = the whole stock; "sample" = a representative stratified subset, used for the
-# memory-bound notebook figures. sample_size/sample_seed only apply to "sample".
+# "full" uses the whole stock. "sample" uses a stratified subset for faster notebook runs.
+# sample_size and sample_seed apply to the sample.
 building_subset: full
 sample_size: 2500
 sample_seed: 0

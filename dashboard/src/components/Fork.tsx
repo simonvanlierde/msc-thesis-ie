@@ -1,4 +1,4 @@
-import { PATHS_2050, SCENARIO_META } from "../lib/scenarioMeta";
+import { PATHS_2050, SCENARIO_META, scenarioLabel } from "../lib/scenarioMeta";
 import type { ScenarioKey } from "../lib/types";
 import { Act } from "./Act";
 
@@ -28,6 +28,11 @@ export function Fork({ scenario, onChange }: Props) {
 
       <fieldset className="fork">
         <legend className="visually-hidden">Path to 2050</legend>
+        {/* A shared link or the detail switcher can pick Today or 2030; say so rather than
+            leave the cards looking unanswered. */}
+        {!PATHS_2050.includes(scenario) && (
+          <p className="note fork__note">Showing {scenarioLabel(scenario)} – pick a 2050 path.</p>
+        )}
         <div className="fork__paths">
           {PATHS_2050.map((k) => {
             const m = SCENARIO_META[k];

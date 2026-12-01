@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { mountDetailViews } from "./helpers";
 
 test("neighbourhood search shows the selected area's value and resets", async ({ page }) => {
   await page.goto("/");
+  await mountDetailViews(page);
   const search = page.getByLabel("Find a neighbourhood");
   await search.fill("Schildersbuurt-Noord");
   const status = page.locator("#map .mapsearch__result");

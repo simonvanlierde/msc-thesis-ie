@@ -4,21 +4,31 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
-  <title>Accessibility | Cooling for Comfort, Warming the World</title>
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <!-- biome-ignore lint/performance/noSyncScripts: Apply the saved theme before first paint. -->
+  <script src="theme.js"></script>
+  <title>Accessibility and privacy | Cooling for Comfort, Warming the World</title>
+  <meta name="description" content="Accessibility and privacy statement for the dashboard of cooling demand and climate impact in The Hague.">
+  <link rel="canonical" href="https://simonvanlierde.com/msc-thesis-ie/accessibility.html">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="page.css">
 </head>
 <body>
   <main>
     <h1>Accessibility</h1>
     <p>This dashboard shows building cooling demand and climate impacts for The Hague.</p>
-    <p>All controls work with a keyboard, with a skip link to the main content and a visible focus outline.</p>
+    <p>Links, buttons, scenario choices, the neighbourhood search and the data tables work with a keyboard. There is a skip link to the main content and a visible focus outline.</p>
     <p>Every chart and map has an expandable data table. The site supports light and dark themes and respects reduced-motion settings.</p>
     <h2>Checks and limits</h2>
-    <p>Automated axe checks run in both themes and test for serious and critical WCAG 2.2 A and AA issues. They do not guarantee full conformance.</p>
-    <p>The interactive map requires a pointer to hover neighbourhoods; the data table directly below it lists every neighbourhood value.</p>
+    <p>Automated axe checks test for WCAG 2.2 A and AA issues of every severity, in both themes, in forced-colours mode and in a 320 by 256 pixel window. They do not guarantee full conformance.</p>
+    <p>Neighbourhood names on the map show only on pointer hover; the data table directly below the map lists every neighbourhood value.</p>
     <p>Screen reader flows have not had a full manual audit.</p>
+    <h2 id="privacy">Privacy</h2>
+    <p>This site sets no cookies and runs no analytics. When the map comes into view, your browser loads map tiles from CARTO (basemaps.cartocdn.com), which sees your IP address, as GitHub Pages does when it serves the site. If you pick a light or dark theme, that choice is stored in this browser only.</p>
     <h2>Report a problem</h2>
     <p><a href="https://github.com/simonvanlierde/msc-thesis-ie/issues/new/choose">Report an accessibility issue</a> with the page, your browser, and the task you could not complete.</p>
     <p><a href="./">Return to the dashboard</a></p>
+    <p class="reviewed">Last reviewed: 1 December 2026.</p>
   </main>
 </body>
 </html>

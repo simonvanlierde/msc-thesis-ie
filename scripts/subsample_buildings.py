@@ -1,21 +1,17 @@
 """Draw a representative subset of the prepared building stock.
 
-``main.ipynb`` cannot hold the hourly time series for the full ~59k-building stock in
-memory (~165 GB), so the notebook's figure section runs on a stratified sample and scales
-the results back up. This script is that sampling step, made reproducible: it takes the
-full prepared GeoPackage and writes a smaller one with the same schema plus a single
-``stock_weight`` column, so every downstream rule treats ``building_subset: sample`` like
-``full`` and aggregate_results can still recover stock-wide totals (see below).
+The notebook uses a stratified sample to generate figures faster. This script reads the
+full prepared GeoPackage and writes a smaller one with the same schema plus a
+``stock_weight`` column. The model uses those weights to estimate totals for the full stock.
 
 Representative = proportional stratified sample over (building_type, energy_class), the two
 axes that drive the cooling model, with at least one building kept per occupied stratum so
 rare combinations are not dropped. A plain ``.head(n)`` or unstratified ``.sample(n)`` would
 bias the stock-wide thermal flows the figures aggregate.
 
-``stock_weight`` is each drawn building's multiplicity in the full stock (full stratum size /
-number drawn from it). aggregate_results multiplies the summed physical quantities by it, so a
-pipeline run on the sample produces stock-scale totals; the full stock omits the column
-(weight 1), leaving that path unchanged.
+``stock_weight`` is the number of buildings in a stratum divided by the number sampled.
+The hourly and scalar aggregations apply it to each building's contribution. Each row
+in the full stock represents one building.
 """
 
 from __future__ import annotations

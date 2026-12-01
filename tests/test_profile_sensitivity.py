@@ -59,12 +59,23 @@ def test_missing_source_uses_io_exit_code(tmp_path: Path) -> None:
     assert not result.stdout
 
 
-@pytest.mark.parametrize("variable", ["T_thresh_C", "SEER", "market_penetration"])
+# 21 cap steps round to 20 whole percentiles, so the cap sweep returns fewer rows than steps.
+@pytest.mark.parametrize(
+    ("variable", "steps"),
+    [
+        ("T_thresh_C", 2),
+        ("SEER", 2),
+        ("market_penetration", 2),
+        ("peak_cooling_percentile_cap", 2),
+        ("peak_cooling_percentile_cap", 21),
+    ],
+)
 def test_real_sensitivity_profile_is_offline_and_complete(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     variable: str,
+    steps: int,
 ) -> None:
     buildings = gpd.read_file("tests/fixtures/bag_2000.gpkg", layer="buildings").head(4)
     buildings["energy_label"] = "A"
@@ -85,7 +96,7 @@ def test_real_sensitivity_profile_is_offline_and_complete(
             "--sample",
             "2",
             "--steps",
-            "2",
+            str(steps),
             "--variable",
             variable,
         ],
@@ -94,7 +105,7 @@ def test_real_sensitivity_profile_is_offline_and_complete(
     report = json.loads(capsys.readouterr().out)
     assert report["workload"]["buildings"] == 2
     assert report["workload"]["weather_hours"] == 8760
-    assert report["workload"]["steps"] == 2
+    assert report["workload"]["steps"] == steps
     assert report["workload"]["variable"] == variable
     assert report["peak_rss_mib"] > 0
     assert report["wall_seconds"] > 0

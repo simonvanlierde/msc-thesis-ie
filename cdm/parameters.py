@@ -47,6 +47,13 @@ def determine_building_type(
     building_type_height_cutoff_m = global_parameters["building_type_height_cutoff_m"]
     building_type_age_cutoff_yr = global_parameters["building_type_age_cutoff_yr"]
 
+    # A NaN fails both cutoff comparisons and would silently classify the building as high-rise or new.
+    for column in ("height_m", "construction_year"):
+        missing = ~np.isfinite(buildings[column].to_numpy(dtype=float))
+        if missing.any():
+            msg = f"{missing.sum()} buildings have no finite {column}; the building type cannot be determined."
+            raise ValueError(msg)
+
     # Determine the end use binary, giving 0 for residential and 1 for office
     end_use_binary = buildings["end_use"] != "residential"
 

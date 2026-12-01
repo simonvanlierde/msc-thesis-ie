@@ -3,6 +3,7 @@
 The Python package `cdm` calculates hourly building heat balances and life-cycle impacts.
 Snakemake connects acquisition, building-stock preparation, scenario calculations and exports.
 The [pipeline guide](pipeline.md) describes its targets, settings and optional inputs.
+Snakemake calls the model directly rather than through a dataflow framework; [the Hamilton pilot](decisions/hamilton-pilot.md) records why.
 
 ```mermaid
 flowchart LR

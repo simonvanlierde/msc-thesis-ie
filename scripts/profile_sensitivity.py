@@ -20,6 +20,7 @@ import requests
 
 from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
+from cdm.sensitivity_analysis import sweep_points
 from cdm.time_series import get_raw_weather_data
 from scripts.build_dataset_release import build_release
 from scripts.run_sensitivity import PARAMETER_DIR, PARAMETERS_TOML, SA_SPECS, _run_sa, build_static_parameters
@@ -83,9 +84,10 @@ def sensitivity(
         params["energy_class"],
     )["building_type"].value_counts(normalize=True)
     # The spec's own range, so the profile follows the production sweep.
-    with patch("cdm.sensitivity_analysis.tqdm", lambda values: values):
+    with patch("cdm.sensitivity_analysis.tqdm", lambda values, **_: values):
         results = _run_sa(spec, static, steps, prevalence)
-    if results.shape != (steps, 5) or results.isna().any().any():
+    rows = len(sweep_points(spec.variable_name, spec.start, spec.end, steps)) if spec.kind == "global" else steps
+    if results.shape != (rows, 5) or results.isna().any().any():
         msg = "sensitivity output has missing rows, impacts or values"
         raise ValueError(msg)
     return {

@@ -6,6 +6,7 @@ import type { ScenarioKey, ScenariosData, ScenarioTotals } from "../lib/types";
 import { useInView } from "../lib/useInView";
 import { Act } from "./Act";
 import { PathSwitch } from "./PathSwitch";
+import { TableScroll } from "./TableScroll";
 
 interface Props {
   data: ScenariosData;
@@ -111,8 +112,7 @@ export function Payoff({ data, scenario, onChange, palette }: Props) {
 
       <details className="datatable">
         <summary>Scenario totals table</summary>
-        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users must be able to scroll wide tables */}
-        <section className="table-scroll" aria-label="Scenario totals" tabIndex={0}>
+        <TableScroll label="Scenario totals">
           <table>
             <caption>Annual scenario totals</caption>
             <thead>
@@ -137,7 +137,7 @@ export function Payoff({ data, scenario, onChange, palette }: Props) {
               })}
             </tbody>
           </table>
-        </section>
+        </TableScroll>
       </details>
     </Act>
   );

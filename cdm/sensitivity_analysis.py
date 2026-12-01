@@ -15,9 +15,16 @@ from cdm.parameters import (
     add_cooling_technology_data_to_buildings,
     add_parameters_to_buildings,
     assign_parameters_by_class,
+    calculate_building_population,
 )
-from cdm.thermodynamic import calc_cooling_demand_metrics_for_df
-from cdm.time_series import create_time_series
+from cdm.thermodynamic import (
+    FLOW_DTYPE,
+    calc_cooling_demand_metrics_for_df,
+    iter_cooling_demand_by_cap,
+    iter_lighting_sweep_demand,
+    iter_weather_sweep_demand,
+)
+from cdm.time_series import add_seasonal_temperature_boosts, create_time_series
 
 # Global parameters that only the impact stage reads (in calculate_environmental_parameters_for_cooling_technologies).
 # A sweep over one of them computes the cooling demand once; a test checks the demand stage ignores them.
@@ -29,6 +36,11 @@ IMPACT_ONLY_GLOBAL_PARAMETERS = frozenset(
         "carbon_intensity_EoL_kgCO2eq_kg",
     },
 )
+PEAK_COOLING_CAP_PARAMETER = "peak_cooling_percentile_cap"
+LIGHTING_SWEEP_PARAMETER = "int_heat_gain_light_W_m2"
+WEATHER_SWEEP_PARAMETERS = frozenset({"T_thresh_C", "uhi_scale", "delta_T_summer_C"})
+# Read only by calculate_building_population, and only for office buildings.
+OFFICE_DENSITY_PARAMETER = "people_density_office"
 
 
 def _record_impact_intensities(
@@ -83,7 +95,28 @@ def run_cooling_demand_stage(
     Returns:
         pd.DataFrame: The buildings with their parameters and hourly cooling demand metrics added.
     """
-    # Assign the building parameters
+    buildings, time_series = _prepare_cooling_demand(
+        buildings,
+        raw_weather_data,
+        global_parameters,
+        building_type_parameters,
+        energy_class_parameters,
+        multi_directional_solar_radiation_fractions_path,
+        presence_load_factors_path,
+    )
+    buildings = calc_cooling_demand_metrics_for_df(buildings, time_series, global_parameters, workers=workers)
+    return buildings.loc[:, ~buildings.columns.duplicated()]
+
+
+def _prepare_cooling_demand(
+    buildings: pd.DataFrame,
+    raw_weather_data: pd.DataFrame,
+    global_parameters: dict[str, float],
+    building_type_parameters: list[dict[str, float]],
+    energy_class_parameters: list[dict[str, float]],
+    multi_directional_solar_radiation_fractions_path: str,
+    presence_load_factors_path: str,
+) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
     buildings = add_parameters_to_buildings(
         buildings,
         global_parameters,
@@ -91,7 +124,6 @@ def run_cooling_demand_stage(
         energy_class_parameters,
     )
 
-    # Create time series for weather series and other hourly data
     time_series = create_time_series(
         global_parameters,
         raw_weather_data,
@@ -99,11 +131,7 @@ def run_cooling_demand_stage(
         presence_load_factors_path,
     )
 
-    # Calculate the cooling demand
-    buildings = calc_cooling_demand_metrics_for_df(buildings, time_series, global_parameters, workers=workers)
-
-    # Drop duplicate columns from the DataFrame
-    return buildings.loc[:, ~buildings.columns.duplicated()]
+    return buildings, time_series
 
 
 def run_impact_stage(
@@ -190,14 +218,14 @@ def run_CDM_model_for_SA(
     )
 
 
-def _cooling_demand_from_static_parameters(
+def cooling_demand_from_static_parameters(
     static_parameters: dict,
     global_parameters: dict[str, float],
     building_type_parameters: list[dict[str, float]],
 ) -> pd.DataFrame:
     """Runs the cooling demand stage once, for the SA drivers whose swept variable leaves it invariant."""
     return run_cooling_demand_stage(
-        static_parameters["buildings"],
+        static_parameters["buildings"].copy(deep=False),
         static_parameters["raw_weather_data"],
         global_parameters,
         building_type_parameters,
@@ -208,6 +236,159 @@ def _cooling_demand_from_static_parameters(
     )
 
 
+def _prepare_static_cooling_demand(
+    static_parameters: dict,
+    global_parameters: dict[str, float],
+) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
+    return _prepare_cooling_demand(
+        static_parameters["buildings"].copy(deep=False),
+        static_parameters["raw_weather_data"],
+        global_parameters,
+        static_parameters["building_type_parameters"],
+        static_parameters["energy_class_parameters"],
+        static_parameters["multi_directional_solar_radiation_fractions_path"],
+        static_parameters["presence_load_factors_path"],
+    )
+
+
+def _sweep_demand_frame(buildings: pd.DataFrame, metrics: pd.DataFrame) -> pd.DataFrame:
+    demand = buildings.copy(deep=False)
+    demand[metrics.columns] = metrics
+    return demand.loc[:, ~demand.columns.duplicated()]
+
+
+def _run_percentile_sweep(
+    values: np.ndarray,
+    global_parameters: dict[str, float],
+    static_parameters: dict,
+) -> pd.DataFrame:
+    if not values.size:
+        return pd.DataFrame(index=values)
+    buildings, time_series = _prepare_static_cooling_demand(static_parameters, global_parameters)
+    caps = tuple(dict.fromkeys(map(int, values)))
+    rows = {}
+    for cap, metrics in tqdm(
+        iter_cooling_demand_by_cap(buildings, time_series, global_parameters, caps, static_parameters.get("workers")),
+        total=len(caps),
+    ):
+        rows[cap] = global_sensitivity_step(
+            PEAK_COOLING_CAP_PARAMETER,
+            cap,
+            global_parameters,
+            static_parameters,
+            _sweep_demand_frame(buildings, metrics),
+        )
+    return pd.DataFrame([rows[int(value)] for value in values], index=values)
+
+
+def _sweep_temperature_delta(
+    variable: str,
+    parameters: dict[str, float],
+    time_series: dict[str, np.ndarray],
+) -> np.ndarray:
+    if variable == "uhi_scale":
+        return time_series["T_outdoor_minus_indoor_C"].astype(FLOW_DTYPE, copy=False)
+
+    temperature = time_series["T_outdoor_C"]
+    if variable == "delta_T_summer_C":
+        seasonal_boost = add_seasonal_temperature_boosts(
+            pd.DataFrame({"date": time_series["date"]}),
+            parameters["delta_T_winter_C"],
+            parameters["delta_T_spring_C"],
+            parameters["delta_T_summer_C"],
+            parameters["delta_T_autumn_C"],
+        )["delta_T_season_C"]
+        temperature = time_series["T_outdoor_raw_C"] + seasonal_boost.to_numpy()
+    return (temperature - parameters["T_thresh_C"]).astype(FLOW_DTYPE)
+
+
+def _run_heat_flow_sweep(
+    variable: str,
+    values: np.ndarray,
+    global_parameters: dict[str, float],
+    static_parameters: dict,
+) -> pd.DataFrame:
+    if not values.size:
+        return pd.DataFrame(index=values)
+    buildings, time_series = _prepare_static_cooling_demand(static_parameters, global_parameters)
+    points = [{**global_parameters, variable: value} for value in values]
+    workers = static_parameters.get("workers")
+    if variable == LIGHTING_SWEEP_PARAMETER:
+        metrics_by_point = iter_lighting_sweep_demand(buildings, time_series, points, workers)
+    else:
+        weather_points = [
+            (parameters, _sweep_temperature_delta(variable, parameters, time_series)) for parameters in points
+        ]
+        metrics_by_point = iter_weather_sweep_demand(buildings, time_series, weather_points, workers)
+    return pd.DataFrame(
+        [
+            global_sensitivity_step(
+                variable,
+                value,
+                global_parameters,
+                static_parameters,
+                _sweep_demand_frame(buildings, metrics),
+            )
+            for value, metrics in zip(values, tqdm(metrics_by_point, total=len(values)), strict=True)
+        ],
+        index=values,
+    )
+
+
+def sweep_points(variable_name: str, start: float, end: float, steps: int) -> np.ndarray:
+    """The values a global sweep runs at: evenly spaced, except whole, distinct percentile caps."""
+    values = np.linspace(start, end, steps)
+    if variable_name == PEAK_COOLING_CAP_PARAMETER:
+        # The model takes whole percentiles; index each row by the cap it actually ran at.
+        return np.unique(np.round(values))
+    return values
+
+
+def _run_office_density_sweep(
+    values: np.ndarray,
+    global_parameters: dict[str, float],
+    static_parameters: dict,
+) -> pd.DataFrame:
+    if not values.size:
+        return pd.DataFrame(index=values)
+    buildings, time_series = _prepare_static_cooling_demand(static_parameters, global_parameters)
+    offices = (buildings["end_use"] == "office").to_numpy()
+    office_buildings = buildings[offices]
+    # One demand pass over the other buildings plus a copy of the offices per point keeps the
+    # chunk size bounded and gives every chunk thread work, instead of 21 small office passes.
+    office_copies = [
+        office_buildings.assign(
+            population=calculate_building_population(
+                office_buildings,
+                {**global_parameters, OFFICE_DENSITY_PARAMETER: value},
+            ),
+        )
+        for value in values
+    ]
+    stacked = pd.concat([buildings[~offices], *office_copies], ignore_index=True)
+    demand = calc_cooling_demand_metrics_for_df(
+        stacked,
+        time_series,
+        global_parameters,
+        workers=static_parameters.get("workers"),
+    )
+    demand = demand.loc[:, ~demand.columns.duplicated()]
+
+    n_others = int((~offices).sum())
+    rows = np.empty(len(buildings), dtype=np.intp)
+    rows[~offices] = np.arange(n_others)
+    office_rows = np.arange(len(office_buildings))
+    results = []
+    for point, value in enumerate(tqdm(values)):
+        # Restore stock order so the impact stage sums buildings in the same order as a full recompute.
+        rows[offices] = n_others + point * len(office_buildings) + office_rows
+        frame = demand.iloc[rows].set_axis(buildings.index)
+        results.append(
+            global_sensitivity_step(OFFICE_DENSITY_PARAMETER, value, global_parameters, static_parameters, frame),
+        )
+    return pd.DataFrame(results, index=values)
+
+
 def run_SA_for_variable_in_global_parameters(
     variable_name: str,
     variable_start: float,
@@ -215,6 +396,8 @@ def run_SA_for_variable_in_global_parameters(
     global_parameters: dict[str, float],
     static_parameters: dict,
     calculation_steps: int = 50,
+    *,
+    baseline_demand: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """run_SA_for_variable_in_global_parameters is a wrapper function that runs a sensitivity analysis on a variable in the global parameters.
 
@@ -225,27 +408,34 @@ def run_SA_for_variable_in_global_parameters(
         global_parameters (dict[str, float]): The dictionary containing the global parameters for the cooling demand model.
         static_parameters (dict): A dictionary containing the other parameters for the cooling demand model that will not be altered throughout the sensitivity analysis.
         calculation_steps (int, optional): The number of times the cooling demand model is run for different values of the variable. Defaults to 50.
+        baseline_demand: Precomputed demand for the scenario, reused for impact-only variables.
 
     Returns:
         pd.DataFrame: The DataFrame containing the results of the sensitivity analysis.
 
     """
     # Define the variable range
-    variable_range = np.linspace(variable_start, variable_end, calculation_steps)
+    variable_range = sweep_points(variable_name, variable_start, variable_end, calculation_steps)
+    if variable_name == PEAK_COOLING_CAP_PARAMETER:
+        return _run_percentile_sweep(variable_range, global_parameters, static_parameters)
+    if variable_name == LIGHTING_SWEEP_PARAMETER or variable_name in WEATHER_SWEEP_PARAMETERS:
+        return _run_heat_flow_sweep(variable_name, variable_range, global_parameters, static_parameters)
+    if variable_name == OFFICE_DENSITY_PARAMETER:
+        return _run_office_density_sweep(variable_range, global_parameters, static_parameters)
 
     # Define the DataFrame to which the results should be added
     df_variable_results = pd.DataFrame(index=variable_range)
 
     # An impact-only variable leaves the cooling demand unchanged, so it is calculated once up front
-    buildings_with_cooling_demand = (
-        _cooling_demand_from_static_parameters(
-            static_parameters,
-            global_parameters,
-            static_parameters["building_type_parameters"],
-        )
-        if variable_name in IMPACT_ONLY_GLOBAL_PARAMETERS
-        else None
-    )
+    buildings_with_cooling_demand = None
+    if variable_name in IMPACT_ONLY_GLOBAL_PARAMETERS:
+        buildings_with_cooling_demand = baseline_demand
+        if buildings_with_cooling_demand is None:
+            buildings_with_cooling_demand = cooling_demand_from_static_parameters(
+                static_parameters,
+                global_parameters,
+                static_parameters["building_type_parameters"],
+            )
 
     # Loop over the variable range
     for variable in tqdm(variable_range):
@@ -273,7 +463,7 @@ def global_sensitivity_step(
     parameters = {**global_parameters, variable_name: value}
     building_type_parameters = static_parameters["building_type_parameters"]
     if demand is None:
-        demand = _cooling_demand_from_static_parameters(static_parameters, parameters, building_type_parameters)
+        demand = cooling_demand_from_static_parameters(static_parameters, parameters, building_type_parameters)
     _, impacts = run_impact_stage(
         demand,
         parameters,
@@ -290,6 +480,8 @@ def run_SA_for_variable_in_cooling_technology_parameters(
     cooling_technology_parameters: list[dict[str, float]],
     static_parameters: dict,
     calculation_steps: int = 50,
+    *,
+    baseline_demand: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """A wrapper function that runs a sensitivity analysis on a variable in the cooling technology parameters. It does this by multiplying all values of a variable within the cooling technology table with a range of multipliers.
 
@@ -300,6 +492,7 @@ def run_SA_for_variable_in_cooling_technology_parameters(
         cooling_technology_parameters (dict[str, float]): The dictionary containing the cooling technology parameters for the cooling demand model.
         static_parameters (dict): A dictionary containing the other parameters for the cooling demand model that will not be altered throughout the sensitivity analysis.
         calculation_steps (int, optional): The number of times the cooling demand model is run for different values of the variable. Defaults to 50.
+        baseline_demand: Precomputed demand for the scenario.
 
     Returns:
         pd.DataFrame: The DataFrame containing the results of the sensitivity analysis.
@@ -321,11 +514,12 @@ def run_SA_for_variable_in_cooling_technology_parameters(
     df_variable_results = pd.DataFrame(index=variable_average_range)
 
     # The cooling technology parameters do not enter the cooling demand, so it is calculated once up front
-    buildings_with_cooling_demand = _cooling_demand_from_static_parameters(
-        static_parameters,
-        static_parameters["global_parameters"],
-        static_parameters["building_type_parameters"],
-    )
+    if baseline_demand is None:
+        baseline_demand = cooling_demand_from_static_parameters(
+            static_parameters,
+            static_parameters["global_parameters"],
+            static_parameters["building_type_parameters"],
+        )
 
     # Loop over the variable range
     for variable in tqdm(variable_average_range):
@@ -338,7 +532,7 @@ def run_SA_for_variable_in_cooling_technology_parameters(
 
         # Recalculate only the environmental impacts with the current variable
         _, impact_summary = run_impact_stage(
-            buildings_with_cooling_demand,
+            baseline_demand,
             static_parameters["global_parameters"],
             static_parameters["building_type_parameters"],
             df_cooling_technology_parameters_with_multiplier.to_dict(orient="records"),
@@ -356,6 +550,8 @@ def run_SA_for_cooling_technology_mix(
     building_type_parameters: list[dict[str, float]],
     static_parameters: dict,
     calculation_steps: int = 50,
+    *,
+    baseline_demand: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """A wrapper function that runs a sensitivity analysis on the cooling technology mix. It simulates a cooling technology mix in which the share of one cooling technology is increased, while the share of another cooling technology is decreased.
 
@@ -364,7 +560,8 @@ def run_SA_for_cooling_technology_mix(
         cooling_tech_two (str): The name of the second cooling technology. Can be one of "ASHP", "GSHP", "WSHP", "chiller", "AC_split", or "AC_mobile".
         building_type_parameters (list[dict[str, float]]): The dictionary containing the building type parameters for the cooling demand model.
         static_parameters (dict): A dictionary containing the other parameters for the cooling demand model that will not be altered throughout the sensitivity analysis.
-        calculation_steps (int, optional): The number of times the cooling demand model is run for different values of the cooling technology mix. Defaults to 50.
+        calculation_steps: Number of cooling technology mix shares to evaluate.
+        baseline_demand: Precomputed demand for the scenario.
 
     Returns:
         pd.DataFrame: The DataFrame containing the results of the sensitivity analysis.
@@ -385,11 +582,12 @@ def run_SA_for_cooling_technology_mix(
     )
 
     # The cooling technology mix does not enter the cooling demand, so it is calculated once up front
-    buildings_with_cooling_demand = _cooling_demand_from_static_parameters(
-        static_parameters,
-        static_parameters["global_parameters"],
-        df_building_type_parameters.to_dict(orient="records"),
-    )
+    if baseline_demand is None:
+        baseline_demand = cooling_demand_from_static_parameters(
+            static_parameters,
+            static_parameters["global_parameters"],
+            df_building_type_parameters.to_dict(orient="records"),
+        )
 
     # Loop over the variable range
     for mix_share in tqdm(mix_range):
@@ -404,7 +602,7 @@ def run_SA_for_cooling_technology_mix(
 
         # Recalculate only the environmental impacts with the current mix
         _, impact_summary = run_impact_stage(
-            buildings_with_cooling_demand,
+            baseline_demand,
             static_parameters["global_parameters"],
             df_building_type_parameters_with_mix_share.to_dict(orient="records"),
             static_parameters["cooling_technology_parameters"],
@@ -423,6 +621,8 @@ def run_SA_for_total_market_penetration(
     building_type_prevalence: pd.Series,
     static_parameters: dict,
     calculation_steps: int = 50,
+    *,
+    baseline_demand: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """A wrapper function that runs a sensitivity analysis on the total market penetration rate.
 
@@ -433,6 +633,7 @@ def run_SA_for_total_market_penetration(
         building_type_prevalence (pd.Series): The prevalence of the building types in the building stock, normalized to sum to 1.
         static_parameters (dict): A dictionary containing the other parameters for the cooling demand model that will not be altered throughout the sensitivity analysis.
         calculation_steps (int, optional): The number of times the cooling demand model is run for different values of the for the total market penetration rate. Defaults to 50.
+        baseline_demand: Precomputed demand for the scenario.
 
     Returns:
         pd.DataFrame: The DataFrame containing the results of the sensitivity analysis.
@@ -450,11 +651,12 @@ def run_SA_for_total_market_penetration(
 
     # The market penetration rate only scales the cooling technology shares, which do not enter the
     # cooling demand, so it is calculated once up front
-    buildings_with_cooling_demand = _cooling_demand_from_static_parameters(
-        static_parameters,
-        static_parameters["global_parameters"],
-        df_building_type_parameters.to_dict(orient="records"),
-    )
+    if baseline_demand is None:
+        baseline_demand = cooling_demand_from_static_parameters(
+            static_parameters,
+            static_parameters["global_parameters"],
+            df_building_type_parameters.to_dict(orient="records"),
+        )
 
     # Loop over the variable range
     for multiplier in tqdm(multiplication_range):
@@ -486,7 +688,7 @@ def run_SA_for_total_market_penetration(
 
         # Recalculate only the environmental impacts with the current market penetration rate
         _, impact_summary = run_impact_stage(
-            buildings_with_cooling_demand,
+            baseline_demand,
             static_parameters["global_parameters"],
             df_building_type_parameters_with_multiplier.to_dict(orient="records"),
             static_parameters["cooling_technology_parameters"],
@@ -534,11 +736,13 @@ def calculate_elasticity_for_SA_results(SA_results: pd.DataFrame) -> pd.DataFram
 
     Returns:
         pd.DataFrame: The DataFrame containing the elasticity of the cooling demand and environmental impacts with respect to the independent variable.
+            Rows where the index's percent change is not finite (row 0, and the row after an index value of 0) are NaN,
+            so a mean over the sweep skips them instead of counting a spurious 0.
     """
     # Determine the elasticity between the independent variable and the cooling demand and environmental impacts
-    SA_results_elasticity = (
-        SA_results.pct_change() / SA_results.index.to_series().pct_change().to_numpy()[:, np.newaxis]
-    )
+    index_change = SA_results.index.to_series().pct_change().to_numpy()
+    SA_results_elasticity = SA_results.pct_change() / index_change[:, np.newaxis]
+    SA_results_elasticity.loc[~np.isfinite(index_change)] = np.nan
 
     # Rename all the columns in SA_results_elasticity to remove impact units from the labels
     SA_results_elasticity.columns = [col.split("(")[0].strip() for col in SA_results_elasticity.columns]

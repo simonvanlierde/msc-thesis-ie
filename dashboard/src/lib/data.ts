@@ -3,11 +3,23 @@
 import type { BuurtCollection, ScenariosData, TemporalData } from "./types";
 
 const BASE = import.meta.env.BASE_URL;
+// A stalled request otherwise leaves the page on "Loading…" with no way to retry.
+const TIMEOUT_MS = 20_000;
 
-async function getJSON<T>(name: string): Promise<T> {
-  const res = await fetch(`${BASE}data/${name}`);
+const request = (name: string) =>
+  fetch(`${BASE}data/${name}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+
+async function parse<T>(res: Response, name: string): Promise<T> {
   if (!res.ok) throw new Error(`Failed to load ${name}: ${res.status}`);
   return (await res.json()) as T;
+}
+
+const getJSON = async <T>(name: string) => parse<T>(await request(name), name);
+
+/** Null only when the file is absent (404); a network or server error still throws. */
+async function getOptionalJSON<T>(name: string): Promise<T | null> {
+  const res = await request(name);
+  return res.status === 404 ? null : parse<T>(res, name);
 }
 
 export interface Datasets {
@@ -21,7 +33,7 @@ export async function loadDatasets(): Promise<Datasets> {
   const [scenarios, temporal, buurten] = await Promise.all([
     getJSON<ScenariosData>("scenarios.json"),
     getJSON<TemporalData>("temporal.json"),
-    getJSON<BuurtCollection>("cooling_by_buurt.geojson").catch(() => null),
+    getOptionalJSON<BuurtCollection>("cooling_by_buurt.geojson"),
   ]);
   return { scenarios, temporal, buurten };
 }

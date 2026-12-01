@@ -45,7 +45,6 @@ export interface Scenario {
 export interface ScenariosData {
   meta: {
     source: string;
-    doi_data: string;
     ghg_stages: Record<keyof GhgStages, string>;
     categories: Record<string, { label: string; unit: string }>;
     scenario_order: ScenarioKey[];
@@ -86,7 +85,7 @@ export type BuurtProps = {
 
 export interface BuurtCollection {
   type: "FeatureCollection";
-  metadata: { source: string; doi_data: string; scenarios: string[]; note: string };
+  metadata: { source: string; scenarios: string[]; note: string };
   features: Array<{
     type: "Feature";
     properties: BuurtProps;

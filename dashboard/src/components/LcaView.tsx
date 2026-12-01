@@ -4,6 +4,7 @@ import { scenarioLabel as rowLabel } from "../lib/scenarioMeta";
 import { STAGE_ORDER } from "../lib/transform";
 import type { ScenarioKey, ScenariosData } from "../lib/types";
 import { Legend } from "./Legend";
+import { TableScroll } from "./TableScroll";
 
 interface Props {
   data: ScenariosData;
@@ -47,7 +48,7 @@ export function LcaView({ data, scenario, palette }: Props) {
         className="figure"
         aria-label={`Life-cycle greenhouse-gas emissions by scenario, in kilotonnes CO2-equivalent: ${summary}. Selected: ${rowLabel(scenario)}.`}
       >
-        <div className="lca__rows" aria-hidden="true">
+        <div className="lca__rows">
           {rows.map((r) => {
             const isActive = r.k === scenario;
             return (
@@ -58,14 +59,22 @@ export function LcaView({ data, scenario, palette }: Props) {
                 </span>
                 <span className="lca__track">
                   <span className="lca__stack" style={{ width: `${(r.total / max) * 100}%` }}>
-                    {STAGE_ORDER.map((st) => (
-                      <span
-                        key={st}
-                        className="lca__seg"
-                        style={{ flexGrow: r.stages[st], background: palette.stage[st] }}
-                        data-tip={`${stageLabels[st]} · ${num(r.stages[st] / 1e6, 1)} kt CO₂-eq (${pct(r.stages[st] / 1e6, r.total, 0)})`}
-                      />
-                    ))}
+                    {STAGE_ORDER.map((st) => {
+                      const tip = `${stageLabels[st]} · ${num(r.stages[st] / 1e6, 1)} kt CO₂-eq (${pct(r.stages[st] / 1e6, r.total, 0)})`;
+                      // Focusable so keyboard users get the same tooltip as a pointer hover.
+                      return (
+                        <span
+                          key={st}
+                          className="lca__seg"
+                          style={{ flexGrow: r.stages[st], background: palette.stage[st] }}
+                          role="img"
+                          aria-label={tip}
+                          // biome-ignore lint/a11y/noNoninteractiveTabindex: the tooltip must open on keyboard focus too
+                          tabIndex={0}
+                          data-tip={tip}
+                        />
+                      );
+                    })}
                   </span>
                 </span>
                 <span className="lca__value">{num(r.total, 1)}</span>
@@ -81,8 +90,7 @@ export function LcaView({ data, scenario, palette }: Props) {
 
       <details className="datatable">
         <summary>Data table: emissions by life-cycle stage and scenario</summary>
-        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users must be able to scroll wide tables */}
-        <section className="table-scroll" aria-label="Life-cycle climate impact data" tabIndex={0}>
+        <TableScroll label="Life-cycle climate impact data">
           <table>
             <caption>Life-cycle GHG emissions by stage (kt CO₂-eq per year)</caption>
             <thead>
@@ -108,7 +116,7 @@ export function LcaView({ data, scenario, palette }: Props) {
               ))}
             </tbody>
           </table>
-        </section>
+        </TableScroll>
       </details>
     </section>
   );

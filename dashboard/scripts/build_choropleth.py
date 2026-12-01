@@ -50,8 +50,8 @@ def main(divisions: Path, buildings_dir: Path, out_path: Path, city: str) -> int
     from shapely.geometry import mapping
 
     if not divisions.exists():
-        print(f"missing {divisions} — skipping choropleth build.")
-        return 0
+        msg = f"missing {divisions}; run the CBS buurten fetch first."
+        raise SystemExit(msg)
 
     # --- load buurten (the aggregation units) ---
     # CBS ships WGS84 and the fetch is bbox-based, so reproject to metric RD New and keep only
@@ -100,14 +100,13 @@ def main(divisions: Path, buildings_dir: Path, out_path: Path, city: str) -> int
         "type": "FeatureCollection",
         "metadata": {
             "source": "buildings_with_CDM_results_*.gpkg aggregated to CBS buurten (wijken en buurten)",
-            "doi_data": "10.5281/zenodo.8344580",  # the building stock; the buurt geometry is CBS
             "scenarios": SCENARIOS,
             "note": "values are per-buurt sums of building-level model output",
         },
         "features": features,
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(fc, separators=(",", ":")))
+    out_path.write_text(json.dumps(fc, separators=(",", ":")) + "\n")
     print(f"wrote {out_path}  ({len(features)} buurten, {out_path.stat().st_size / 1024:.0f} kB)")
     return 0
 

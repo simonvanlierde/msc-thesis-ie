@@ -1,7 +1,9 @@
 """Unit tests for the sensitivity analysis: post-processing helpers and the impact-only sweep shortcut."""
 
+import sys
 import warnings
 from concurrent.futures import ThreadPoolExecutor
+from itertools import permutations
 from typing import TYPE_CHECKING
 from unittest.mock import call, patch
 
@@ -11,20 +13,23 @@ import pandas as pd
 import pytest
 import requests
 
+from cdm import sensitivity_analysis, thermodynamic
+from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
 from cdm.sensitivity_analysis import (
     IMPACT_ONLY_GLOBAL_PARAMETERS,
     calculate_elasticity_for_SA_results,
     normalize_SA_results,
+    run_SA_for_cooling_technology_mix,
     run_SA_for_variable_in_global_parameters,
 )
 from cdm.time_series import get_raw_weather_data
+from scripts import run_cooling_mix_sensitivity as mix_runner
+from scripts import run_sensitivity as sensitivity_runner
 from scripts.run_sensitivity import (
     PARAMETER_DIR,
     PARAMETERS_TOML,
-    SASpec,
-    _global_sensitivity_pool,
-    _run_parallel_global_sweep,
+    _run_sa,
     build_static_parameters,
 )
 
@@ -70,7 +75,13 @@ def test_calculate_elasticity_for_SA_results() -> None:
 @pytest.fixture
 def two_building_static_parameters(tmp_path: Path) -> dict:
     """Two real fixture buildings with SQ parameters and the offline 2022 backup weather."""
-    stock = gpd.read_file("tests/fixtures/bag_2000.gpkg", layer="buildings").head(2)
+    return _fixture_static_parameters(
+        tmp_path,
+        gpd.read_file("tests/fixtures/bag_2000.gpkg", layer="buildings").head(2),
+    )
+
+
+def _fixture_static_parameters(tmp_path: Path, stock: gpd.GeoDataFrame) -> dict:
     stock["energy_label"] = "A"
     stock["energy_label_int"] = 1
     source = tmp_path / "stock.gpkg"
@@ -112,20 +123,262 @@ def test_impact_only_sweep_matches_full_recompute(
     pd.testing.assert_frame_equal(hoisted, recomputed)
 
 
-def test_parallel_sweep_keeps_serial_values_and_order(two_building_static_parameters: dict) -> None:
+def test_percentile_sweep_reuses_heat_balance(two_building_static_parameters: dict) -> None:
     static = two_building_static_parameters
     static["workers"] = 1
-    spec = SASpec("T_thresh_C", "global", 23, 26)
-    expected = run_SA_for_variable_in_global_parameters(
-        spec.variable_name,
-        spec.start,
-        spec.end,
-        static["global_parameters"],
-        static,
-        3,
+    parameters = static["global_parameters"]
+    variable = "peak_cooling_percentile_cap"
+    values = np.arange(80.0, 100.0)
+    expected = pd.DataFrame(
+        [sensitivity_analysis.global_sensitivity_step(variable, value, parameters, static) for value in values],
+        index=values,
     )
-    with _global_sensitivity_pool(static, 2) as pool:
-        result = _run_parallel_global_sweep(spec, 3, pool)
 
-    # Parallel workers evaluate the same deterministic model without changing the result row order.
-    pd.testing.assert_frame_equal(result, expected, rtol=1e-12, atol=1e-12)
+    with patch("cdm.thermodynamic.calc_Q_solar_radiation", wraps=thermodynamic.calc_Q_solar_radiation) as solar:
+        actual = run_SA_for_variable_in_global_parameters(variable, 80, 99, parameters, static, 21)
+
+    assert solar.call_count == 1
+    # Reusing the partitioned years can reorder the terms of the float64 capped sum.
+    pd.testing.assert_frame_equal(actual, expected, rtol=1e-12, atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("variable", "start", "end"),
+    [("T_thresh_C", 15, 30), ("uhi_scale", 0, 3), ("delta_T_summer_C", 2, -1)],
+)
+def test_weather_sweeps_reuse_solar_and_internal_flows(
+    variable: str,
+    start: float,
+    end: float,
+    two_building_static_parameters: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    static = two_building_static_parameters
+    static["workers"] = 1
+    monkeypatch.setattr(thermodynamic, "MAX_CHUNK_CELLS", 8760)
+    parameters = static["global_parameters"]
+    values = np.linspace(start, end, 3)
+    reference = pd.DataFrame(
+        [sensitivity_analysis.global_sensitivity_step(variable, value, parameters, static) for value in values],
+        index=values,
+    )
+    with (
+        patch.object(thermodynamic, "calc_Q_solar_radiation", wraps=thermodynamic.calc_Q_solar_radiation) as solar,
+        patch.object(thermodynamic, "calc_Q_internal_heat", wraps=thermodynamic.calc_Q_internal_heat) as internal,
+    ):
+        actual = run_SA_for_variable_in_global_parameters(variable, start, end, parameters, static, 3)
+
+    assert solar.call_count == internal.call_count == 2
+    pd.testing.assert_frame_equal(actual, reference, check_exact=True)
+
+
+def test_office_density_sweep_recomputes_only_offices(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stock = gpd.read_file("tests/fixtures/bag_2000.gpkg", layer="buildings")
+    residential = stock[stock["end_use"] == "woonfunctie"].head(3)
+    offices = stock[stock["end_use"] == "kantoorfunctie"].head(2)
+    # Interleave the end uses so the sweep must restore stock order before the impact sums.
+    mixed = pd.concat([residential.iloc[:1], offices.iloc[:1], residential.iloc[1:], offices.iloc[1:]])
+    static = _fixture_static_parameters(tmp_path, mixed.reset_index(drop=True))
+    static["workers"] = 2
+    parameters = static["global_parameters"]
+    variable = sensitivity_analysis.OFFICE_DENSITY_PARAMETER
+    values = np.linspace(0.04, 0.2, 3)
+    reference = pd.DataFrame(
+        [sensitivity_analysis.global_sensitivity_step(variable, value, parameters, static) for value in values],
+        index=values,
+    )
+    expected_frames = [
+        sensitivity_analysis.cooling_demand_from_static_parameters(
+            static,
+            {**parameters, variable: value},
+            static["building_type_parameters"],
+        )
+        for value in values
+    ]
+    monkeypatch.setattr(thermodynamic, "MAX_CHUNK_CELLS", 2 * 8760)
+    with (
+        patch.object(thermodynamic, "calc_Q_solar_radiation", wraps=thermodynamic.calc_Q_solar_radiation) as solar,
+        patch.object(
+            sensitivity_analysis,
+            "global_sensitivity_step",
+            wraps=sensitivity_analysis.global_sensitivity_step,
+        ) as step,
+    ):
+        actual = run_SA_for_variable_in_global_parameters(variable, 0.04, 0.2, parameters, static, 3)
+
+    # The impact sums round away a row permutation, so check the demand frame each point hands on.
+    for (args, _), expected in zip(step.call_args_list, expected_frames, strict=True):
+        frame = args[4]
+        columns = frame.columns.intersection(expected.columns)
+        pd.testing.assert_frame_equal(frame[columns], expected[columns], check_dtype=False)
+
+    # Three residential buildings once plus two offices per point, two buildings per chunk.
+    assert sum(len(args[0]) for args, _ in solar.call_args_list) == 3 + 2 * 3
+    assert actual.iloc[0].ne(actual.iloc[-1]).all()
+    pd.testing.assert_frame_equal(actual, reference, check_exact=True)
+
+
+def test_lighting_sweep_reuses_exterior_heat_flows(
+    two_building_static_parameters: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    static = two_building_static_parameters
+    static["workers"] = 1
+    monkeypatch.setattr(thermodynamic, "MAX_CHUNK_CELLS", 8760)
+    parameters = static["global_parameters"]
+    variable = sensitivity_analysis.LIGHTING_SWEEP_PARAMETER
+    values = np.linspace(0.5, 25, 4)
+    reference = pd.DataFrame(
+        [sensitivity_analysis.global_sensitivity_step(variable, value, parameters, static) for value in values],
+        index=values,
+    )
+    with (
+        patch.object(thermodynamic, "calc_Q_transmission", wraps=thermodynamic.calc_Q_transmission) as transmission,
+        patch.object(thermodynamic, "calc_Q_infiltration", wraps=thermodynamic.calc_Q_infiltration) as infiltration,
+        patch.object(thermodynamic, "calc_Q_ventilation", wraps=thermodynamic.calc_Q_ventilation) as ventilation,
+        patch.object(thermodynamic, "calc_Q_solar_radiation", wraps=thermodynamic.calc_Q_solar_radiation) as solar,
+        patch.object(thermodynamic, "calc_Q_internal_heat", wraps=thermodynamic.calc_Q_internal_heat) as internal,
+    ):
+        actual = run_SA_for_variable_in_global_parameters(variable, 0.5, 25, parameters, static, len(values))
+
+    assert transmission.call_count == infiltration.call_count == ventilation.call_count == solar.call_count == 2
+    assert internal.call_count == 2 * len(values)
+    pd.testing.assert_frame_equal(actual, reference, check_exact=True)
+
+
+@pytest.mark.parametrize(
+    "variable",
+    [
+        *sorted(sensitivity_analysis.WEATHER_SWEEP_PARAMETERS | {sensitivity_analysis.LIGHTING_SWEEP_PARAMETER}),
+        sensitivity_analysis.PEAK_COOLING_CAP_PARAMETER,
+        sensitivity_analysis.OFFICE_DENSITY_PARAMETER,
+    ],
+)
+def test_heat_flow_sweeps_reject_empty_stock(variable: str, two_building_static_parameters: dict) -> None:
+    static = two_building_static_parameters
+    static["buildings"] = static["buildings"].iloc[:0]
+    with pytest.raises(ValueError, match=r"requires at least one building|building frame is empty"):
+        run_SA_for_variable_in_global_parameters(variable, 1, 2, static["global_parameters"], static, 2)
+
+
+def test_cooling_mix_reuses_demand_across_pairs(
+    two_building_static_parameters: dict,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    static = two_building_static_parameters
+    static["workers"] = 1
+    building_types = static["building_type_parameters"]
+    pairs = list(permutations(mix_runner.COOLING_TECHS, 2))
+    expected = [run_SA_for_cooling_technology_mix(*pair, building_types, static, 3) for pair in pairs]
+    actual = []
+
+    def collect(SA_results: pd.DataFrame, **_kwargs: object) -> pd.DataFrame:
+        actual.append(SA_results)
+        return calculate_elasticity_for_SA_results(SA_results).iloc[:, -3:].mean().to_frame()
+
+    monkeypatch.setattr(mix_runner, "post_process_SA_cooling_tech_mix", collect)
+    with patch("cdm.thermodynamic.ThreadPoolExecutor", wraps=ThreadPoolExecutor) as pool:
+        result = mix_runner.build_elasticities_table(building_types, static, 3, str(tmp_path))
+    assert pool.call_count == 1
+    assert list(result.iloc[:, :2].itertuples(index=False, name=None)) == pairs
+    for actual_sweep, expected_sweep in zip(actual, expected, strict=True):
+        pd.testing.assert_frame_equal(actual_sweep, expected_sweep, check_exact=True)
+
+
+def test_curated_impact_sweeps_reuse_demand(
+    two_building_static_parameters: dict,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    static = two_building_static_parameters
+    static["workers"] = 1
+    weather = tmp_path / "weather.csv"
+    static["raw_weather_data"].to_csv(weather, index=False)
+    static["raw_weather_data"] = pd.read_csv(weather, parse_dates=["date"])
+    specs = [
+        spec
+        for spec in sensitivity_runner.SA_SPECS
+        if spec.kind != "global" or spec.variable_name in IMPACT_ONLY_GLOBAL_PARAMETERS
+    ]
+    stock = static["buildings"].copy()
+    prevalence = add_parameters_to_buildings(
+        stock.copy(),
+        static["global_parameters"],
+        static["building_type_parameters"],
+        static["energy_class_parameters"],
+    )["building_type"].value_counts(normalize=True)
+    expected = [_run_sa(spec, static, 2, prevalence) for spec in specs]
+    actual = []
+
+    def collect(SA_results: pd.DataFrame, **_kwargs: object) -> pd.Series:
+        actual.append(SA_results)
+        return pd.Series({"placeholder": 0.0})
+
+    monkeypatch.setattr(sensitivity_runner, "SA_SPECS", specs)
+    monkeypatch.setattr(sensitivity_runner, "read_buildings", lambda *_args: stock.copy())
+    monkeypatch.setattr(sensitivity_runner, "post_process_SA_results", collect)
+    monkeypatch.setattr(sensitivity_runner.figures_sensitivity, "SA_IMAGE_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_sensitivity",
+            "--buildings",
+            "unused",
+            "--buildings-layer",
+            "unused",
+            "--solar-fractions",
+            static["multi_directional_solar_radiation_fractions_path"],
+            "--presence-load-factors",
+            static["presence_load_factors_path"],
+            "--weather-csv",
+            str(weather),
+            "--image-dir",
+            str(tmp_path),
+            "--output",
+            str(tmp_path / "elasticities.csv"),
+            "--steps",
+            "2",
+            "--workers",
+            "1",
+        ],
+    )
+    with patch("cdm.thermodynamic.ThreadPoolExecutor", wraps=ThreadPoolExecutor) as pool:
+        sensitivity_runner.main()
+    assert pool.call_count == 1
+    for actual_sweep, expected_sweep in zip(actual, expected, strict=True):
+        pd.testing.assert_frame_equal(actual_sweep, expected_sweep, check_exact=True)
+
+
+def test_elasticity_skips_rows_after_a_zero_index() -> None:
+    # A linear response y = 1 + x over a sweep from 0 has elasticity x / (1 + x) at every row; the row after
+    # x = 0 divides by an infinite index change and must not enter a mean as a spurious 0.
+    index = np.linspace(0, 100, 11)
+    sa_results = pd.DataFrame({"Electricity use (kWh/m2)": 1 + index}, index=index)
+
+    elasticity = calculate_elasticity_for_SA_results(sa_results)["Electricity use"]
+
+    assert elasticity.iloc[:2].isna().all()
+    expected = (sa_results.iloc[:, 0].pct_change() / pd.Series(index, index=index).pct_change()).iloc[2:]
+    # Same float operations on both sides; tolerance only covers the division order.
+    np.testing.assert_allclose(elasticity.iloc[2:], expected, rtol=1e-12, atol=0, strict=False)
+    assert elasticity.mean() == pytest.approx(expected.mean(), rel=1e-12)
+
+
+@pytest.mark.parametrize(("start", "end", "steps"), [(80, 99.9, 21), (80, 99, 21), (80, 99, 7)])
+def test_percentile_cap_sweep_indexes_rows_by_the_cap_used(start: float, end: float, steps: int) -> None:
+    with patch.object(sensitivity_analysis, "_run_percentile_sweep") as sweep:
+        run_SA_for_variable_in_global_parameters(
+            sensitivity_analysis.PEAK_COOLING_CAP_PARAMETER,
+            start,
+            end,
+            {},
+            {},
+            steps,
+        )
+    values = sweep.call_args.args[0]
+    np.testing.assert_array_equal(values, np.round(values))
+    assert len(set(values)) == len(values)
+    assert values[0] == round(start)
+    assert values[-1] == round(end)
