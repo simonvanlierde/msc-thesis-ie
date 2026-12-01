@@ -18,7 +18,7 @@ where their inputs allow it.
 | --- | ---: | --- |
 | Cooling threshold, urban heat island, summer temperature | 3 × 21 | Solar and internal heat |
 | Lighting | 21 | Transmission, infiltration, ventilation and solar heat |
-| Office density | 21 | |
+| Office density | About 1.2 | Non-office demand across 21 points |
 | Peak cooling percentile cap | 1 | Hourly demand and sorted building-years across 20 distinct caps |
 | Four global impact factors, four technology parameters, and market penetration | 1 | Entire demand stage |
 
@@ -163,9 +163,32 @@ The scalar demand stage now adds each flow as soon as it is computed. On the sam
 2,504-building sample, median peak RSS fell from 762 MiB to 612 MiB across three
 runs per version. The scalar metric vectors matched exactly.
 
-## Parallel sweep steps
+### Office density sweep
 
-The office density sweep can evaluate points in separate processes.
+Office people density changes only the population of the 638 office buildings.
+The sweep computes the other 63,755 buildings once and the offices once per point.
+
+Four runs alternated between versions on the archived 64,393 buildings, with
+2018–2022 backup weather, 21 points, four chunk threads and one BLAS thread. All
+21 summary rows matched exactly in every pairing. Unrounded per-building demand
+also matched exactly at the first and last points.
+
+| Run, in order | Wall time | Peak sampled RSS | One-minute host load, start to end |
+| --- | ---: | ---: | ---: |
+| Recompute every building, 1 | 815 s | 720 MiB | 23.9 to 36.3 |
+| Offices only, 1 | 53.9 s | 762 MiB | 36.3 to 29.8 |
+| Recompute every building, 2 | 417 s | 692 MiB | 29.8 to 18.4 |
+| Offices only, 2 | 21.3 s | 726 MiB | 18.4 to 15.9 |
+
+Wall time is the profiler's figure, which excludes imports. The host was heavily
+loaded, so treat the speedup of 15 to 20 times as a range. The test suite ran
+during the first recompute run. Peak RSS rose by 30 to 40 MiB because the stacked frame holds 21
+copies of the office rows.
+
+## Parallelism
+
+The office density sweep computes the non-office buildings once
+and the offices once per point in the same chunked pass.
 The lighting sweep reuses transmission, infiltration, ventilation and solar heat within each
 chunk, recalculating internal heat and the demand metrics for each lighting value.
 Cooling threshold, urban heat island scale and summer temperature use chunk threads.
@@ -173,21 +196,12 @@ They compute solar and internal heat once per chunk and reuse them across the po
 The peak-percentile sweep runs all caps against the same hourly demand. The nine impact-only
 sweeps share one demand calculation and evaluate impacts serially.
 
-`snakemake --cores 4 sensitivity` uses four building-chunk threads by default. To try
-two concurrent sweep points with two chunk threads each:
-
-```bash
-uv run snakemake --cores 4 sensitivity --config sa_step_workers=2
-```
-
-The rule passes its allocated threads as the total `--workers` budget. The runner divides
-that budget among concurrent steps and closes the process pool before the other sweeps.
-The remaining sweeps can use the full budget. The rule limits native numerical libraries
-to one thread per chunk.
+The rule passes its allocated threads as the total `--workers` budget.
+It limits native numerical libraries to one thread per chunk.
 
 ### Four-slot layout trial
 
-The trial used 64,393 buildings from the September 2026 stock snapshot, with
+Before the office and lighting reuse changes, the trial used 64,393 buildings from the September 2026 stock snapshot, with
 43,800 hours from the 2018–2022 KNMI backup. Each layout evaluated the same four
 points in each of the six demand-dependent global sweeps. It used Python 3.15.0
 on a shared Ryzen 7 H 255 host with 12 online logical CPUs.
@@ -202,7 +216,7 @@ Each row is one run. Peak RSS is the largest one-second snapshot of summed
 process-tree RSS and can count shared pages more than once. The four-process
 layout finished about 4% sooner and used about 1.9 times the memory of the
 one-process layout. Given the variation in host load and the extra memory,
-the default remains one process with four chunk threads.
+the trial favoured one process with four chunk threads.
 
 ### Full-stock timings
 
