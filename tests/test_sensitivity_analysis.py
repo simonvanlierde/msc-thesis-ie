@@ -139,10 +139,48 @@ def test_percentile_sweep_reuses_heat_balance(two_building_static_parameters: di
     pd.testing.assert_frame_equal(actual, expected, rtol=1e-12, atol=1e-12)
 
 
+@pytest.mark.parametrize(
+    ("variable", "start", "end"),
+    [("T_thresh_C", 15, 30), ("uhi_scale", 0, 3), ("delta_T_summer_C", 2, -1)],
+)
+def test_weather_sweeps_reuse_solar_and_internal_flows(
+    variable: str,
+    start: float,
+    end: float,
+    two_building_static_parameters: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    static = two_building_static_parameters
+    static["workers"] = 1
+    monkeypatch.setattr(thermodynamic, "MAX_CHUNK_CELLS", 8760)
+    parameters = static["global_parameters"]
+    values = np.linspace(start, end, 3)
+    reference = pd.DataFrame(
+        [sensitivity_analysis.global_sensitivity_step(variable, value, parameters, static) for value in values],
+        index=values,
+    )
+    with (
+        patch.object(thermodynamic, "calc_Q_solar_radiation", wraps=thermodynamic.calc_Q_solar_radiation) as solar,
+        patch.object(thermodynamic, "calc_Q_internal_heat", wraps=thermodynamic.calc_Q_internal_heat) as internal,
+    ):
+        actual = run_SA_for_variable_in_global_parameters(variable, start, end, parameters, static, 3)
+
+    assert solar.call_count == internal.call_count == 2
+    pd.testing.assert_frame_equal(actual, reference, check_exact=True)
+
+
+@pytest.mark.parametrize("variable", sorted(sensitivity_analysis.WEATHER_SWEEP_PARAMETERS))
+def test_weather_sweeps_reject_empty_stock(variable: str, two_building_static_parameters: dict) -> None:
+    static = two_building_static_parameters
+    static["buildings"] = static["buildings"].iloc[:0]
+    with pytest.raises(ValueError, match="requires at least one building"):
+        run_SA_for_variable_in_global_parameters(variable, 1, 2, static["global_parameters"], static, 2)
+
+
 def test_parallel_sweep_keeps_serial_values_and_order(two_building_static_parameters: dict) -> None:
     static = two_building_static_parameters
     static["workers"] = 1
-    spec = SASpec("T_thresh_C", "global", 23, 26)
+    spec = SASpec("people_density_office", "global", 0.04, 0.2)
     expected = run_SA_for_variable_in_global_parameters(
         spec.variable_name,
         spec.start,

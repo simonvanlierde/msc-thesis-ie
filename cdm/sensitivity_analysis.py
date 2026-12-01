@@ -16,8 +16,13 @@ from cdm.parameters import (
     add_parameters_to_buildings,
     assign_parameters_by_class,
 )
-from cdm.thermodynamic import calc_cooling_demand_metrics_for_df, iter_cooling_demand_by_cap
-from cdm.time_series import create_time_series
+from cdm.thermodynamic import (
+    FLOW_DTYPE,
+    calc_cooling_demand_metrics_for_df,
+    iter_cooling_demand_by_cap,
+    iter_weather_sweep_demand,
+)
+from cdm.time_series import add_seasonal_temperature_boosts, create_time_series
 
 # Global parameters that only the impact stage reads (in calculate_environmental_parameters_for_cooling_technologies).
 # A sweep over one of them computes the cooling demand once; a test checks the demand stage ignores them.
@@ -30,6 +35,7 @@ IMPACT_ONLY_GLOBAL_PARAMETERS = frozenset(
     },
 )
 PEAK_COOLING_CAP_PARAMETER = "peak_cooling_percentile_cap"
+WEATHER_SWEEP_PARAMETERS = frozenset({"T_thresh_C", "uhi_scale", "delta_T_summer_C"})
 
 
 def _record_impact_intensities(
@@ -225,14 +231,11 @@ def cooling_demand_from_static_parameters(
     )
 
 
-def _run_percentile_sweep(
-    values: np.ndarray,
-    global_parameters: dict[str, float],
+def _prepare_static_cooling_demand(
     static_parameters: dict,
-) -> pd.DataFrame:
-    if not values.size:
-        return pd.DataFrame(index=values)
-    buildings, time_series = _prepare_cooling_demand(
+    global_parameters: dict[str, float],
+) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
+    return _prepare_cooling_demand(
         static_parameters["buildings"].copy(deep=False),
         static_parameters["raw_weather_data"],
         global_parameters,
@@ -241,6 +244,22 @@ def _run_percentile_sweep(
         static_parameters["multi_directional_solar_radiation_fractions_path"],
         static_parameters["presence_load_factors_path"],
     )
+
+
+def _sweep_demand_frame(buildings: pd.DataFrame, metrics: pd.DataFrame) -> pd.DataFrame:
+    demand = buildings.copy(deep=False)
+    demand[metrics.columns] = metrics
+    return demand.loc[:, ~demand.columns.duplicated()]
+
+
+def _run_percentile_sweep(
+    values: np.ndarray,
+    global_parameters: dict[str, float],
+    static_parameters: dict,
+) -> pd.DataFrame:
+    if not values.size:
+        return pd.DataFrame(index=values)
+    buildings, time_series = _prepare_static_cooling_demand(static_parameters, global_parameters)
     # The model truncates fractional cap settings, while the elasticity axis uses the original values.
     caps = tuple(dict.fromkeys(map(int, values)))
     rows = {}
@@ -248,16 +267,65 @@ def _run_percentile_sweep(
         iter_cooling_demand_by_cap(buildings, time_series, global_parameters, caps, static_parameters.get("workers")),
         total=len(caps),
     ):
-        demand = buildings.assign(**dict(metrics.items()))
-        demand = demand.loc[:, ~demand.columns.duplicated()]
         rows[cap] = global_sensitivity_step(
             PEAK_COOLING_CAP_PARAMETER,
             cap,
             global_parameters,
             static_parameters,
-            demand,
+            _sweep_demand_frame(buildings, metrics),
         )
     return pd.DataFrame([rows[int(value)] for value in values], index=values)
+
+
+def _sweep_temperature_delta(
+    variable: str,
+    parameters: dict[str, float],
+    time_series: dict[str, np.ndarray],
+) -> np.ndarray:
+    if variable == "uhi_scale":
+        return time_series["T_outdoor_minus_indoor_C"].astype(FLOW_DTYPE, copy=False)
+
+    temperature = time_series["T_outdoor_C"]
+    if variable == "delta_T_summer_C":
+        seasonal_boost = add_seasonal_temperature_boosts(
+            pd.DataFrame({"date": time_series["date"]}),
+            parameters["delta_T_winter_C"],
+            parameters["delta_T_spring_C"],
+            parameters["delta_T_summer_C"],
+            parameters["delta_T_autumn_C"],
+        )["delta_T_season_C"]
+        temperature = time_series["T_outdoor_raw_C"] + seasonal_boost.to_numpy()
+    return (temperature - parameters["T_thresh_C"]).astype(FLOW_DTYPE)
+
+
+def _run_weather_sweep(
+    variable: str,
+    values: np.ndarray,
+    global_parameters: dict[str, float],
+    static_parameters: dict,
+) -> pd.DataFrame:
+    if not values.size:
+        return pd.DataFrame(index=values)
+    buildings, time_series = _prepare_static_cooling_demand(static_parameters, global_parameters)
+    points = []
+    for value in values:
+        parameters = {**global_parameters, variable: value}
+        points.append((parameters, _sweep_temperature_delta(variable, parameters, time_series)))
+
+    metrics_by_point = iter_weather_sweep_demand(buildings, time_series, points, static_parameters.get("workers"))
+    return pd.DataFrame(
+        [
+            global_sensitivity_step(
+                variable,
+                value,
+                global_parameters,
+                static_parameters,
+                _sweep_demand_frame(buildings, metrics),
+            )
+            for value, metrics in zip(values, tqdm(metrics_by_point, total=len(values)), strict=True)
+        ],
+        index=values,
+    )
 
 
 def run_SA_for_variable_in_global_parameters(
@@ -289,6 +357,8 @@ def run_SA_for_variable_in_global_parameters(
     variable_range = np.linspace(variable_start, variable_end, calculation_steps)
     if variable_name == PEAK_COOLING_CAP_PARAMETER:
         return _run_percentile_sweep(variable_range, global_parameters, static_parameters)
+    if variable_name in WEATHER_SWEEP_PARAMETERS:
+        return _run_weather_sweep(variable_name, variable_range, global_parameters, static_parameters)
 
     # Define the DataFrame to which the results should be added
     df_variable_results = pd.DataFrame(index=variable_range)

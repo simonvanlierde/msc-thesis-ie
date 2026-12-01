@@ -4,6 +4,8 @@ The heat-flow functions are vectorised over buildings, so they take a DataFrame 
 return a (n_buildings, n_hours) array; the fixtures below use a single-row stock.
 """
 
+from weakref import ref
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -11,6 +13,8 @@ import pytest
 from cdm.thermodynamic import (
     FLOW_DTYPE,
     R_to_U,
+    _calculate_heat_flows,
+    _calculate_scalar_demand,
     calc_cooling_demand_from_thermal_flows,
     calc_cooling_demand_metrics_for_df,
     calc_cooling_demand_percentile,
@@ -321,6 +325,76 @@ def test_calc_cooling_demand_metrics_for_df_is_thread_invariant(
     threaded = calc_cooling_demand_metrics_for_df(stock.copy(), time_series_full_year, global_parameters, workers=3)
 
     pd.testing.assert_frame_equal(serial, threaded)
+
+
+def test_scalar_chunk_releases_flows_before_computing_solar(
+    buildings: pd.DataFrame,
+    time_series_full_year: dict[str, np.ndarray],
+    global_parameters: dict[str, float],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reference = calc_cooling_demand_metrics_for_df(
+        buildings.copy(),
+        time_series_full_year,
+        global_parameters,
+        include_time_series=True,
+        workers=1,
+    )
+    transmission = []
+
+    def track_transmission(stock: pd.DataFrame, delta: np.ndarray, parameters: dict[str, float]) -> np.ndarray:
+        flow = calc_Q_transmission(stock, delta, parameters)
+        transmission.append(ref(flow))
+        return flow
+
+    def check_before_solar(stock: pd.DataFrame, series: dict[str, np.ndarray]) -> np.ndarray:
+        assert transmission[0]() is None
+        return calc_Q_solar_radiation(stock, series)
+
+    monkeypatch.setattr("cdm.thermodynamic.calc_Q_transmission", track_transmission)
+    monkeypatch.setattr("cdm.thermodynamic.calc_Q_solar_radiation", check_before_solar)
+    scalar = calc_cooling_demand_metrics_for_df(
+        buildings.copy(),
+        time_series_full_year,
+        global_parameters,
+        workers=1,
+    )
+    pd.testing.assert_frame_equal(scalar, reference[scalar.columns], check_exact=True)
+
+
+@pytest.mark.parametrize("promote_first_pair", [False, True])
+def test_scalar_demand_accepts_read_only_mixed_dtype_flows(
+    buildings: pd.DataFrame,
+    time_series_full_year: dict[str, np.ndarray],
+    global_parameters: dict[str, float],
+    monkeypatch: pytest.MonkeyPatch,
+    promote_first_pair: bool,
+) -> None:
+    time_series = {name: np.asarray(series, dtype=FLOW_DTYPE) for name, series in time_series_full_year.items()}
+    if promote_first_pair:
+
+        def transmission64(stock: pd.DataFrame, delta: np.ndarray, parameters: dict[str, float]) -> np.ndarray:
+            return calc_Q_transmission(stock, delta, parameters).astype(np.float64)
+
+        monkeypatch.setattr("cdm.thermodynamic.calc_Q_transmission", transmission64)
+    flows = _calculate_heat_flows(buildings, time_series, global_parameters)
+    solar = flows["Q_solar_radiation_Wh"].astype(np.float64)
+    solar.setflags(write=False)
+    internal = flows["Q_internal_heat_Wh"]
+    internal.setflags(write=False)
+    flows["Q_solar_radiation_Wh"] = solar
+    expected = calc_cooling_demand_from_thermal_flows(*flows.values())
+
+    def unexpected_flow(*_args: object) -> np.ndarray:
+        pytest.fail("The supplied flow should be reused")
+
+    monkeypatch.setattr("cdm.thermodynamic.calc_Q_solar_radiation", unexpected_flow)
+    monkeypatch.setattr("cdm.thermodynamic.calc_Q_internal_heat", unexpected_flow)
+    actual = _calculate_scalar_demand(buildings, time_series, global_parameters, solar=solar, internal=internal)
+
+    assert actual[0].flags.writeable
+    for actual_array, expected_array in zip(actual, expected, strict=True):
+        np.testing.assert_array_equal(actual_array, expected_array, strict=True)
 
 
 def test_heat_flows_stay_float32_and_reductions_accumulate_in_float64(

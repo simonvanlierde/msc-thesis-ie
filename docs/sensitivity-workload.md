@@ -132,9 +132,9 @@ That removes 80 of 215 calls (37%), roughly 1.5 h of the 4 h estimate. The savin
 
 ### Peak-percentile sweep
 
-The sweep computes one heat balance per chunk. It applies the existing scalar percentile to
-each distinct integer cap, keeps the capped energy and peak per building, and discards the hourly
-array. The output retains the original 21 sweep values, including the two that use the same cap.
+The sweep computes one heat balance per chunk and sorts each building-year once. It uses
+linear percentile interpolation and sums the extra range between successive caps.
+The output retains the original 21 sweep values, including the two that use the same cap.
 
 One run per version used the archived 64,393 buildings, 2018–2022 backup weather, Python 3.15.0,
 and four chunk threads pinned to the same physical cores. The 21 output rows matched exactly.
@@ -142,15 +142,32 @@ and four chunk threads pinned to the same physical cores. The 21 output rows mat
 | Peak-percentile implementation | Wall time | CPU time | Peak RSS |
 | --- | ---: | ---: | ---: |
 | Recompute demand for each point | 314 s | 1,142 s | 1,031 MiB |
-| Reuse hourly demand per chunk | 62.2 s | 238 s | 753 MiB |
+| Reuse hourly demand and partition for each cap | 62.2 s | 238 s | 753 MiB |
+| Sort once and sum ranges across caps | 24.3 s | 77.1 s | 687 MiB |
+
+### Weather sweeps and scalar memory
+
+These runs used the same five years of backup weather and four chunk threads.
+Each weather pair used one run per version. All output rows matched exactly.
+
+| Sweep | Buildings | Points | Previous wall time | Current wall time |
+| --- | ---: | ---: | ---: | ---: |
+| Cooling threshold | 64,393 | 3 | 88.5 s | 79.1 s |
+| Cooling threshold | 2,504 | 21 | 26.7 s | 20.8 s |
+| Urban heat island scale | 2,504 | 21 | 32.2 s | 26.2 s |
+| Summer temperature shift | 2,504 | 21 | 20.6 s | 15.8 s |
+
+The scalar demand stage now adds each flow as soon as it is computed. On the same
+2,504-building sample, median peak RSS fell from 762 MiB to 612 MiB across three
+runs per version. The scalar metric vectors matched exactly.
 
 ## Parallel sweep steps
 
-Five of the global sweeps have to recompute the heat balance at each point. Those points
-can run in separate processes, with the buildings and weather loaded once per worker.
-The result rows are assembled in sweep order before plotting and calculating elasticities.
-The peak-percentile sweep uses chunk threads and runs all caps on the same hourly demand.
-The nine impact-only sweeps share one demand calculation and evaluate impacts serially.
+The office density and lighting sweeps can evaluate points in separate processes.
+Cooling threshold, urban heat island scale and summer temperature use chunk threads.
+They compute solar and internal heat once per chunk and reuse them across the points of each sweep.
+The peak-percentile sweep runs all caps against the same hourly demand. The nine impact-only
+sweeps share one demand calculation and evaluate impacts serially.
 
 `snakemake --cores 4 sensitivity` uses four building-chunk threads by default. To try
 two concurrent sweep points with two chunk threads each:
@@ -159,9 +176,10 @@ two concurrent sweep points with two chunk threads each:
 uv run snakemake --cores 4 sensitivity --config sa_step_workers=2
 ```
 
-The rule divides its allocated threads between the requested processes and their chunk
-threads. It limits native numerical libraries to one thread per chunk. More processes
-increase the memory needed for the stock and time-series calculations.
+The rule passes its allocated threads as the total `--workers` budget. The runner divides
+that budget among concurrent steps and closes the process pool before the other sweeps.
+The remaining sweeps can use the full budget. The rule limits native numerical libraries
+to one thread per chunk.
 
 ### Four-slot layout trial
 

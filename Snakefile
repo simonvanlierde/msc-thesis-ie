@@ -710,7 +710,6 @@ rule sensitivity:
     threads: 4
     shell:
         """
-        chunk_workers=$(({threads} / {params.step_workers}))
         OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
           python -m scripts.run_sensitivity \
           --scenario SQ \
@@ -721,7 +720,7 @@ rule sensitivity:
           --weather-csv {input.weather} \
           --image-dir {output.figures} \
           --steps {params.steps} \
-          --workers "$chunk_workers" \
+          --workers {threads} \
           --step-workers {params.step_workers} \
           --output {output.summary} > {log} 2>&1
         """
