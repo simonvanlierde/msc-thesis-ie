@@ -651,11 +651,14 @@ rule scenario_overview_figure:
         script="docs/make_overview_figure.py",
     output:
         f"{FIGURES_DIR}/scenario_overview.png",
+    # A params entry, not {SUBSET}: shell strings cannot see module globals when workflow/cities.smk imports this rule.
+    params:
+        subset=SUBSET,
     log:
         f"{LOG_DIR}/scenario_overview_figure{SUBSET_SUFFIX}.log",
     shell:
         # Derive the input dir from a declared input rather than the global, so provenance stays accurate.
-        "python docs/make_overview_figure.py --input-dir $(dirname {input.csvs[0]}) --subset {SUBSET} --output {output} > {log} 2>&1"
+        "python docs/make_overview_figure.py --input-dir $(dirname {input.csvs[0]}) --subset {params.subset} --output {output} > {log} 2>&1"
 
 
 rule cooling_mix_sensitivity:
