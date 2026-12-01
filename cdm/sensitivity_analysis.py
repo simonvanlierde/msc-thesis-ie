@@ -673,11 +673,13 @@ def calculate_elasticity_for_SA_results(SA_results: pd.DataFrame) -> pd.DataFram
 
     Returns:
         pd.DataFrame: The DataFrame containing the elasticity of the cooling demand and environmental impacts with respect to the independent variable.
+            Rows where the index's percent change is not finite (row 0, and the row after an index value of 0) are NaN,
+            so a mean over the sweep skips them instead of counting a spurious 0.
     """
     # Determine the elasticity between the independent variable and the cooling demand and environmental impacts
-    SA_results_elasticity = (
-        SA_results.pct_change() / SA_results.index.to_series().pct_change().to_numpy()[:, np.newaxis]
-    )
+    index_change = SA_results.index.to_series().pct_change().to_numpy()
+    SA_results_elasticity = SA_results.pct_change() / index_change[:, np.newaxis]
+    SA_results_elasticity.loc[~np.isfinite(index_change)] = np.nan
 
     # Rename all the columns in SA_results_elasticity to remove impact units from the labels
     SA_results_elasticity.columns = [col.split("(")[0].strip() for col in SA_results_elasticity.columns]

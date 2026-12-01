@@ -284,3 +284,18 @@ def test_curated_impact_sweeps_reuse_demand(
     assert pool.call_count == 1
     for actual_sweep, expected_sweep in zip(actual, expected, strict=True):
         pd.testing.assert_frame_equal(actual_sweep, expected_sweep, check_exact=True)
+
+
+def test_elasticity_skips_rows_after_a_zero_index() -> None:
+    # A linear response y = 1 + x over a sweep from 0 has elasticity x / (1 + x) at every row; the row after
+    # x = 0 divides by an infinite index change and must not enter a mean as a spurious 0.
+    index = np.linspace(0, 100, 11)
+    sa_results = pd.DataFrame({"Electricity use (kWh/m2)": 1 + index}, index=index)
+
+    elasticity = calculate_elasticity_for_SA_results(sa_results)["Electricity use"]
+
+    assert elasticity.iloc[:2].isna().all()
+    expected = (sa_results.iloc[:, 0].pct_change() / pd.Series(index, index=index).pct_change()).iloc[2:]
+    # Same float operations on both sides; tolerance only covers the division order.
+    np.testing.assert_allclose(elasticity.iloc[2:], expected, rtol=1e-12, atol=0, strict=False)
+    assert elasticity.mean() == pytest.approx(expected.mean(), rel=1e-12)

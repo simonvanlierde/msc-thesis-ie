@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 from cdm import figures_sensitivity
-from cdm.figures_sensitivity import post_process_SA_results, select_reference_row
+from cdm.figures_sensitivity import post_process_SA_cooling_tech_mix, post_process_SA_results, select_reference_row
 
 
 def test_select_reference_row_skips_the_poisoned_zero_start_row() -> None:
@@ -78,3 +78,25 @@ def test_post_process_SA_results_reports_nonzero_elasticities_for_a_zero_start_s
 
     assert np.isfinite(elasticities).all()
     assert (elasticities.abs() > 0).all()
+
+
+@pytest.mark.filterwarnings("ignore:FigureCanvasAgg is non-interactive.*:UserWarning")
+def test_cooling_mix_mean_elasticity_skips_the_zero_share_row(tmp_path: Path) -> None:
+    """The mix sweep starts at a 0 % share; the row after it has no elasticity and must not pull the mean to 0."""
+    share = np.linspace(0, 100, 50)
+    response = 1 + share
+    sa_results = pd.DataFrame(
+        {
+            "Cooling energy demand (kWh/m2)": response,
+            "Electricity use (kWh/m2)": response,
+            "GHG emissions (kg CO2eq/m2)": response,
+            "Material use (kg/m2)": response,
+        },
+        index=share,
+    )
+
+    means = post_process_SA_cooling_tech_mix(sa_results, "ASHP", "GSHP", show_plots=False, image_dir=str(tmp_path))
+
+    # Linear response y = 1 + x: elasticity at each step is the ratio of percent changes over rows 2..49.
+    expected = (pd.Series(response).pct_change() / pd.Series(share).pct_change()).iloc[2:].mean()
+    assert means["mean"].to_numpy() == pytest.approx([expected] * 3, rel=1e-12)
