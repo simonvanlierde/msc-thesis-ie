@@ -190,9 +190,30 @@ def test_office_density_sweep_recomputes_only_offices(tmp_path: Path, monkeypatc
         [sensitivity_analysis.global_sensitivity_step(variable, value, parameters, static) for value in values],
         index=values,
     )
+    expected_frames = [
+        sensitivity_analysis.cooling_demand_from_static_parameters(
+            static,
+            {**parameters, variable: value},
+            static["building_type_parameters"],
+        )
+        for value in values
+    ]
     monkeypatch.setattr(thermodynamic, "MAX_CHUNK_CELLS", 2 * 8760)
-    with patch.object(thermodynamic, "calc_Q_solar_radiation", wraps=thermodynamic.calc_Q_solar_radiation) as solar:
+    with (
+        patch.object(thermodynamic, "calc_Q_solar_radiation", wraps=thermodynamic.calc_Q_solar_radiation) as solar,
+        patch.object(
+            sensitivity_analysis,
+            "global_sensitivity_step",
+            wraps=sensitivity_analysis.global_sensitivity_step,
+        ) as step,
+    ):
         actual = run_SA_for_variable_in_global_parameters(variable, 0.04, 0.2, parameters, static, 3)
+
+    # The impact sums round away a row permutation, so check the demand frame each point hands on.
+    for (args, _), expected in zip(step.call_args_list, expected_frames, strict=True):
+        frame = args[4]
+        columns = frame.columns.intersection(expected.columns)
+        pd.testing.assert_frame_equal(frame[columns], expected[columns], check_dtype=False)
 
     # Three residential buildings once plus two offices per point, two buildings per chunk.
     assert sum(len(args[0]) for args, _ in solar.call_args_list) == 3 + 2 * 3
