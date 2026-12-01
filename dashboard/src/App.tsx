@@ -140,7 +140,13 @@ export function App() {
   useEffect(() => {
     if (!ready || hashScrolled.current) return;
     hashScrolled.current = true;
-    const id = decodeURIComponent(window.location.hash.slice(1));
+    const raw = window.location.hash.slice(1);
+    let id = raw;
+    try {
+      id = decodeURIComponent(raw);
+    } catch {
+      // A malformed escape such as a lone "%" stays as typed rather than breaking the page.
+    }
     if (id) document.getElementById(id)?.scrollIntoView();
   }, [ready]);
 

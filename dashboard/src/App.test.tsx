@@ -41,3 +41,21 @@ it("shows only the error, with no section links, when the data fails; retry reco
   expect(screen.getByRole("navigation", { name: "Sections" })).toBeVisible();
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it("renders when the link's #hash is not valid percent-encoding", async () => {
+  vi.stubGlobal("fetch", (url: string) => {
+    const name = url.split("/").pop() as string;
+    return Promise.resolve(
+      name in bodies
+        ? ({ ok: true, status: 200, json: () => Promise.resolve(bodies[name]) } as Response)
+        : ({ ok: false, status: 404 } as Response),
+    );
+  });
+  window.history.replaceState(null, "", "/#100%");
+  try {
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: /choose the path/i })).toBeVisible();
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});

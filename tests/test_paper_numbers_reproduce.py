@@ -42,7 +42,7 @@ def test_snakemake_paper_numbers_matches_pinned_json(tmp_path: Path, subset: str
             REFERENCE_RESULTS_DIR / f"CDM_results_{scenario}_full.csv",
             tmp_path / f"CDM_results_{scenario}_{subset}.csv",
         )
-    output = tmp_path / "paper_numbers.json"
+    output = tmp_path / ("paper_numbers.json" if subset == "full" else f"paper_numbers_{subset}.json")
 
     # --nolock: a pipeline run in the same checkout must not block (or be blocked by) the test.
     # --drop-metadata: keep the test's run out of .snakemake's rerun records.

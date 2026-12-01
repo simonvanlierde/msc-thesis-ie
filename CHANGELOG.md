@@ -6,7 +6,7 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [1.1.0] - 2026-12-01
 
-To reuse raw data from an older checkout, see the archive note under Changed. The EP-Online label export downloads once more after the upgrade, because its rule no longer depends on `uv.lock`.
+To reuse raw data from an older checkout, see the archive note under Changed. The EP-Online label rule no longer depends on `uv.lock`. On an existing checkout, run `uv run snakemake --cleanup-metadata data/raw/ep_online/current/energy_labels.csv` once after the upgrade; otherwise Snakemake deletes the export, downloads it again and re-runs the model.
 
 Known issues, to be fixed in the next release: residences inside two overlapping building footprints count in both (about 0.6% of floor area), and 857 buildings with a roof below their ground level still add cooling demand (about 1.2% of status quo demand).
 
@@ -51,7 +51,7 @@ Known issues, to be fixed in the next release: residences inside two overlapping
 - Pipeline runs now become stale after script, helper or locked dependency changes.
 - Thermodynamic edits no longer rebuild unrelated building geodata.
 - Cooling-mix elasticities no longer average in the undefined first step of the sweep as zero, which biased them toward zero.
-- `paper_numbers`, `paper_figures` and `scenario_overview_figure` read the configured `building_subset` instead of always the full stock.
+- `paper_numbers`, `paper_figures` and `scenario_overview_figure` read the configured `building_subset` instead of always the full stock. A sample run writes `paper_numbers_sample.*` and `figures_sample/`, so it no longer overwrites the full-stock outputs.
 - A sample-based run reports the same building count as the full stock under growth scenarios.
 - A newer `uv.lock` no longer re-plans the EP-Online label download and the whole model after it.
 - Interrupted EP-Online and height-tile downloads leave no partial files, and `snakemake dashboard_data` no longer deletes the committed dashboard data when a build script fails.

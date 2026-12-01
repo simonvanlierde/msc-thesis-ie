@@ -141,7 +141,7 @@ PAGE_LITERALS = {
     "grid_g_per_kWh": 262,  # "2025 Dutch grid (262 g CO₂-eq/kWh)"
     "weather_years": (2021, 2025),  # "2021-2025 KNMI weather"
     "seer_range": (2.5, 7.5),  # "2.5-7.5" SEER today
-    "technologies": 6,  # "6 active cooling technologies"
+    "technologies": 6,  # "six active cooling technologies"
     "capacity_percentile": 98,  # "sized to cover 98% of cooling hours"
 }
 # From the CSV columns scenarios.json does not carry; checked only when building.
@@ -202,6 +202,30 @@ def check_page_literals(data: dict, params_dir: Path) -> None:
     assert not wrong, f"page text out of date (shown, computed): {wrong}"
 
 
+PAGE_SOURCES = [REPO / "dashboard" / "src" / "components" / name for name in ("TodayHero.tsx", "HowItWorks.tsx")]
+
+
+def _as_shown(key: str, value: object) -> str:
+    """How the page writes a PAGE_LITERALS value."""
+    if isinstance(value, tuple):
+        return f"{value[0]:g}\N{EN DASH}{value[1]:g}"
+    if key == "unmet_demand_GWh":
+        return f"{value} GWh"
+    if key == "grid_g_per_kWh":
+        return f"{value} g"
+    if key == "technologies":
+        # The page spells the count out.
+        return f"{'six' if value == 6 else value} active cooling technologies"
+    return f"{value}%"
+
+
+def check_page_text() -> None:
+    """Every PAGE_LITERALS value must still appear in the page source, so the two cannot drift."""
+    text = "".join(path.read_text() for path in PAGE_SOURCES)
+    missing = {k: _as_shown(k, v) for k, v in PAGE_LITERALS.items() if _as_shown(k, v) not in text}
+    assert not missing, f"page source no longer shows: {missing}"
+
+
 def check_stock_literals(src_dir: Path) -> None:
     """Recompute STOCK_LITERALS from the SQ result CSV (columns scenarios.json leaves out)."""
     with (src_dir / "CDM_results_SQ_full.csv").open() as fh:
@@ -252,6 +276,7 @@ if __name__ == "__main__":
     ap.add_argument("--check", action="store_true", help="only self-check the existing --out JSON")
     args = ap.parse_args()
 
+    check_page_text()
     if args.check:
         self_check(json.loads(args.out.read_text()), args.parameters_dir)
         raise SystemExit(0)
