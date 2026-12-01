@@ -66,7 +66,7 @@ Interactive notebook runs use `results/` unless you set the `RESULTS_DIR` enviro
 It rejects other windows before modelling; use the scripted model stages for profiles such as the 2020 smoke run.
 
 Set `sa_steps=N` in the Snakemake config for a coarser one-at-a-time sweep. Set
-`sa_step_workers=2` to split the four slots between two independent model runs. The
+`sa_step_workers=2` to split the four slots between two office-density points. The
 [workload notes](sensitivity-workload.md) describe the worker budget and Morris bounds.
 
 ## City and weather window

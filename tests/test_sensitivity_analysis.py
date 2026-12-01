@@ -169,8 +169,39 @@ def test_weather_sweeps_reuse_solar_and_internal_flows(
     pd.testing.assert_frame_equal(actual, reference, check_exact=True)
 
 
-@pytest.mark.parametrize("variable", sorted(sensitivity_analysis.WEATHER_SWEEP_PARAMETERS))
-def test_weather_sweeps_reject_empty_stock(variable: str, two_building_static_parameters: dict) -> None:
+def test_lighting_sweep_reuses_exterior_heat_flows(
+    two_building_static_parameters: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    static = two_building_static_parameters
+    static["workers"] = 1
+    monkeypatch.setattr(thermodynamic, "MAX_CHUNK_CELLS", 8760)
+    parameters = static["global_parameters"]
+    variable = sensitivity_analysis.LIGHTING_SWEEP_PARAMETER
+    values = np.linspace(0.5, 25, 4)
+    reference = pd.DataFrame(
+        [sensitivity_analysis.global_sensitivity_step(variable, value, parameters, static) for value in values],
+        index=values,
+    )
+    with (
+        patch.object(thermodynamic, "calc_Q_transmission", wraps=thermodynamic.calc_Q_transmission) as transmission,
+        patch.object(thermodynamic, "calc_Q_infiltration", wraps=thermodynamic.calc_Q_infiltration) as infiltration,
+        patch.object(thermodynamic, "calc_Q_ventilation", wraps=thermodynamic.calc_Q_ventilation) as ventilation,
+        patch.object(thermodynamic, "calc_Q_solar_radiation", wraps=thermodynamic.calc_Q_solar_radiation) as solar,
+        patch.object(thermodynamic, "calc_Q_internal_heat", wraps=thermodynamic.calc_Q_internal_heat) as internal,
+    ):
+        actual = run_SA_for_variable_in_global_parameters(variable, 0.5, 25, parameters, static, len(values))
+
+    assert transmission.call_count == infiltration.call_count == ventilation.call_count == solar.call_count == 2
+    assert internal.call_count == 2 * len(values)
+    pd.testing.assert_frame_equal(actual, reference, check_exact=True)
+
+
+@pytest.mark.parametrize(
+    "variable",
+    sorted(sensitivity_analysis.WEATHER_SWEEP_PARAMETERS | {sensitivity_analysis.LIGHTING_SWEEP_PARAMETER}),
+)
+def test_heat_flow_sweeps_reject_empty_stock(variable: str, two_building_static_parameters: dict) -> None:
     static = two_building_static_parameters
     static["buildings"] = static["buildings"].iloc[:0]
     with pytest.raises(ValueError, match="requires at least one building"):

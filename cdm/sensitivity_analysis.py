@@ -20,6 +20,7 @@ from cdm.thermodynamic import (
     FLOW_DTYPE,
     calc_cooling_demand_metrics_for_df,
     iter_cooling_demand_by_cap,
+    iter_lighting_sweep_demand,
     iter_weather_sweep_demand,
 )
 from cdm.time_series import add_seasonal_temperature_boosts, create_time_series
@@ -35,6 +36,7 @@ IMPACT_ONLY_GLOBAL_PARAMETERS = frozenset(
     },
 )
 PEAK_COOLING_CAP_PARAMETER = "peak_cooling_percentile_cap"
+LIGHTING_SWEEP_PARAMETER = "int_heat_gain_light_W_m2"
 WEATHER_SWEEP_PARAMETERS = frozenset({"T_thresh_C", "uhi_scale", "delta_T_summer_C"})
 
 
@@ -298,7 +300,7 @@ def _sweep_temperature_delta(
     return (temperature - parameters["T_thresh_C"]).astype(FLOW_DTYPE)
 
 
-def _run_weather_sweep(
+def _run_heat_flow_sweep(
     variable: str,
     values: np.ndarray,
     global_parameters: dict[str, float],
@@ -307,12 +309,15 @@ def _run_weather_sweep(
     if not values.size:
         return pd.DataFrame(index=values)
     buildings, time_series = _prepare_static_cooling_demand(static_parameters, global_parameters)
-    points = []
-    for value in values:
-        parameters = {**global_parameters, variable: value}
-        points.append((parameters, _sweep_temperature_delta(variable, parameters, time_series)))
-
-    metrics_by_point = iter_weather_sweep_demand(buildings, time_series, points, static_parameters.get("workers"))
+    points = [{**global_parameters, variable: value} for value in values]
+    workers = static_parameters.get("workers")
+    if variable == LIGHTING_SWEEP_PARAMETER:
+        metrics_by_point = iter_lighting_sweep_demand(buildings, time_series, points, workers)
+    else:
+        weather_points = [
+            (parameters, _sweep_temperature_delta(variable, parameters, time_series)) for parameters in points
+        ]
+        metrics_by_point = iter_weather_sweep_demand(buildings, time_series, weather_points, workers)
     return pd.DataFrame(
         [
             global_sensitivity_step(
@@ -357,8 +362,8 @@ def run_SA_for_variable_in_global_parameters(
     variable_range = np.linspace(variable_start, variable_end, calculation_steps)
     if variable_name == PEAK_COOLING_CAP_PARAMETER:
         return _run_percentile_sweep(variable_range, global_parameters, static_parameters)
-    if variable_name in WEATHER_SWEEP_PARAMETERS:
-        return _run_weather_sweep(variable_name, variable_range, global_parameters, static_parameters)
+    if variable_name == LIGHTING_SWEEP_PARAMETER or variable_name in WEATHER_SWEEP_PARAMETERS:
+        return _run_heat_flow_sweep(variable_name, variable_range, global_parameters, static_parameters)
 
     # Define the DataFrame to which the results should be added
     df_variable_results = pd.DataFrame(index=variable_range)

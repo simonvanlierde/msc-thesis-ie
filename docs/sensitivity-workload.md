@@ -14,16 +14,18 @@ on the full stock (64,393 eligible buildings), the status-quo scenario and the 2
 (43,800 hours). Each point evaluates environmental impacts. The sweeps share the heat balance
 where their inputs allow it.
 
-| Group | Sweeps | Heat-balance passes over the stock |
-| --- | --- | ---: |
-| Global parameters that change the heat balance | People density, lighting, cooling threshold, urban heat island, summer temperature | 5 × 21 = 105 |
-| Peak cooling percentile cap | 21 reported points, 20 distinct integer caps | 1 |
-| Impact-only parameters | Four global factors, four technology parameters, and market penetration | 1 |
+| Sweeps | Stock-wide demand evaluations | Work reused across points |
+| --- | ---: | --- |
+| Cooling threshold, urban heat island, summer temperature | 3 × 21 | Solar and internal heat |
+| Lighting | 21 | Transmission, infiltration, ventilation and solar heat |
+| Office density | 21 | |
+| Peak cooling percentile cap | 1 | Hourly demand and sorted building-years across 20 distinct caps |
+| Four global impact factors, four technology parameters, and market penetration | 1 | Entire demand stage |
 
-The current run makes 107 heat-balance passes. It previously made 135 after PR #93 and 215 before it.
+These evaluations previously numbered 135 after PR #93 and 215 before it.
 
 PR #81 profiled `T_thresh_C` and `SEER` with three steps, one weather year (8,760 hours).
-That covered one analysis from the first group and one from the third.
+That covered the cooling-threshold sweep and one technology parameter.
 It did not cover the 5-year window, the four impact-only sweeps or the market-penetration sweep.
 It also did not cover the post-processing.
 
@@ -163,7 +165,9 @@ runs per version. The scalar metric vectors matched exactly.
 
 ## Parallel sweep steps
 
-The office density and lighting sweeps can evaluate points in separate processes.
+The office density sweep can evaluate points in separate processes.
+The lighting sweep reuses transmission, infiltration, ventilation and solar heat within each
+chunk, recalculating internal heat and the demand metrics for each lighting value.
 Cooling threshold, urban heat island scale and summer temperature use chunk threads.
 They compute solar and internal heat once per chunk and reuse them across the points of each sweep.
 The peak-percentile sweep runs all caps against the same hourly demand. The nine impact-only

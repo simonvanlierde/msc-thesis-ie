@@ -29,7 +29,7 @@ def test_only_independent_sweep_points_share_the_thread_budget() -> None:
 
     pool.assert_called_once_with({"workers": 1}, 4)
     assert static["workers"] == 4
-    assert list(results) == ["people_density_office", "int_heat_gain_light_W_m2"]
+    assert list(results) == ["people_density_office"]
 
 
 def test_global_reference_values_pull_from_scenarios() -> None:

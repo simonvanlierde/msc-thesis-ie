@@ -28,6 +28,7 @@ from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
 from cdm.sensitivity_analysis import (
     IMPACT_ONLY_GLOBAL_PARAMETERS,
+    LIGHTING_SWEEP_PARAMETER,
     PEAK_COOLING_CAP_PARAMETER,
     WEATHER_SWEEP_PARAMETERS,
     cooling_demand_from_static_parameters,
@@ -63,7 +64,7 @@ SA_SPECS: list[SASpec] = [
     # closest to the reference, and the first row of a sweep is always NaN (pct_change)
     SASpec("carbon_intensity_EoL_kgCO2eq_kg", "global", 0, 3, "end-of-life carbon intensity", "kgCO2eq/kg"),
     SASpec("people_density_office", "global", 0.04, 0.2, "office people density", "people/m2"),
-    SASpec("int_heat_gain_light_W_m2", "global", 0.5, 25, "lighting internal heat gain", "W/m2"),
+    SASpec(LIGHTING_SWEEP_PARAMETER, "global", 0.5, 25, "lighting internal heat gain", "W/m2"),
     SASpec("T_thresh_C", "global", 15, 30, "cooling threshold temperature", "degC"),
     # brackets the 1.0 reference; 0 = no UHI, 3 = triple every building's ceiling
     SASpec("uhi_scale", "global", 0, 3, "UHI scale factor", "x reference"),
@@ -171,7 +172,11 @@ def _run_independent_sweeps(
 ) -> dict[str, pd.DataFrame]:
     if step_workers == 1:
         return {}
-    parent_sweeps = IMPACT_ONLY_GLOBAL_PARAMETERS | WEATHER_SWEEP_PARAMETERS | {PEAK_COOLING_CAP_PARAMETER}
+    parent_sweeps = (
+        IMPACT_ONLY_GLOBAL_PARAMETERS
+        | WEATHER_SWEEP_PARAMETERS
+        | {PEAK_COOLING_CAP_PARAMETER, LIGHTING_SWEEP_PARAMETER}
+    )
     workers_per_step = static_parameters["workers"] // step_workers
     with _global_sensitivity_pool({**static_parameters, "workers": workers_per_step}, step_workers) as pool:
         return {
