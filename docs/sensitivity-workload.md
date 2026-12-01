@@ -170,6 +170,28 @@ layout finished about 4% sooner and used about 1.9 times the memory of the
 one-process layout. Given the variation in host load and the extra memory,
 the default remains one process with four chunk threads.
 
+### Full-stock timings
+
+The full archived comparison used the same 64,393 buildings and weather as the
+layout trial. It evaluated all 15 sweeps at 21 points each.
+
+| Archived run | Wall time | Peak sampled RSS | One-minute host load, start to end |
+| --- | ---: | ---: | ---: |
+| One process, four chunk threads | 43 min 14 s | 1.33 GiB | 12.6 to 11.7 |
+| Four processes, one chunk thread each | 41 min 55 s | 2.81 GiB | 11.7 to 1.70 |
+| Morris, 16 trajectories | 17 min 57 s | 1.34 GiB | 1.70 to 4.69 |
+
+All 15 sweep summaries agreed to a relative and absolute tolerance of
+`1e-12`. The six demand-dependent sweep progress bars took 40 min 21 s in the
+one-process run and 36 min 42 s in the four-process run. Time outside those
+bars increased from 2 min 53 s to 5 min 13 s. This includes the other sweeps,
+plotting and process setup. The comparison used one run per layout on a shared
+host. Keep one process with four chunk threads as the default.
+
+The live workflow used the rebuilt stock of 64,310 buildings and the 2021–2025
+KNMI weather. The default sweep took 36 min 53 s and Morris took 18 min 3 s.
+The runs produced 15 sweep summaries and 20 finite Morris index rows.
+
 ## Morris screening
 
 `uv run snakemake --cores 4 sensitivity_morris` screens four independently varied
