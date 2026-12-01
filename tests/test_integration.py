@@ -27,13 +27,17 @@ import requests
 from cdm.aggregation import aggregate_results
 from cdm.hourly import summarize_hourly_flows
 from cdm.parameters import add_parameters_to_buildings
-from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
+from cdm.readers import (
+    PARAMETER_DIR,
+    PARAMETERS_TOML,
+    read_buildings,
+    read_global_parameters,
+    read_parameter_specific_data,
+)
 from cdm.sensitivity_analysis import run_CDM_model_for_SA, run_cooling_demand_stage, run_impact_stage
 from cdm.thermodynamic import calc_cooling_demand_metrics_for_df
 from cdm.time_series import create_time_series, get_raw_weather_data
 
-PARAMETER_DIR = Path("data/input/parameters")
-PARAMETERS_TOML = PARAMETER_DIR / "parameters.toml"
 SCENARIO = "SQ"
 # The committed backup weather file covers these years. The test pins the weather window to it so it stays
 # reproducible (and the goldens valid) even when the SQ scenario's production weather years change.

@@ -8,14 +8,11 @@ from __future__ import annotations
 import csv
 import json
 import tomllib
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import geopandas as gpd
 
 from cdm.constants import REQUIRED_GLOBAL_PARAMETERS
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 # The stock we model: in-use residential and office buildings with a known energy label.
 # Handed to GDAL as an attribute filter so the ~60% of rows we would immediately drop are
@@ -25,6 +22,24 @@ BUILDING_ROW_FILTER = (
     "AND energy_label IS NOT NULL "
     "AND end_use IN ('woonfunctie', 'kantoorfunctie', 'residential', 'office')"
 )
+
+
+# Relative to the repository root, where the scripts and the Snakefile run.
+PARAMETER_DIR = Path("data/input/parameters")
+PARAMETERS_TOML = PARAMETER_DIR / "parameters.toml"
+PARAMETER_TABLES = {
+    kind: PARAMETER_DIR / f"parameters_{kind}.csv" for kind in ("building_type", "energy_class", "cooling_technology")
+}
+SOLAR_FRACTIONS_CSV = PARAMETER_DIR / "multidirectional_solar_radiation_fractions.csv"
+PRESENCE_LOAD_FACTORS_CSV = PARAMETER_DIR / "presence_load_factors.csv"
+
+
+def load_parameters(scenario: str) -> dict:
+    """Load the global parameters and the per-group parameter tables for a scenario."""
+    return {
+        "global": read_global_parameters(PARAMETERS_TOML, scenario),
+        **{kind: read_parameter_specific_data(path, scenario) for kind, path in PARAMETER_TABLES.items()},
+    }
 
 
 def read_buildings(buildings_path: Path, layer_name: str = "BAG_buildings") -> gpd.GeoDataFrame:

@@ -15,7 +15,7 @@ import requests
 
 from cdm import sensitivity_analysis, thermodynamic
 from cdm.parameters import add_parameters_to_buildings
-from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
+from cdm.readers import PRESENCE_LOAD_FACTORS_CSV, SOLAR_FRACTIONS_CSV, load_parameters, read_buildings
 from cdm.sensitivity_analysis import (
     IMPACT_ONLY_GLOBAL_PARAMETERS,
     calculate_elasticity_for_SA_results,
@@ -26,12 +26,7 @@ from cdm.sensitivity_analysis import (
 from cdm.time_series import get_raw_weather_data
 from scripts import run_cooling_mix_sensitivity as mix_runner
 from scripts import run_sensitivity as sensitivity_runner
-from scripts.run_sensitivity import (
-    PARAMETER_DIR,
-    PARAMETERS_TOML,
-    _run_sa,
-    build_static_parameters,
-)
+from scripts.run_sensitivity import _run_sa, build_static_parameters
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -86,9 +81,7 @@ def _fixture_static_parameters(tmp_path: Path, stock: gpd.GeoDataFrame) -> dict:
     stock["energy_label_int"] = 1
     source = tmp_path / "stock.gpkg"
     stock.to_file(source, layer="BAG_buildings_full", driver="GPKG")
-    params: dict = {"global": read_global_parameters(PARAMETERS_TOML, "SQ")}
-    for kind in ("building_type", "energy_class", "cooling_technology"):
-        params[kind] = read_parameter_specific_data(PARAMETER_DIR / f"parameters_{kind}.csv", "SQ")
+    params = load_parameters("SQ")
     params["global"]["weather_data_start_year"] = params["global"]["weather_data_end_year"] = 2022
     with patch("requests.post", side_effect=requests.exceptions.Timeout), warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
@@ -97,8 +90,8 @@ def _fixture_static_parameters(tmp_path: Path, stock: gpd.GeoDataFrame) -> dict:
         read_buildings(source, "BAG_buildings_full"),
         weather,
         params,
-        str(PARAMETER_DIR / "multidirectional_solar_radiation_fractions.csv"),
-        str(PARAMETER_DIR / "presence_load_factors.csv"),
+        str(SOLAR_FRACTIONS_CSV),
+        str(PRESENCE_LOAD_FACTORS_CSV),
     )
 
 

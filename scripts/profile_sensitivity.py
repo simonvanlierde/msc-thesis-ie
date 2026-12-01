@@ -19,11 +19,11 @@ from unittest.mock import patch
 import requests
 
 from cdm.parameters import add_parameters_to_buildings
-from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
+from cdm.readers import PRESENCE_LOAD_FACTORS_CSV, SOLAR_FRACTIONS_CSV, load_parameters, read_buildings
 from cdm.sensitivity_analysis import sweep_points
 from cdm.time_series import get_raw_weather_data
 from scripts.build_dataset_release import build_release
-from scripts.run_sensitivity import PARAMETER_DIR, PARAMETERS_TOML, SA_SPECS, _run_sa, build_static_parameters
+from scripts.run_sensitivity import SA_SPECS, _run_sa, build_static_parameters
 
 # The committed weather backup (data/input/parameters/raw_weather_data_2018_2022_HvH.csv, see
 # cdm/time_series.py) covers 2018-2022; the profile runs offline, so the window must fit in it.
@@ -59,9 +59,7 @@ def sensitivity(
     if buildings.empty:
         msg = "no modelled buildings remain after filtering"
         raise ValueError(msg)
-    params: dict = {"global": read_global_parameters(PARAMETERS_TOML, "SQ")}
-    for kind in ("building_type", "energy_class", "cooling_technology"):
-        params[kind] = read_parameter_specific_data(PARAMETER_DIR / f"parameters_{kind}.csv", "SQ")
+    params = load_parameters("SQ")
     params["global"]["weather_data_end_year"] = BACKUP_END_YEAR
     params["global"]["weather_data_start_year"] = BACKUP_END_YEAR - weather_years + 1
     # Exercise the production backup conversion without contacting KNMI.
@@ -72,8 +70,8 @@ def sensitivity(
         buildings,
         weather,
         params,
-        str(PARAMETER_DIR / "multidirectional_solar_radiation_fractions.csv"),
-        str(PARAMETER_DIR / "presence_load_factors.csv"),
+        str(SOLAR_FRACTIONS_CSV),
+        str(PRESENCE_LOAD_FACTORS_CSV),
     )
     # Progress threads distort the call profile and are not useful in batch output.
     spec = next(candidate for candidate in SA_SPECS if candidate.variable_name == variable)

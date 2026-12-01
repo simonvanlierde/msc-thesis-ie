@@ -24,11 +24,11 @@ import requests  # noqa: E402
 from shapely.geometry import Point  # noqa: E402
 
 from cdm.parameters import add_parameters_to_buildings  # noqa: E402
-from cdm.readers import read_global_parameters, read_parameter_specific_data  # noqa: E402
+from cdm.readers import PRESENCE_LOAD_FACTORS_CSV, SOLAR_FRACTIONS_CSV, load_parameters  # noqa: E402
 from cdm.sensitivity_analysis import run_impact_stage  # noqa: E402
 from cdm.thermodynamic import calc_cooling_demand_metrics_for_df  # noqa: E402
 from cdm.time_series import create_time_series, get_raw_weather_data  # noqa: E402
-from tests.test_integration import PARAMETER_DIR, PARAMETERS_TOML, SCENARIO, make_synthetic_stock  # noqa: E402
+from tests.test_integration import SCENARIO, make_synthetic_stock  # noqa: E402
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,7 +43,8 @@ WEATHER_YEAR = 2022  # One year of the backup file (2018-2022)
 @pytest.fixture(scope="session")
 def inputs() -> dict:
     """The real SQ parameters, file paths and backup weather, as the pipeline stages take them."""
-    global_parameters = read_global_parameters(PARAMETERS_TOML, SCENARIO)
+    parameters = load_parameters(SCENARIO)
+    global_parameters = parameters["global"]
     global_parameters["weather_data_start_year"] = global_parameters["weather_data_end_year"] = WEATHER_YEAR
 
     def offline(*_args: object, **_kwargs: object) -> None:
@@ -57,21 +58,12 @@ def inputs() -> dict:
 
     return {
         "global_parameters": global_parameters,
-        "building_type_parameters": read_parameter_specific_data(
-            PARAMETER_DIR / "parameters_building_type.csv",
-            SCENARIO,
-        ),
-        "energy_class_parameters": read_parameter_specific_data(
-            PARAMETER_DIR / "parameters_energy_class.csv",
-            SCENARIO,
-        ),
-        "cooling_technology_parameters": read_parameter_specific_data(
-            PARAMETER_DIR / "parameters_cooling_technology.csv",
-            SCENARIO,
-        ),
+        "building_type_parameters": parameters["building_type"],
+        "energy_class_parameters": parameters["energy_class"],
+        "cooling_technology_parameters": parameters["cooling_technology"],
         "raw_weather_data": raw_weather_data,
-        "solar_fractions_path": str(PARAMETER_DIR / "multidirectional_solar_radiation_fractions.csv"),
-        "presence_load_factors_path": str(PARAMETER_DIR / "presence_load_factors.csv"),
+        "solar_fractions_path": str(SOLAR_FRACTIONS_CSV),
+        "presence_load_factors_path": str(PRESENCE_LOAD_FACTORS_CSV),
     }
 
 
