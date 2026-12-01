@@ -19,6 +19,7 @@ mpl.use("Agg")  # post_process_SA_cooling_tech_mix always writes figures; run he
 
 import pandas as pd
 
+from cdm.constants import SCENARIOS
 from cdm.figures_sensitivity import post_process_SA_cooling_tech_mix
 from cdm.readers import (
     read_buildings,
@@ -91,7 +92,7 @@ def build_elasticities_table(
 def main() -> None:
     """Regenerate the cooling-technology-mix elasticities table."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("--scenario", default="SQ")
+    parser.add_argument("--scenario", choices=SCENARIOS, default="SQ")
     parser.add_argument("--buildings", required=True)
     parser.add_argument("--buildings-layer", required=True)
     parser.add_argument("--solar-fractions", required=True)

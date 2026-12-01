@@ -225,7 +225,7 @@ def _run_sa(
 def main() -> None:
     """Run every SA in SA_SPECS, save a figure per SA, and write the elasticity summary table."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("--scenario", default="SQ")
+    parser.add_argument("--scenario", choices=SCENARIOS, default="SQ")
     parser.add_argument("--buildings", required=True)
     parser.add_argument("--buildings-layer", required=True)
     parser.add_argument("--solar-fractions", required=True)

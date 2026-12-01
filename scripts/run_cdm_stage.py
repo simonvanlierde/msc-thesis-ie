@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from cdm.aggregation import aggregate_results
-from cdm.constants import PARAMETER_COLUMNS_TO_DROP_AFTER_CALCULATIONS
+from cdm.constants import PARAMETER_COLUMNS_TO_DROP_AFTER_CALCULATIONS, SCENARIOS
 from cdm.environmental import (
     calculate_environmental_impacts_from_cooling_demand,
     calculate_environmental_parameters_for_cooling_technologies,
@@ -128,7 +128,7 @@ def parse_args() -> argparse.Namespace:
     subparsers = parser.add_subparsers(dest="stage", required=True)
 
     cooling = subparsers.add_parser("cooling-demand")
-    cooling.add_argument("--scenario", required=True)
+    cooling.add_argument("--scenario", choices=SCENARIOS, required=True)
     cooling.add_argument("--buildings", required=True)
     cooling.add_argument("--buildings-layer", required=True)
     cooling.add_argument("--solar-fractions", required=True)
@@ -144,7 +144,7 @@ def parse_args() -> argparse.Namespace:
     cooling.set_defaults(func=run_cooling_demand)
 
     lca = subparsers.add_parser("lca")
-    lca.add_argument("--scenario", required=True)
+    lca.add_argument("--scenario", choices=SCENARIOS, required=True)
     lca.add_argument("--cooling-demand", required=True)
     lca.add_argument("--cooling-demand-layer", required=True)
     lca.add_argument("--geodata-output", required=True)
