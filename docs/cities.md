@@ -72,8 +72,25 @@ uv run snakemake --profile profiles/slurm --dry-run
 
 CI runs this dry run on every push. Nothing has been submitted to Snellius yet.
 
+SURF does not document whether compute nodes can reach the internet, and every download in the
+plan runs as a Slurm job. Before the first run, check from the login node:
+
+```bash
+srun -p genoa -t 00:05:00 curl -sSI https://api.pdok.nl
+```
+
+If that fails, run the downloads on the login node first, then submit the rest:
+
+```bash
+uv run snakemake --snakefile workflow/cities.smk --cores 2 downloads
+uv run snakemake --profile profiles/slurm
+```
+
+`downloads` holds every rule that reaches PDOK, KNMI, EP-Online or 4TU. SURF stops CPU-heavy
+processes on login nodes after 15 minutes; if that stops a download, run the command again.
+
 The offline tests resolve every city DAG. They check separate output roots, exact Habib members,
-one national label provider, unchanged Hague paths and the Slurm profile. A synthetic archive
+one national label provider, unchanged Hague paths, the Slurm profile and the `downloads` target. A synthetic archive
 also checks that each extraction job writes the correct raster:
 
 ```bash

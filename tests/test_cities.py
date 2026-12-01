@@ -160,3 +160,26 @@ def test_slurm_profile_resolves_three_cities(workflow: Path, extra_env: dict[str
         assert resource in output
     if not extra_env:
         assert "slurm_account" not in output
+
+
+def _planned_rules(output: str) -> set[str]:
+    """Rule names from a dry run's job stats, without the city prefix."""
+    table = output.split("Job stats:", 1)[1].split("total", 1)[0]
+    names = {line.split()[0] for line in table.splitlines()[3:] if line.strip()}
+    return {name.removeprefix(f"{city}_") for name in names for city in CITIES if name.startswith(f"{city}_")} | {
+        name for name in names if not name.startswith(tuple(f"{city}_" for city in CITIES))
+    }
+
+
+def _network_rules() -> set[str]:
+    """Snakefile rules that reach the network: they retry on network errors or fetch through sourceledger."""
+    blocks = (ROOT / "Snakefile").read_text().split("\nrule ")[1:]
+    return {block.split(":", 1)[0] for block in blocks if "NETWORK_RETRIES" in block or "sourceledger=1" in block}
+
+
+def test_downloads_target_holds_every_network_rule_and_nothing_else(workflow: Path) -> None:
+    network = _network_rules()
+    everything = _planned_rules(_run(workflow, "workflow/cities.smk", "--dry-run"))
+    downloads = _planned_rules(_run(workflow, "workflow/cities.smk", "--dry-run", "downloads")) - {"downloads"}
+    assert downloads <= network, downloads - network
+    assert everything & network <= downloads, (everything & network) - downloads

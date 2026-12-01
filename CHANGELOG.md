@@ -6,7 +6,7 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- `workflow/cities.smk` runs every municipality listed in `config/cities.yaml`, now Oegstgeest, Voorschoten and Lisse, and a Slurm profile for Snellius (`profiles/slurm`). CI checks the three-city plan with `snakemake --profile profiles/slurm --dry-run`. See [the multi-city guide](docs/cities.md).
+- `workflow/cities.smk` runs every municipality listed in `config/cities.yaml`, now Oegstgeest, Voorschoten and Lisse, and a Slurm profile for Snellius (`profiles/slurm`). CI checks the three-city plan with `snakemake --profile profiles/slurm --dry-run`. The `downloads` target runs only the network jobs, for compute nodes without internet access. See [the multi-city guide](docs/cities.md).
 
 ### Changed
 

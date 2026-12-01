@@ -34,12 +34,26 @@ HABIB_ARCHIVE = "data/raw/habib-uhi"
 wildcard_constraints:
     city="|".join(CITIES)
 
-localrules: all
+localrules: all, downloads
 
 
 rule all:
     input:
         lambda wildcards: [path for city in CITIES for path in getattr(rules, f"{city}_all").input],
+
+
+# Every network input, so the downloads can run on a login node when compute nodes cannot
+# reach PDOK, KNMI, EP-Online or 4TU (docs/cities.md, "Run on Snellius").
+DOWNLOAD_RULES = ("fetch_city_boundary", "fetch_bag_residences", "download_pdok_3d_height_tiles", "fetch_weather")
+
+
+rule downloads:
+    input:
+        HABIB_ARCHIVE,
+        lambda wildcards: rules.provide_ep_online_energy_labels.output,
+        lambda wildcards: [
+            path for city in CITIES for name in DOWNLOAD_RULES for path in getattr(rules, f"{city}_{name}").output
+        ],
 
 
 # Notebook and paper targets embed Hague-specific paths or interpretation. Keep them out
