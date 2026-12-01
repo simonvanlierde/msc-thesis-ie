@@ -626,6 +626,11 @@ def calc_cooling_demand_metrics_for_df(
     Returns:
         pd.DataFrame: The DataFrame containing the cooling demand metrics for each building row.
     """
+    if df_buildings.empty:
+        # pd.concat over zero chunks would fail with the unhelpful "No objects to concatenate".
+        msg = "No buildings to calculate cooling demand for: the building frame is empty."
+        raise ValueError(msg)
+
     metrics = pd.concat(
         _map_building_chunks(
             df_buildings,
@@ -686,6 +691,9 @@ def iter_cooling_demand_by_cap(
     workers: int | None = None,
 ) -> Iterator[tuple[int, pd.DataFrame]]:
     """Yield metrics in cap order, sharing the heat balance and annual sort within each chunk."""
+    if buildings.empty:
+        msg = "A percentile-cap sweep requires at least one building."
+        raise ValueError(msg)
     ascending_caps = sorted(set(caps))
     if not ascending_caps or ascending_caps[0] < 0 or ascending_caps[-1] > _PERCENTILE_SCALE:
         msg = "Cooling demand requires at least one percentile cap in the range [0, 100]."

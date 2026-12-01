@@ -189,7 +189,7 @@ const card = `<!doctype html><meta charset="utf-8"><style>
        letter-spacing: -0.02em; margin: 0; text-wrap: balance }
   em { font-style: normal; color: #256abf }
   .what { font-size: 38px; line-height: 1.2; color: #3d3c3a; margin: 36px 0 0 }
-  .url { font-size: 30px; line-height: 1.2; color: #52514e; margin: 10px 0 0 }
+  .url { font-size: 26px; line-height: 1.2; color: #52514e; margin: 10px 0 0 }
   .band { flex: 0 0 150px; display: block; width: 1200px; height: 150px }
   .band svg { display: block }
 </style>
@@ -197,7 +197,7 @@ const card = `<!doctype html><meta charset="utf-8"><style>
   <div class="top">
     <h1>Offices make up <em>${area}</em> of the floor area but cause <em>${ghg}</em> of cooling emissions.</h1>
     <p class="what">Cooling demand and emissions in The Hague</p>
-    <p class="url">simonvanlierde.com/msc-thesis-ie</p>
+    <p class="url">simonvanlierde.com/msc-thesis-ie<br>By Simon van Lierde</p>
   </div>
   <div class="band">${heatBand(heatGrid(temporal), 1200, 150)}</div>
 </body>`;

@@ -1,12 +1,11 @@
 # Reproducible pipeline
 
-The analysis in the notebooks is also a [Snakemake](https://snakemake.readthedocs.io/) workflow of
-27 rules. It calls the same model code in `cdm/` and does not reimplement the science.
+The analysis in the notebooks is also a [Snakemake](https://snakemake.readthedocs.io/) workflow. It calls the same model code in `cdm/` and does not reimplement the science.
 
 ![Snakemake workflow DAG](pipeline_dag.svg)
 
 ```bash
-uv sync                                                  # once
+uv sync --locked                                         # once
 uv run snakemake --cores all                               # scenario results + overview figure
 uv run snakemake --configfile config/smoke.yaml --cores all  # fast end-to-end check (minutes), under results/smoke/
 ```
@@ -37,9 +36,10 @@ These targets are heavy, so I kept them out of the default `all` target:
 
 ```bash
 # Journal-paper figures (F1, F2, F5) and the manuscript numbers (results/paper_numbers.json).
+# With building_subset: sample these go to results/figures_sample/ and results/paper_numbers_sample.*.
 uv run snakemake --cores all paper
 
-# One-at-a-time sensitivity analysis of the SQ scenario (21 steps per parameter).
+# One-at-a-time sensitivity analysis of the SQ scenario (21 steps per parameter; the cap sweep runs 20 whole percentiles).
 uv run snakemake --cores 4 sensitivity
 
 # Morris screening of four inputs varied together (results/sensitivity_morris.csv).
@@ -126,6 +126,8 @@ data/raw/
 | --- | --- | --- | --- |
 | `fetch_city_boundary` | Municipal extent by name | PDOK Bestuurlijke gebieden OGC API `gemeentegebied` | city boundary GeoJSON + CRS84 bbox |
 | `fetch_bag_residences` | Official BAG residence/use acquisition | PDOK BAG OGC API `verblijfsobject`, city bbox | `data/raw/pdok_bag/verblijfsobject_{city}.gpkg` |
+| `fetch_cbs_postcode4` | Postcode areas for the UHI-vs-income analysis | PDOK CBS postcode-4 OGC API, city bbox | `data/raw/cbs/postcode4_{city}.gpkg` |
+| `fetch_cbs_buurten` | Neighbourhood boundaries for the dashboard map | PDOK CBS wijken en buurten OGC API, city bbox | `data/raw/cbs/buurten_{city}.gpkg` |
 | `discover_pdok_3d_height_tiles` | Height-tile discovery | PDOK 3D Basisvoorziening OGC API `hoogtestatistieken_gebouwen`, city bbox | height-tile manifest |
 | `download_pdok_3d_height_tiles` | Official height geodata acquisition, logged with `sourceledger record` | PDOK 3D Basisvoorziening tile download links | local GeoPackage ZIP tiles and a manifest with each tile's sha256 |
 | `provide_ep_online_energy_labels` | Credentialed energy-label source boundary | EP-Online public export | `data/raw/ep_online/current/energy_labels.csv` |
@@ -134,6 +136,7 @@ data/raw/
 | `fetch_habib_archive` | Download the Habib et al. national UHImax zip with `sourceledger fetch --only habib-uhi` (sha256-pinned, ~4.5 GB one-time) | 4TU record 10.4121/0159bc0e-3ab9-42b6-8b12-ad3b2294face | `data/raw/habib-uhi` |
 | `fetch_uhi_habib` | Extract the Habib et al. UHImax raster for the city | the national zip | `data/input/geodata/UHImax_habib_TheHague_5m.tif` |
 | `add_uhi_to_buildings` | Vectorized per-building neighbourhood-mean UHImax join | BAG geodata (no-UHI), Habib UHImax raster | `results/geodata/BAG_buildings_with_residence_data_full.gpkg` |
+| `subsample_buildings` (sample runs) | Draw the stratified building sample when `building_subset: sample` | full BAG geodata | `results/geodata/BAG_buildings_with_residence_data_sample.gpkg` |
 | `thermodynamic_model` | cooling-demand model from `main.ipynb` | processed BAG geodata, `parameters.toml` (per scenario), weather CSV, load-factor inputs | `results/intermediate/buildings_with_cooling_demand_{scenario}_full.gpkg` |
 | `lca` | environmental-impact and aggregation steps from `main.ipynb` | cooling-demand geodata and scenario parameters | `results/CDM_results_{scenario}_full.csv` and CDM geodata |
 | `scenario_overview_figure` | README headline figure script | scenario result CSVs | `results/figures/scenario_overview.png` |

@@ -265,7 +265,6 @@ def _run_percentile_sweep(
     if not values.size:
         return pd.DataFrame(index=values)
     buildings, time_series = _prepare_static_cooling_demand(static_parameters, global_parameters)
-    # The model truncates fractional cap settings, while the elasticity axis uses the original values.
     caps = tuple(dict.fromkeys(map(int, values)))
     rows = {}
     for cap, metrics in tqdm(
@@ -334,6 +333,15 @@ def _run_heat_flow_sweep(
         ],
         index=values,
     )
+
+
+def sweep_points(variable_name: str, start: float, end: float, steps: int) -> np.ndarray:
+    """The values a global sweep runs at: evenly spaced, except whole, distinct percentile caps."""
+    values = np.linspace(start, end, steps)
+    if variable_name == PEAK_COOLING_CAP_PARAMETER:
+        # The model takes whole percentiles; index each row by the cap it actually ran at.
+        return np.unique(np.round(values))
+    return values
 
 
 def _run_office_density_sweep(
@@ -407,7 +415,7 @@ def run_SA_for_variable_in_global_parameters(
 
     """
     # Define the variable range
-    variable_range = np.linspace(variable_start, variable_end, calculation_steps)
+    variable_range = sweep_points(variable_name, variable_start, variable_end, calculation_steps)
     if variable_name == PEAK_COOLING_CAP_PARAMETER:
         return _run_percentile_sweep(variable_range, global_parameters, static_parameters)
     if variable_name == LIGHTING_SWEEP_PARAMETER or variable_name in WEATHER_SWEEP_PARAMETERS:
@@ -728,11 +736,13 @@ def calculate_elasticity_for_SA_results(SA_results: pd.DataFrame) -> pd.DataFram
 
     Returns:
         pd.DataFrame: The DataFrame containing the elasticity of the cooling demand and environmental impacts with respect to the independent variable.
+            Rows where the index's percent change is not finite (row 0, and the row after an index value of 0) are NaN,
+            so a mean over the sweep skips them instead of counting a spurious 0.
     """
     # Determine the elasticity between the independent variable and the cooling demand and environmental impacts
-    SA_results_elasticity = (
-        SA_results.pct_change() / SA_results.index.to_series().pct_change().to_numpy()[:, np.newaxis]
-    )
+    index_change = SA_results.index.to_series().pct_change().to_numpy()
+    SA_results_elasticity = SA_results.pct_change() / index_change[:, np.newaxis]
+    SA_results_elasticity.loc[~np.isfinite(index_change)] = np.nan
 
     # Rename all the columns in SA_results_elasticity to remove impact units from the labels
     SA_results_elasticity.columns = [col.split("(")[0].strip() for col in SA_results_elasticity.columns]

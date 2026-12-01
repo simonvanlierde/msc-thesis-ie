@@ -83,8 +83,8 @@ def main(
     for scen in SCENARIOS:
         gpkg = geodata_dir / f"buildings_with_CDM_results_{scen}_full.gpkg"
         if not gpkg.exists():
-            print(f"missing {gpkg} — skipping temporal build.")
-            return 0
+            msg = f"missing {gpkg}; run the pipeline to build the full-stock results first."
+            raise SystemExit(msg)
 
     # The raw KNMI series depends only on the station and year range, which the scenarios
     # share; the per-scenario climate boosts are applied in create_time_series below.
@@ -271,7 +271,7 @@ def main(
         "by_scenario": by_scenario,
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(data, separators=(",", ":")))
+    out_path.write_text(json.dumps(data, separators=(",", ":")) + "\n")
     print(f"wrote {out_path}  ({out_path.stat().st_size / 1024:.1f} kB)")
     return 0
 

@@ -128,14 +128,14 @@ def test_percentile_sweep_reuses_heat_balance(two_building_static_parameters: di
     static["workers"] = 1
     parameters = static["global_parameters"]
     variable = "peak_cooling_percentile_cap"
-    values = np.linspace(80, 99.9, 21)
+    values = np.arange(80.0, 100.0)
     expected = pd.DataFrame(
         [sensitivity_analysis.global_sensitivity_step(variable, value, parameters, static) for value in values],
         index=values,
     )
 
     with patch("cdm.thermodynamic.calc_Q_solar_radiation", wraps=thermodynamic.calc_Q_solar_radiation) as solar:
-        actual = run_SA_for_variable_in_global_parameters(variable, 80, 99.9, parameters, static, 21)
+        actual = run_SA_for_variable_in_global_parameters(variable, 80, 99, parameters, static, 21)
 
     assert solar.call_count == 1
     # Reusing the partitioned years can reorder the terms of the float64 capped sum.
@@ -248,12 +248,16 @@ def test_lighting_sweep_reuses_exterior_heat_flows(
 
 @pytest.mark.parametrize(
     "variable",
-    sorted(sensitivity_analysis.WEATHER_SWEEP_PARAMETERS | {sensitivity_analysis.LIGHTING_SWEEP_PARAMETER}),
+    [
+        *sorted(sensitivity_analysis.WEATHER_SWEEP_PARAMETERS | {sensitivity_analysis.LIGHTING_SWEEP_PARAMETER}),
+        sensitivity_analysis.PEAK_COOLING_CAP_PARAMETER,
+        sensitivity_analysis.OFFICE_DENSITY_PARAMETER,
+    ],
 )
 def test_heat_flow_sweeps_reject_empty_stock(variable: str, two_building_static_parameters: dict) -> None:
     static = two_building_static_parameters
     static["buildings"] = static["buildings"].iloc[:0]
-    with pytest.raises(ValueError, match="requires at least one building"):
+    with pytest.raises(ValueError, match=r"requires at least one building|building frame is empty"):
         run_SA_for_variable_in_global_parameters(variable, 1, 2, static["global_parameters"], static, 2)
 
 
@@ -345,3 +349,36 @@ def test_curated_impact_sweeps_reuse_demand(
     assert pool.call_count == 1
     for actual_sweep, expected_sweep in zip(actual, expected, strict=True):
         pd.testing.assert_frame_equal(actual_sweep, expected_sweep, check_exact=True)
+
+
+def test_elasticity_skips_rows_after_a_zero_index() -> None:
+    # A linear response y = 1 + x over a sweep from 0 has elasticity x / (1 + x) at every row; the row after
+    # x = 0 divides by an infinite index change and must not enter a mean as a spurious 0.
+    index = np.linspace(0, 100, 11)
+    sa_results = pd.DataFrame({"Electricity use (kWh/m2)": 1 + index}, index=index)
+
+    elasticity = calculate_elasticity_for_SA_results(sa_results)["Electricity use"]
+
+    assert elasticity.iloc[:2].isna().all()
+    expected = (sa_results.iloc[:, 0].pct_change() / pd.Series(index, index=index).pct_change()).iloc[2:]
+    # Same float operations on both sides; tolerance only covers the division order.
+    np.testing.assert_allclose(elasticity.iloc[2:], expected, rtol=1e-12, atol=0, strict=False)
+    assert elasticity.mean() == pytest.approx(expected.mean(), rel=1e-12)
+
+
+@pytest.mark.parametrize(("start", "end", "steps"), [(80, 99.9, 21), (80, 99, 21), (80, 99, 7)])
+def test_percentile_cap_sweep_indexes_rows_by_the_cap_used(start: float, end: float, steps: int) -> None:
+    with patch.object(sensitivity_analysis, "_run_percentile_sweep") as sweep:
+        run_SA_for_variable_in_global_parameters(
+            sensitivity_analysis.PEAK_COOLING_CAP_PARAMETER,
+            start,
+            end,
+            {},
+            {},
+            steps,
+        )
+    values = sweep.call_args.args[0]
+    np.testing.assert_array_equal(values, np.round(values))
+    assert len(set(values)) == len(values)
+    assert values[0] == round(start)
+    assert values[-1] == round(end)

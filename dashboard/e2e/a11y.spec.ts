@@ -1,15 +1,19 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { mountDetailViews } from "./helpers";
 
 const LCA_HEADING = /life-cycle climate impact/i;
 const FORK_HEADING = /choose the path to 2050/i;
 
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
+
 // The dashboard is one page; wait until the async data has rendered all three views.
-async function ready(page: import("@playwright/test").Page) {
+async function ready(page: Page) {
   await page.goto("/");
   // Scroll acts reveal on intersection; force them present so axe scans every act and the
   // full-page screenshot isn't blank below the fold.
   await page.addStyleTag({ content: ".reveal{opacity:1 !important;transform:none !important}" });
+  await mountDetailViews(page);
   await expect(page.getByRole("heading", { name: LCA_HEADING })).toBeVisible({
     timeout: 20_000,
   });
@@ -19,20 +23,56 @@ async function ready(page: import("@playwright/test").Page) {
   });
 }
 
+/** Every WCAG 2.2 A/AA violation axe finds, at any impact. */
+async function wcagViolations(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  return violations;
+}
+
 for (const colorScheme of ["light", "dark"] as const) {
   test.describe(`accessibility (${colorScheme})`, () => {
     test.use({ colorScheme });
 
-    test("no serious or critical WCAG 2.2 A/AA violations", async ({ page }) => {
+    test("no WCAG 2.2 A/AA violations", async ({ page }) => {
       await ready(page);
-      const { violations } = await new AxeBuilder({ page })
-        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
-        .analyze();
-      const impactful = violations.filter((v) => ["serious", "critical"].includes(v.impact ?? ""));
-      expect(impactful, JSON.stringify(impactful, null, 2)).toEqual([]);
+      const violations = await wcagViolations(page);
+      expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
     });
   });
 }
+
+test("no WCAG 2.2 A/AA violations in a 320 by 256 window", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 256 });
+  await ready(page);
+  const violations = await wcagViolations(page);
+  expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
+  // The header and path switcher scroll away instead of covering the short screen.
+  await expect(page.locator(".masthead")).toHaveCSS("position", "static");
+});
+
+test("forced colours keep the selected options visible", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await ready(page);
+  const violations = await wcagViolations(page);
+  expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
+  // Chromium reports author colours even where forced colours replace them, so compare with
+  // the system Highlight colour the selection must use.
+  const highlight = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("div"));
+    probe.style.cssText = "forced-color-adjust: none; background: Highlight";
+    return getComputedStyle(probe).backgroundColor;
+  });
+  for (const checked of [
+    "#payoff .payoff__pill:has(input:checked)",
+    "#when .segmented__row label:has(input:checked)",
+  ]) {
+    await expect(page.locator(checked).first()).toHaveCSS("background-color", highlight);
+  }
+  await expect(page.locator("#fork .fork__card:has(input:checked)")).toHaveCSS(
+    "border-top-width",
+    "3px",
+  );
+});
 
 test("page heading and captioned climate figure keep native semantics", async ({ page }) => {
   await ready(page);
@@ -113,10 +153,8 @@ test("accessibility statement is linked and passes axe", async ({ page }) => {
   await ready(page);
   await page.getByRole("link", { name: "Accessibility", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Accessibility", exact: true })).toBeVisible();
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
-    .analyze();
-  expect(violations).toEqual([]);
+  const violations = await wcagViolations(page);
+  expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
 });
 
 test("production CSP permits theme, charts and map resources", async ({ page }) => {

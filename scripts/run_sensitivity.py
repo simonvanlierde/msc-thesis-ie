@@ -61,7 +61,7 @@ SA_SPECS: list[SASpec] = [
     SASpec("T_thresh_C", "global", 15, 30, "cooling threshold temperature", "degC"),
     # brackets the 1.0 reference; 0 = no UHI, 3 = triple every building's ceiling
     SASpec("uhi_scale", "global", 0, 3, "UHI scale factor", "x reference"),
-    SASpec(PEAK_COOLING_CAP_PARAMETER, "global", 80, 99.9, "peak-cooling percentile cap", "percentile"),
+    SASpec(PEAK_COOLING_CAP_PARAMETER, "global", 80, 99, "peak-cooling percentile cap", "percentile"),
     SASpec("delta_T_summer_C", "global", -2, 8, "summer temperature shift", "degC"),
     SASpec("SEER", "cooling_tech", 0.5, 3, "SEER", "x reference"),
     SASpec("refrigerant_leakage_rate_relative", "cooling_tech", 0.05, 2, "refrigerant leakage rate", "x reference"),
@@ -175,7 +175,7 @@ def _run_sa(
 def main() -> None:
     """Run every SA in SA_SPECS, save a figure per SA, and write the elasticity summary table."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("--scenario", default="SQ")
+    parser.add_argument("--scenario", choices=SCENARIOS, default="SQ")
     parser.add_argument("--buildings", required=True)
     parser.add_argument("--buildings-layer", required=True)
     parser.add_argument("--solar-fractions", required=True)

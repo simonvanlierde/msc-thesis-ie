@@ -202,6 +202,8 @@ def _join_buildings_residences(buildings: gpd.GeoDataFrame, residences: gpd.GeoD
     by_building = labelled["index_right"]
     weighted_label_sum = (labelled["energy_label_int"] * labelled["floor_area_m2"]).groupby(by_building).sum()
     floor_area_sum = labelled["floor_area_m2"].groupby(by_building).sum()
+    # .round() breaks exact ties half-to-even: a mean of 2.5 becomes label 2, 3.5 becomes 4. The
+    # committed results use this rule; no source specifies a tie rule for mixed-label buildings.
     mean_label = (weighted_label_sum / floor_area_sum).round().rename("energy_label_int")
     end_use = (
         joined.groupby(["index_right", "end_use"])["floor_area_m2"]

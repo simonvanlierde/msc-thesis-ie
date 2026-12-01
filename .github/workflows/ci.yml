@@ -44,13 +44,13 @@ jobs:
           uv run --locked --with licensecheck==2026.0.8 licensecheck -r "$RUNNER_TEMP/requirements.txt" --zero
 
       - name: Lint (ruff)
-        run: uv run ruff check .
+        run: uv run --locked ruff check .
 
       - name: Format check (ruff)
-        run: uv run ruff format --check .
+        run: uv run --locked ruff format --check .
 
       - name: Run tests (pytest)
-        run: uv run pytest --cov --cov-report=term --cov-report=xml # source and fail_under are in pyproject.toml
+        run: uv run --locked pytest --cov --cov-report=term --cov-report=xml # source and fail_under are in pyproject.toml
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
@@ -60,7 +60,7 @@ jobs:
           flags: python
 
       - name: Validate Snakemake workflow (dry-run)
-        run: uv run --with snakemake snakemake --dry-run --forceall
+        run: uv run --locked --with snakemake snakemake --dry-run --forceall
 
       - name: Type check (ty)
-        run: uv run ty check
+        run: uv run --locked ty check

@@ -36,7 +36,7 @@ and GeoJSON:
 
 | Script                | Output                                           | Source                                            | Notes                                                                                                                                                                                                                                                   |
 | --------------------- | ------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `build_scenarios.py`  | `public/data/scenarios.json` (~47 kB)            | `results/CDM_results_*.csv`                       | Per-archetype cooling and LCA totals for all 5 scenarios. Self-checks The Hague's office shares (11% area, 54% demand, 79% GHG).                                                                                                                        |
+| `build_scenarios.py`  | `public/data/scenarios.json` (~47 kB)            | `results/CDM_results_*.csv`                       | Per-archetype cooling and LCA totals for all 5 scenarios. Self-checks The Hague's office shares (11% area, 54% demand, 79% GHG) and every figure the page states in its text; `--check` reruns them on the committed JSON.                              |
 | `build_choropleth.py` | `public/data/cooling_by_buurt.geojson` (~127 kB) | `results/geodata/` GPKGs + CBS _buurten_          | 64,393 buildings aggregated to 112 neighbourhoods by centroid, simplified, and reprojected to WGS84. Matches SQ archetype totals to 0.00%.                                                                                                              |
 | `build_temporal.py`   | `public/data/temporal.json` (~33 kB)             | `results/geodata/` GPKGs + weather/parameter CSVs | Runs the hourly heat-balance model on a stratified sample of buildings per scenario over 2021–2025 weather. Scales profiles by building use to citywide totals, including projected stock changes. Exports the seven days with the most cooling energy. |
 
@@ -83,7 +83,7 @@ pipeline outputs.
 - Charts pair colour with direct labels and tables. Both light and dark themes are checked for
   contrast.
 - `@axe-core/playwright` tests the production build in **both themes** (`pnpm test:e2e`) and fails
-  on any serious or critical WCAG 2.2 A/AA violation.
+  on any WCAG 2.2 A/AA violation, also at 320×256 px and in forced-colours mode.
 
 ## Stack and deploy
 

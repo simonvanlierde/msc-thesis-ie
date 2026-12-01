@@ -1,12 +1,12 @@
 """Regenerate the headline numbers quoted in the journal-paper draft.
 
-Reads the scenario results (results/CDM_results_{scenario}_full.csv), writes every
+Reads the scenario results (results/CDM_results_{scenario}_{subset}.csv), writes every
 number the manuscript quotes to JSON at full precision, and renders the same values
 as a human-readable report on stdout. The JSON is the artifact: rounding happens in
 the renderer (and in the prose), never in the stored values, so the file stays usable
 for checking the draft against the pipeline.
 
-    python scripts/paper_numbers.py [--results-dir results] [--json-output PATH]
+    python scripts/paper_numbers.py [--results-dir results] [--subset full] [--json-output PATH]
 """
 
 from __future__ import annotations
@@ -39,11 +39,11 @@ TRAJECTORY_METRICS = {
 }
 
 
-def load(results_dir: Path) -> dict[str, pd.DataFrame]:
+def load(results_dir: Path, subset: str = "full") -> dict[str, pd.DataFrame]:
     """Load the per-scenario results into a dict of DataFrames, keyed by scenario name."""
     frames = {}
     for s in SCENARIOS:
-        df = pd.read_csv(results_dir / f"CDM_results_{s}_full.csv")
+        df = pd.read_csv(results_dir / f"CDM_results_{s}_{subset}.csv")
         df["is_office"] = df["building_type"].str.contains("office", case=False)
         frames[s] = df
     return frames
@@ -172,6 +172,7 @@ def main() -> None:
     """Write the numbers as JSON and render the human-readable report to stdout."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results-dir", type=Path, default=Path("results"))
+    parser.add_argument("--subset", default="full", help="Building subset of the result files: full or sample.")
     parser.add_argument(
         "--json-output",
         type=Path,
@@ -180,7 +181,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    data = collect(load(args.results_dir))
+    data = collect(load(args.results_dir, args.subset))
 
     # self-check: GHG phase shares must add up
     shares = sum(data["status_quo"]["GHG_phase_shares"].values())

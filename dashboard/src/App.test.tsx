@@ -1,0 +1,61 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import scenarios from "../public/data/scenarios.json";
+import temporal from "../public/data/temporal.json";
+import { App } from "./App";
+
+// The heavy views have their own tests; here they only need to mount.
+vi.mock("./components/MapView", () => ({ MapView: () => null }));
+vi.mock("./components/TemporalView", () => ({ TemporalView: () => null }));
+vi.mock("./components/LcaView", () => ({ LcaView: () => null }));
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const bodies: Record<string, unknown> = { "scenarios.json": scenarios, "temporal.json": temporal };
+
+it("shows only the error, with no section links, when the data fails; retry recovers", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  let online = false;
+  vi.stubGlobal("fetch", (url: string) => {
+    if (!online) return Promise.reject(new TypeError("Failed to fetch"));
+    const name = url.split("/").pop() as string;
+    return Promise.resolve(
+      name in bodies
+        ? ({ ok: true, status: 200, json: () => Promise.resolve(bodies[name]) } as Response)
+        : ({ ok: false, status: 404 } as Response),
+    );
+  });
+  render(<App />);
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.getByRole("alert")).toHaveTextContent("Could not load the model results");
+  expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: /choose the path/i })).toBeNull();
+
+  online = true;
+  retry.click();
+  expect(await screen.findByRole("heading", { name: /choose the path/i })).toBeVisible();
+  expect(screen.getByRole("navigation", { name: "Sections" })).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("renders when the link's #hash is not valid percent-encoding", async () => {
+  vi.stubGlobal("fetch", (url: string) => {
+    const name = url.split("/").pop() as string;
+    return Promise.resolve(
+      name in bodies
+        ? ({ ok: true, status: 200, json: () => Promise.resolve(bodies[name]) } as Response)
+        : ({ ok: false, status: 404 } as Response),
+    );
+  });
+  window.history.replaceState(null, "", "/#100%");
+  try {
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: /choose the path/i })).toBeVisible();
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});

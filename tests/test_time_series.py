@@ -1,16 +1,14 @@
 """Unit tests for the weather and time-series construction helpers."""
 
 import zipfile
-from typing import TYPE_CHECKING
+from pathlib import Path
+from unittest.mock import Mock
 
 import pandas as pd
 import pytest
 import requests
 
 from cdm import time_series as ts
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def test_add_seasonal_temperature_boosts_maps_each_season() -> None:
@@ -144,3 +142,44 @@ def test_get_raw_weather_data_falls_back_to_local_file_on_timeout(
     assert not result.empty
     assert "T_outdoor_raw_C" in result.columns
     assert "date" in result.columns
+
+
+BACKUP_WEATHER = "data/input/parameters/raw_weather_data_2018_2022_HvH.csv"
+
+
+@pytest.mark.parametrize(
+    ("bad_row", "problem"),
+    [
+        ("  330,20180101,    3,     ,    0", "no temperature"),
+        ("  330,20180101,    3,   72,     ", "no radiation"),
+        ("  330,2018013x,    3,   72,    0", "an unparsable date"),
+    ],
+)
+def test_get_raw_weather_data_names_rows_with_missing_values(
+    monkeypatch: pytest.MonkeyPatch,
+    bad_row: str,
+    problem: str,
+) -> None:
+    """One blank hour would make every annual total NaN; the loader must refuse it and name the row."""
+    lines = Path(BACKUP_WEATHER).read_text().splitlines()
+    third_hour = next(i for i, line in enumerate(lines) if line.startswith("  330,20180101,    3,"))
+    lines[third_hour] = bad_row
+    response = Mock(text="\n".join(lines))
+    monkeypatch.setattr(ts.requests, "post", lambda *_args, **_kwargs: response)
+    params = {"weather_data_start_year": 2018.0, "weather_data_end_year": 2018.0, "weather_station": 330.0}
+
+    with pytest.raises(ValueError, match=rf"1 weather rows have {problem}.*H3"):
+        ts.get_raw_weather_data(params)
+
+
+def test_get_raw_weather_data_refuses_the_backup_for_another_station(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The committed backup holds station 330 only; serving it for another station would model the wrong place."""
+
+    def fake_post(*_args: object, **_kwargs: object) -> None:
+        raise requests.exceptions.Timeout
+
+    monkeypatch.setattr(ts.requests, "post", fake_post)
+    params = {"weather_data_start_year": 2018.0, "weather_data_end_year": 2022.0, "weather_station": 344.0}
+
+    with pytest.raises(ValueError, match="only holds station 330, not the requested station 344"):
+        ts.get_raw_weather_data(params)

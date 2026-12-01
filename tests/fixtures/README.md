@@ -14,3 +14,6 @@ The source hash and fixture hash are recorded in `SHA256SUMS` and `provenance.js
 
 Source credit and transformations: [the dataset card](../../data/README.md#collection-and-attribution).
 The combined fixture inherits CC BY-SA 4.0 from Habib UHImax; see [licence text](../../LICENSES/CC-BY-SA-4.0.txt).
+
+`UHImax_habib_clip.tif` is a 1.7 km by 1.5 km window of the Habib UHImax raster (RD New, 5 m, nodata kept) over central The Hague.
+It lets the UHI sampling tests run without the full raster. The same CC BY-SA 4.0 terms apply.

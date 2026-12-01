@@ -2,7 +2,8 @@
 
 Wraps ``cdm.time_series.get_raw_weather_data`` so the weather series is
 fetched once (per station/year window from config) instead of being pulled live
-inside every model run. Falls back to the committed backup automatically.
+inside every model run. When the KNMI API fails, it falls back to the committed backup only
+for station 330 (Hoek van Holland) and years within 2018-2022; any other station or window fails.
 """
 
 from __future__ import annotations

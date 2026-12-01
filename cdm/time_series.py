@@ -42,6 +42,15 @@ def _parse_knmi_response(text: str) -> pd.DataFrame:
     return weather
 
 
+def _raise_on_bad_rows(weather: pd.DataFrame, bad: pd.Series, problem: str) -> None:
+    """Raise a ValueError naming the first few weather rows (station date and hour) flagged in ``bad``."""
+    if bad.any():
+        rows = weather.loc[bad, ["YYYYMMDD", "H"]]
+        examples = ", ".join(f"{day} H{hour}" for day, hour in rows.head(5).itertuples(index=False))
+        msg = f"{len(rows)} weather rows have {problem}, e.g. {examples}."
+        raise ValueError(msg)
+
+
 def get_raw_weather_data(global_parameters: dict[str, float]) -> pd.DataFrame:
     """Get raw weather data from KNMI API and convert to DataFrame.
 
@@ -77,6 +86,7 @@ def get_raw_weather_data(global_parameters: dict[str, float]) -> pd.DataFrame:
     backup_local_weather_data_path = (
         "data/input/parameters/raw_weather_data_2018_2022_HvH.csv"  # Local backup used when the API is unavailable
     )
+    backup_station = 330  # Hoek van Holland, the only station in the backup file
 
     # Fetch from the KNMI API, falling back to the committed backup file if the
     # request fails or the response can't be parsed (timeout, empty body, or the
@@ -91,6 +101,12 @@ def get_raw_weather_data(global_parameters: dict[str, float]) -> pd.DataFrame:
         response.raise_for_status()
         weather_series_df = _parse_knmi_response(response.text)
     except (requests.exceptions.RequestException, pd.errors.ParserError, ValueError, StopIteration) as error:
+        if station != backup_station:
+            msg = (
+                f"KNMI API unavailable or unparsable ({error}), and the local backup weather file only holds "
+                f"station {backup_station}, not the requested station {station}."
+            )
+            raise ValueError(msg) from error
         warnings.warn(
             f"KNMI API unavailable or unparsable ({error}); using local backup weather data.",
             stacklevel=2,
@@ -119,6 +135,7 @@ def get_raw_weather_data(global_parameters: dict[str, float]) -> pd.DataFrame:
         format="%Y%m%d%H",
         errors="coerce",
     )
+    _raise_on_bad_rows(weather_series_df, weather_series_df["date"].isna(), "an unparsable date (YYYYMMDD, H)")
 
     # Remove leap days to prevent errors
     weather_series_df = weather_series_df[weather_series_df["date"].dt.strftime("%m-%d") != "02-29"].reset_index(
@@ -129,6 +146,11 @@ def get_raw_weather_data(global_parameters: dict[str, float]) -> pd.DataFrame:
     weather_series_df = weather_series_df[
         (weather_series_df["date"].dt.year >= start_year) & (weather_series_df["date"].dt.year <= end_year)
     ].reset_index(drop=True)
+
+    # One blank hour turns every derived hourly series, and so every annual total, into NaN.
+    _raise_on_bad_rows(weather_series_df, weather_series_df["T_outdoor_raw_C"].isna(), "no temperature (T)")
+    missing_radiation = pd.to_numeric(weather_series_df["Q"], errors="coerce").isna()
+    _raise_on_bad_rows(weather_series_df, missing_radiation, "no radiation (Q)")
 
     # Never silently model the wrong period: the backup only covers a fixed set of years, so refuse it
     # (rather than returning stale data) when it does not cover the requested weather years.

@@ -200,11 +200,9 @@ def select_reference_row(index: pd.Index, reference: float) -> float:
     Elasticities are computed row-over-row via ``pct_change()`` on both the outcome columns and the
     index (``calculate_elasticity_for_SA_results``), which poisons two rows of any sweep:
     - Row 0 is always NaN: there is no prior row to compute a percent change from.
-    - Row 1 of a sweep whose index starts at exactly 0 is exactly 0.0 for every metric: the index's
-      percent change at that row is (x1 - 0) / 0 = inf, and any finite numerator divided by inf is 0,
-      not a real elasticity.
-    Both rows must be excluded from the search, or the "reference" elasticity silently reports a
-    degenerate artifact instead of a physically meaningful sensitivity.
+    - Row 1 of a sweep whose index starts at exactly 0 has no elasticity: the index's percent change
+      at that row is (x1 - 0) / 0 = inf, so ``calculate_elasticity_for_SA_results`` sets it to NaN.
+    Both rows must be excluded from the search, or the "reference" elasticity reads out NaN.
 
     Args:
         index (pd.Index): The sweep index (the independent variable's values) of the SA results.
@@ -335,12 +333,7 @@ def post_process_SA_cooling_tech_mix(
         pd.DataFrame: The DataFrame containing the elasticity of the cooling demand and environmental impacts with respect to the mix split between the two cooling technologies.
     """
     # Calculate the elasticity of the environmental impacts with respect to the cooling technology mix
-    SA_results_elasticity = (
-        SA_results.pct_change() / SA_results.index.to_series().pct_change().to_numpy()[:, np.newaxis]
-    )
-
-    # Rename all the columns in SA_results_elasticity to remove impact units from the labels
-    SA_results_elasticity.columns = [col.split("(")[0].strip() for col in SA_results_elasticity.columns]
+    SA_results_elasticity = calculate_elasticity_for_SA_results(SA_results)
 
     # Drop the cooling energy demand and peak cooling power demand columns, they are not influenced by the cooling technology mix
     SA_results = SA_results.iloc[:, -3:]

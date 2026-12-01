@@ -23,8 +23,8 @@ CHANGELOG entry for that release links the advisory.
 
 ## Scope
 
-<!-- Say what this project is and what it is not: a server, stored user data, a
-     published package. Keep the lists below in line with it. -->
+This is a research model and a static dashboard on GitHub Pages. It has no server, no user accounts
+and stores no user data, and it is not published as a package.
 
 In scope:
 

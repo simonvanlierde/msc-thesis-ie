@@ -99,7 +99,8 @@ The impact stage, I/O and parameter assignment are noise. Memory peaks at 0.57 G
 
 ## Extrapolation
 
-Historical estimate for a single process, full stock, 5-year window and 21 steps:
+Historical estimate for a single process before PR #93 (215 demand-stage calls), full stock, 5-year window and 21 steps.
+The current code makes about 87 stock-wide demand evaluations. The runs under [Full-stock timings](#full-stock-timings) were measured at 107, before the office-density change.
 
 | Part | Calls | Seconds each | Total |
 | --- | --- | --- | --- |
@@ -136,7 +137,7 @@ That removes 80 of 215 calls (37%), roughly 1.5 h of the 4 h estimate. The savin
 
 The sweep computes one heat balance per chunk and sorts each building-year once. It uses
 linear percentile interpolation and sums the extra range between successive caps.
-The output retains the original 21 sweep values, including the two that use the same cap.
+The output has one row per whole cap; repeated caps are dropped.
 
 One run per version used the archived 64,393 buildings, 2018–2022 backup weather, Python 3.15.0,
 and four chunk threads pinned to the same physical cores. The 21 output rows matched exactly.
@@ -182,7 +183,7 @@ also matched exactly at the first and last points.
 
 Wall time is the profiler's figure, which excludes imports. The host was heavily
 loaded, so treat the speedup of 15 to 20 times as a range. The test suite ran
-during the first recompute run. Peak RSS rose by 30 to 40 MiB because the stacked frame holds 21
+during the first recompute run. Peak RSS rose by 34 to 42 MiB because the stacked frame holds 21
 copies of the office rows.
 
 ## Parallelism

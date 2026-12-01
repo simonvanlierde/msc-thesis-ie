@@ -13,7 +13,7 @@ const ogCardVersion = {
   transformIndexHtml: (html: string) => html.replace('/og.png"', `/og.png?v=${ogVersion}"`),
 };
 
-// Static SPA → Cloudflare Pages. Everything ships as static assets in ./dist.
+// Static SPA → GitHub Pages. Everything ships as static assets in ./dist.
 export default defineConfig({
   base: "./",
   plugins: [react(), ogCardVersion],
@@ -34,6 +34,8 @@ export default defineConfig({
       provider: "v8",
       include: ["src/lib/**/*.ts"],
       reporter: ["text", "html", "lcov"],
+      // The measured level, rounded down: raise these when coverage rises, never lower them.
+      thresholds: { statements: 97, branches: 88, functions: 98, lines: 99 },
     },
   },
 });
