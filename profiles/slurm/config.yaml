@@ -1,0 +1,17 @@
+# Slurm profile for snakemake-executor-plugin-slurm. Set CITIES_SLURM_ACCOUNT to your project
+# account and CITIES_SLURM_PARTITION to the CPU partition (on Snellius, genoa). With no partition
+# set, the plugin picks one or uses the cluster's default. With no account set,
+# the plugin reuses the account of your latest Slurm job (Slurm's default if you have none).
+__use_yte__: true
+__definitions__:
+  - import os
+
+snakefile: workflow/cities.smk # pass --snakefile Snakefile to run The Hague instead
+executor: slurm
+jobs: 50
+latency-wait: 60
+default-resources:
+  slurm_account: ?os.environ.get("CITIES_SLURM_ACCOUNT")
+  slurm_partition: ?os.environ.get("CITIES_SLURM_PARTITION")
+  mem_mb: 4000
+  runtime: 60 # minutes

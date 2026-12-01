@@ -85,9 +85,9 @@ The pipeline fetches the municipal boundary and clips the buildings to it. A dif
 needs its own Habib archive member, raster output, raw-input root and results root. Changing only
 the municipality name would reuse The Hague's UHI raster and overwrite its results.
 
-The [two-city prototype](two-city-prototype.md) supplies complete profiles for Oegstgeest and
-Voorschoten, with separate products and city rasters. Its predictions need validation before
-use outside The Hague.
+The [multi-city workflow](cities.md) runs a list of municipalities (now Oegstgeest, Voorschoten
+and Lisse) with separate products and city rasters, locally or through a Slurm profile for
+Snellius. Its predictions need validation before use outside The Hague.
 
 ## EP-Online energy labels
 

@@ -89,6 +89,19 @@ format = "file"
 max_bytes = 10485760
 
 [[source]]
+id = "pdok-3d-tiles-lisse"
+name = "PDOK 3D Basisvoorziening height statistics tiles, Lisse"
+status = "implemented"
+url = "https://api.pdok.nl/kadaster/3d-basisvoorziening/ogc/v1/collections/hoogtestatistieken_gebouwen"
+vintage = "2025 tiles"
+terms = "CC BY 4.0 (Kadaster, 3D Basisvoorziening)"
+terms_url = "https://www.pdok.nl/introductie/-/article/basisvoorziening-3d"
+license = "CC-BY-4.0"
+redistribute = true
+format = "file"
+max_bytes = 10485760
+
+[[source]]
 id = "pdok-3d-tiles-schiermonnikoog"
 name = "PDOK 3D Basisvoorziening height statistics tiles, Schiermonnikoog"
 status = "implemented"

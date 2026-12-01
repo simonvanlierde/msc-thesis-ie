@@ -4,6 +4,14 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `workflow/cities.smk` runs every municipality listed in `config/cities.yaml`, now Oegstgeest, Voorschoten and Lisse, and a Slurm profile (`profiles/slurm`, account and partition from `CITIES_SLURM_ACCOUNT` and `CITIES_SLURM_PARTITION`). CI checks the three-city plan with `snakemake --profile profiles/slurm --dry-run`. The `downloads` target runs only the network jobs, for compute nodes without internet access. See [the multi-city guide](docs/cities.md).
+
+### Changed
+
+- The multi-city workflow replaces `workflow/two_cities.smk` and `config/cities/*.yaml`, and writes under `results/cities/` and `data/raw/cities/`. To reuse inputs fetched by the two-city prototype, move `data/raw/two-cities/` to `data/raw/cities/`.
+
 ## [1.1.0] - 2026-12-01
 
 To reuse raw data from an older checkout, see the archive note under Changed. The EP-Online label rule no longer depends on `uv.lock`. On an existing checkout, run `uv run snakemake --cleanup-metadata data/raw/ep_online/current/energy_labels.csv` once after the upgrade; otherwise Snakemake deletes the export, downloads it again and re-runs the model.
