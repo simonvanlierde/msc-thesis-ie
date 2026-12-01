@@ -21,24 +21,9 @@ from cdm.environmental import (
     calculate_environmental_parameters_for_cooling_technologies,
 )
 from cdm.parameters import add_cooling_technology_data_to_buildings, add_parameters_to_buildings
-from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
+from cdm.readers import PARAMETERS_TOML, load_parameters, read_buildings, read_global_parameters
 from cdm.thermodynamic import calc_cooling_demand_metrics_for_df
 from cdm.time_series import create_time_series
-
-PARAMETER_DIR = Path("data/input/parameters")
-PARAMETERS_TOML = PARAMETER_DIR / "parameters.toml"
-
-PARAMETER_TABLES = {
-    kind: PARAMETER_DIR / f"parameters_{kind}.csv" for kind in ("building_type", "energy_class", "cooling_technology")
-}
-
-
-def load_parameters(scenario: str) -> dict:
-    """Load global and per-group parameters for a scenario."""
-    return {
-        "global": read_global_parameters(PARAMETERS_TOML, scenario),
-        **{kind: read_parameter_specific_data(path, scenario) for kind, path in PARAMETER_TABLES.items()},
-    }
 
 
 def _drop_array_columns(buildings: pd.DataFrame) -> gpd.GeoDataFrame:

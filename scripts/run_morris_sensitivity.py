@@ -13,9 +13,9 @@ from SALib.analyze import morris as morris_analysis
 from SALib.sample import morris as morris_sampling
 
 from cdm.constants import SCENARIOS
-from cdm.readers import read_buildings
+from cdm.readers import PARAMETER_TABLES, PARAMETERS_TOML, load_parameters, read_buildings
 from cdm.sensitivity_analysis import global_sensitivity_step, run_cooling_demand_stage
-from scripts.run_cdm_stage import PARAMETER_TABLES, PARAMETERS_TOML, load_parameters
+from scripts.run_sensitivity import build_static_parameters
 
 # Temperature and grid bounds span the modelled scenarios. Halving or increasing
 # the per-building UHI ceiling by half tests dependence on the raster.
@@ -46,8 +46,8 @@ def evaluate_design(design: np.ndarray, static: dict) -> pd.DataFrame:
             parameters,
             static["building_type_parameters"],
             static["energy_class_parameters"],
-            static["solar_fractions"],
-            static["presence_load_factors"],
+            static["multi_directional_solar_radiation_fractions_path"],
+            static["presence_load_factors_path"],
             workers=static["workers"],
         )
         for index in indices:
@@ -124,18 +124,14 @@ def main() -> int:
         if buildings.empty:
             msg = "no modelled buildings remain after filtering"
             raise ValueError(msg)  # noqa: TRY301 - Input failure uses the model-results exit code.
-        parameters = load_parameters(args.scenario)
-        static = {
-            "buildings": buildings,
-            "raw_weather_data": pd.read_csv(args.weather_csv, parse_dates=["date"]),
-            "global_parameters": parameters["global"],
-            "building_type_parameters": parameters["building_type"],
-            "energy_class_parameters": parameters["energy_class"],
-            "cooling_technology_parameters": parameters["cooling_technology"],
-            "solar_fractions": args.solar_fractions,
-            "presence_load_factors": args.presence_load_factors,
-            "workers": args.workers,
-        }
+        static = build_static_parameters(
+            buildings,
+            pd.read_csv(args.weather_csv, parse_dates=["date"]),
+            load_parameters(args.scenario),
+            args.solar_fractions,
+            args.presence_load_factors,
+            workers=args.workers,
+        )
         indices = screen(static, args.scenario, args.trajectories, args.seed)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=args.output.parent) as temp_dir:

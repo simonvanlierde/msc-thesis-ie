@@ -21,28 +21,10 @@ import pandas as pd
 
 from cdm.constants import SCENARIOS
 from cdm.figures_sensitivity import post_process_SA_cooling_tech_mix
-from cdm.readers import (
-    read_buildings,
-    read_global_parameters,
-    read_parameter_specific_data,
-)
+from cdm.readers import load_parameters, read_buildings
 from cdm.sensitivity_analysis import cooling_demand_from_static_parameters, run_SA_for_cooling_technology_mix
 
 COOLING_TECHS = ["ASHP", "GSHP", "WSHP", "chiller", "AC_split", "AC_mobile"]
-PARAMETER_DIR = Path("data/input/parameters")
-PARAMETERS_TOML = PARAMETER_DIR / "parameters.toml"
-
-
-def _scenario_parameters(scenario: str) -> dict:
-    return {
-        "global": read_global_parameters(PARAMETERS_TOML, scenario),
-        "building_type": read_parameter_specific_data(PARAMETER_DIR / "parameters_building_type.csv", scenario),
-        "energy_class": read_parameter_specific_data(PARAMETER_DIR / "parameters_energy_class.csv", scenario),
-        "cooling_technology": read_parameter_specific_data(
-            PARAMETER_DIR / "parameters_cooling_technology.csv",
-            scenario,
-        ),
-    }
 
 
 def build_elasticities_table(
@@ -103,7 +85,7 @@ def main() -> None:
     parser.add_argument("--calculation-steps", type=int, default=20)
     args = parser.parse_args()
 
-    parameters = _scenario_parameters(args.scenario)
+    parameters = load_parameters(args.scenario)
     buildings = read_buildings(Path(args.buildings), args.buildings_layer)
     raw_weather_data = pd.read_csv(args.weather_csv, parse_dates=["date"])
 

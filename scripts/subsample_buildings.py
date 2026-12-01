@@ -21,14 +21,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cdm.parameters import add_parameters_to_buildings
-from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
+from cdm.readers import load_parameters, read_buildings
 
 if TYPE_CHECKING:
     import geopandas as gpd
     import pandas as pd
-
-PARAMETER_DIR = Path("data/input/parameters")
-PARAMETERS_TOML = PARAMETER_DIR / "parameters.toml"
 
 # The sample is one fixed set of buildings shared across all scenarios, so the strata are
 # computed once under a single reference scenario. building_type/energy_class depend on the
@@ -84,11 +81,12 @@ def main() -> None:
 
     # Reuse the model's own classification so the strata are identical to what it computes;
     # the extra parameter columns are only used for grouping and never written out.
+    parameters = load_parameters(STRATIFY_SCENARIO)
     strata = add_parameters_to_buildings(
         buildings.copy(),
-        read_global_parameters(PARAMETERS_TOML, STRATIFY_SCENARIO),
-        read_parameter_specific_data(PARAMETER_DIR / "parameters_building_type.csv", STRATIFY_SCENARIO),
-        read_parameter_specific_data(PARAMETER_DIR / "parameters_energy_class.csv", STRATIFY_SCENARIO),
+        parameters["global"],
+        parameters["building_type"],
+        parameters["energy_class"],
     )
 
     sample = draw_representative_sample(buildings, strata, args.sample_size, args.seed)

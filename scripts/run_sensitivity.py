@@ -21,7 +21,7 @@ from cdm import figures_sensitivity
 from cdm.constants import SCENARIOS
 from cdm.figures_sensitivity import post_process_SA_results
 from cdm.parameters import add_parameters_to_buildings
-from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
+from cdm.readers import load_parameters, read_buildings
 from cdm.sensitivity_analysis import (
     LIGHTING_SWEEP_PARAMETER,
     PEAK_COOLING_CAP_PARAMETER,
@@ -31,9 +31,6 @@ from cdm.sensitivity_analysis import (
     run_SA_for_variable_in_global_parameters,
 )
 from cdm.thermodynamic import DEFAULT_CHUNK_WORKERS
-
-PARAMETER_DIR = Path("data/input/parameters")
-PARAMETERS_TOML = PARAMETER_DIR / "parameters.toml"
 
 
 @dataclass(frozen=True)
@@ -196,17 +193,12 @@ def main() -> None:
         parser.error("--workers must be at least 1")
     workers = args.workers or min(DEFAULT_CHUNK_WORKERS, os.process_cpu_count() or 1)
 
-    building_type_csv = PARAMETER_DIR / "parameters_building_type.csv"
-    cooling_tech_csv = PARAMETER_DIR / "parameters_cooling_technology.csv"
-    global_param_dict = {s: read_global_parameters(PARAMETERS_TOML, s) for s in SCENARIOS}
-    cooling_tech_param_dict = {s: read_parameter_specific_data(cooling_tech_csv, s) for s in SCENARIOS}
-    building_type_param_dict = {s: read_parameter_specific_data(building_type_csv, s) for s in SCENARIOS}
-    params = {
-        "global": global_param_dict[args.scenario],
-        "building_type": building_type_param_dict[args.scenario],
-        "energy_class": read_parameter_specific_data(PARAMETER_DIR / "parameters_energy_class.csv", args.scenario),
-        "cooling_technology": cooling_tech_param_dict[args.scenario],
-    }
+    # The plots mark every scenario's value of the swept parameter, so all scenarios are loaded.
+    scenario_params = {s: load_parameters(s) for s in SCENARIOS}
+    global_param_dict = {s: p["global"] for s, p in scenario_params.items()}
+    cooling_tech_param_dict = {s: p["cooling_technology"] for s, p in scenario_params.items()}
+    building_type_param_dict = {s: p["building_type"] for s, p in scenario_params.items()}
+    params = scenario_params[args.scenario]
     buildings = read_buildings(Path(args.buildings), args.buildings_layer)
     # read_buildings returns the raw stock; the `building_type` archetype is added by
     # add_parameters_to_buildings. Parameterise a copy once to get the stock prevalence

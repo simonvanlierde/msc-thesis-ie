@@ -69,8 +69,8 @@ def test_morris_reuses_demand_for_matching_thermal_inputs(monkeypatch: pytest.Mo
         "global_parameters": {},
         "building_type_parameters": [],
         "energy_class_parameters": [],
-        "solar_fractions": "",
-        "presence_load_factors": "",
+        "multi_directional_solar_radiation_fractions_path": "",
+        "presence_load_factors_path": "",
         "workers": 1,
     }
     design = np.array([[23.0, 0.5, 0.0, 0.1], [26.0, 0.5, 0.0, 0.1], [23.0, 0.5, 0.0, 0.2]])
