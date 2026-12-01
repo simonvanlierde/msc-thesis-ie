@@ -35,6 +35,7 @@ BENCHMARK_DIR = f"{RESULTS_DIR}/benchmarks"
 # The dashboard ships the committed data in dashboard/public/data; a profile for another
 # city (config/smoke.yaml) points this elsewhere so it cannot overwrite the shipped files.
 DASHBOARD_DATA_DIR = config.get("dashboard_data_dir", "dashboard/public/data")
+DASHBOARD_STAGE_DIR = f"{RESULTS_DIR}/dashboard_stage"
 
 # Active city (name -> PDOK boundary -> bbox). CITY_SLUG namespaces the raw
 # fetches so switching cities never reuses another city's data.
@@ -434,9 +435,8 @@ rule fetch_uhi_habib:
 
 rule provide_ep_online_energy_labels:
     retries: NETWORK_RETRIES
-    input:
-        environment="uv.lock",
-        script="scripts/gis/ensure_energy_labels.py",
+    # NOTE: no uv.lock or script input. Snakemake deletes an out-of-date output before the job
+    # runs, so any newer input would discard the valid ~1.5 GB export and download it again.
     output:
         EP_ONLINE_LABELS,
     log:
@@ -803,7 +803,7 @@ rule run_main_notebook:
 # The dashboard's precomputed JSON is committed (the site deploys without a pipeline run), so
 # this is opt-in and not part of `all`: `snakemake dashboard_data` regenerates it in place and
 # reports it as out-of-date whenever the model, parameters or results move underneath it.
-rule dashboard_data:
+rule dashboard_build:
     input:
         environment="uv.lock",
         # Pinned to the full stock (not SUBSET), like run_gis_notebook: the dashboard ships the
@@ -828,13 +828,13 @@ rule dashboard_data:
         ],
         model_src=MODEL_SRC,
     output:
-        scenarios=f"{DASHBOARD_DATA_DIR}/scenarios.json",
-        choropleth=f"{DASHBOARD_DATA_DIR}/cooling_by_buurt.geojson",
-        temporal=f"{DASHBOARD_DATA_DIR}/temporal.json",
+        scenarios=f"{DASHBOARD_STAGE_DIR}/scenarios.json",
+        choropleth=f"{DASHBOARD_STAGE_DIR}/cooling_by_buurt.geojson",
+        temporal=f"{DASHBOARD_STAGE_DIR}/temporal.json",
     params:
         city=CITY_NAME,
     log:
-        f"{LOG_DIR}/dashboard_data.log",
+        f"{LOG_DIR}/dashboard_build.log",
     shell:
         """
         {{
@@ -848,6 +848,22 @@ rule dashboard_data:
             --weather-csv {input.weather} --out {output.temporal}
         }} > {log} 2>&1
         """
+
+
+rule dashboard_data:
+    # Copies the staged JSON over the committed files only after dashboard_build succeeded:
+    # Snakemake deletes a failed job's outputs, which would otherwise wipe the committed data.
+    input:
+        scenarios=f"{DASHBOARD_STAGE_DIR}/scenarios.json",
+        choropleth=f"{DASHBOARD_STAGE_DIR}/cooling_by_buurt.geojson",
+        temporal=f"{DASHBOARD_STAGE_DIR}/temporal.json",
+    output:
+        scenarios=f"{DASHBOARD_DATA_DIR}/scenarios.json",
+        choropleth=f"{DASHBOARD_DATA_DIR}/cooling_by_buurt.geojson",
+        temporal=f"{DASHBOARD_DATA_DIR}/temporal.json",
+    shell:
+        "cp {input.scenarios:q} {output.scenarios:q} && cp {input.choropleth:q} {output.choropleth:q}"
+        " && cp {input.temporal:q} {output.temporal:q}"
 
 
 rule run_gis_notebook:

@@ -50,8 +50,8 @@ def main(divisions: Path, buildings_dir: Path, out_path: Path, city: str) -> int
     from shapely.geometry import mapping
 
     if not divisions.exists():
-        print(f"missing {divisions} — skipping choropleth build.")
-        return 0
+        msg = f"missing {divisions}; run the CBS buurten fetch first."
+        raise SystemExit(msg)
 
     # --- load buurten (the aggregation units) ---
     # CBS ships WGS84 and the fetch is bbox-based, so reproject to metric RD New and keep only

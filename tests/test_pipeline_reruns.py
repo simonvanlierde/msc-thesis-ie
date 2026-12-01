@@ -102,7 +102,6 @@ def workflow(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
                 "download_pdok_3d_height_tiles",
                 "fetch_habib_archive",
                 "fetch_uhi_habib",
-                "provide_ep_online_energy_labels",
                 "fetch_weather",
             },
         ),

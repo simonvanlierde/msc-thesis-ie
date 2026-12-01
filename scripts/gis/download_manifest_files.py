@@ -20,14 +20,18 @@ def _download(url: str, output: Path, expected_size: int | None) -> None:
     with retrying_session().get(url, stream=True, timeout=120) as response:
         response.raise_for_status()
         output.parent.mkdir(parents=True, exist_ok=True)
-        with output.open("wb") as handle:
-            for chunk in response.iter_content(chunk_size=1024 * 1024):
-                if chunk:
-                    handle.write(chunk)
-
-    if expected_size is not None and output.stat().st_size != expected_size:
-        msg = f"Downloaded size mismatch for {url}: expected {expected_size}, got {output.stat().st_size}"
-        raise RuntimeError(msg)
+        partial = output.with_name(output.name + ".part")
+        try:
+            with partial.open("wb") as handle:
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
+                    if chunk:
+                        handle.write(chunk)
+            if expected_size is not None and partial.stat().st_size != expected_size:
+                msg = f"Downloaded size mismatch for {url}: expected {expected_size}, got {partial.stat().st_size}"
+                raise RuntimeError(msg)
+            partial.replace(output)
+        finally:
+            partial.unlink(missing_ok=True)
 
 
 def main() -> None:

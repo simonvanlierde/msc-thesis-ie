@@ -16,7 +16,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-import requests
+from scripts.gis.pdok_http import retrying_session
 
 DOWNLOAD_INFO_URL = "https://public.ep-online.nl/api/v5/Mutatiebestand/DownloadInfo"
 _MAX_PREAMBLE_SCAN = 20  # preamble is 2 rows in practice; scan a few extra for drift
@@ -59,7 +59,8 @@ def _looks_valid(labels: Path) -> bool:
 def _download_export(labels: Path) -> None:
     """Resolve the signed download URL, stream the ZIP, and extract the CSV member."""
     key = _load_api_key()
-    info = requests.get(
+    session = retrying_session()
+    info = session.get(
         DOWNLOAD_INFO_URL,
         params={"fileType": "csv"},
         headers={"accept": "text/plain", "Authorization": key},
@@ -71,7 +72,7 @@ def _download_export(labels: Path) -> None:
     labels.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmpdir:
         zip_path = Path(tmpdir) / "ep_online.zip"
-        with requests.get(download_url, stream=True, timeout=600) as response:
+        with session.get(download_url, stream=True, timeout=600) as response:
             response.raise_for_status()
             with zip_path.open("wb") as handle:
                 shutil.copyfileobj(response.raw, handle)
@@ -81,8 +82,19 @@ def _download_export(labels: Path) -> None:
             if not csv_members:
                 msg = f"No CSV found in the EP-Online download. Members: {archive.namelist()}"
                 raise SystemExit(msg)
-            with archive.open(csv_members[0]) as source, labels.open("wb") as target:
-                shutil.copyfileobj(source, target)
+            member = archive.getinfo(csv_members[0])
+            partial = labels.with_name(labels.name + ".part")
+            try:
+                with archive.open(member) as source, partial.open("wb") as target:
+                    shutil.copyfileobj(source, target)
+                if partial.stat().st_size != member.file_size:
+                    msg = (
+                        f"Truncated EP-Online extract: expected {member.file_size} bytes, got {partial.stat().st_size}"
+                    )
+                    raise SystemExit(msg)
+                partial.replace(labels)
+            finally:
+                partial.unlink(missing_ok=True)
 
 
 def main() -> None:
