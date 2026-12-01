@@ -34,7 +34,7 @@ Known issues, to be fixed in the next release: residences inside two overlapping
 - Updated dashboard copy, social card, and READMEs to match the current model outputs (12-fold 2050 emissions spread, 64,393 buildings, Habib et al. 2025 urban heat island figures) and clarify data provenance, scenario trade-offs, and smoke-run requirements.
 - The sensitivity workflow runs building chunks in parallel and reuses cooling demand across sweeps that only change impact factors. See the [workload notes](docs/sensitivity-workload.md).
 - The percentile-cap sweep shares one hourly heat balance across its caps, and the threshold, UHI and summer-temperature sweeps share solar and internal heat gains across their points.
-- The office people-density sweep recomputes only the 638 offices at each point, which cuts it from about 14 minutes to under one on the full stock.
+- The office people-density sweep recomputes only the 638 offices at each point, which makes it 15 to 20 times faster on the full stock.
 - The dashboard loads its map and charts only as you scroll to them, and opens no connection to CARTO before that.
 - The pipeline container runs as a non-root user and excludes `.env` files from the build context.
 - Shorter dashboard scenario and results copy, and documented shareable scenario links.

@@ -99,7 +99,7 @@ The impact stage, I/O and parameter assignment are noise. Memory peaks at 0.57 G
 ## Extrapolation
 
 Historical estimate for a single process before PR #93 (215 demand-stage calls), full stock, 5-year window and 21 steps.
-The current code makes 107 heat-balance passes; its measured runs are under [Full-stock timings](#full-stock-timings).
+The current code makes about 87 heat-balance passes. The runs under [Full-stock timings](#full-stock-timings) were measured at 107, before the office-density change.
 
 | Part | Calls | Seconds each | Total |
 | --- | --- | --- | --- |
@@ -182,7 +182,7 @@ also matched exactly at the first and last points.
 
 Wall time is the profiler's figure, which excludes imports. The host was heavily
 loaded, so treat the speedup of 15 to 20 times as a range. The test suite ran
-during the first recompute run. Peak RSS rose by 30 to 40 MiB because the stacked frame holds 21
+during the first recompute run. Peak RSS rose by 34 to 42 MiB because the stacked frame holds 21
 copies of the office rows.
 
 ## Parallel sweep steps
