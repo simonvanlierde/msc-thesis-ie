@@ -110,14 +110,14 @@ dataset = [
 [tool.coverage.run]
   branch = true
   omit   = ["cdm/figures.py"] # Plotting helpers are visual; not unit-tested
-  source = ["cdm"]
+  source = ["cdm", "scripts"]
 
 [tool.coverage.report]
   # The computational core is unit-tested; the model-running wrappers in
   # sensitivity_analysis.py and the create_time_series / aggregate_results
   # orchestration are exercised via the notebooks against the full Zenodo dataset.
   exclude_also = ["if __name__ == .__main__.:", "raise NotImplementedError"]
-  fail_under   = 50
+  fail_under   = 60
 
 # Type-check the model and scripts against the supported Python version.
 [tool.ty.environment]
