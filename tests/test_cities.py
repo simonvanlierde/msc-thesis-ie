@@ -16,11 +16,20 @@ from rasterio.transform import from_origin
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _run(directory: Path, snakefile: str, *arguments: str) -> str:
+def _run(directory: Path, snakefile: str | None, *arguments: str, extra_env: dict[str, str] | None = None) -> str:
     # The Slurm profile reads these; a login node that exports them would change the plan.
     environment = {key: value for key, value in os.environ.items() if not key.startswith("SNELLIUS_")}
+    environment |= extra_env or {}
     result = subprocess.run(  # noqa: S603
-        [sys.executable, "-m", "snakemake", "--snakefile", snakefile, "--cores", "2", *arguments],
+        [
+            sys.executable,
+            "-m",
+            "snakemake",
+            *(["--snakefile", snakefile] if snakefile else []),
+            "--cores",
+            "2",
+            *arguments,
+        ],
         cwd=directory,
         env={**environment, "XDG_CACHE_HOME": str(directory / ".cache")},
         capture_output=True,
@@ -131,9 +140,23 @@ def test_aggregate_uses_each_city_subset_and_results_root(workflow: Path) -> Non
     assert not any(path.startswith("results/cities/oegstgeest/") for path in products)
 
 
-def test_slurm_profile_resolves_three_cities(workflow: Path) -> None:
+@pytest.mark.parametrize(
+    ("extra_env", "expected"),
+    [
+        ({}, ["slurm_partition=genoa"]),
+        (
+            {"SNELLIUS_ACCOUNT": "proj-example", "SNELLIUS_PARTITION": "rome"},
+            ["slurm_account=proj-example", "slurm_partition=rome"],
+        ),
+    ],
+)
+def test_slurm_profile_resolves_three_cities(workflow: Path, extra_env: dict[str, str], expected: list[str]) -> None:
     shutil.copytree(ROOT / "profiles", workflow / "profiles")
-    output = _run(workflow, "workflow/cities.smk", "--profile", "profiles/slurm", "--dry-run")
+    # No --snakefile: the profile must select workflow/cities.smk itself, as docs/cities.md runs it.
+    output = _run(workflow, None, "--profile", "profiles/slurm", "--dry-run", extra_env=extra_env)
     for city in CITIES:
         assert f"{city}_lca" in output
-    assert "slurm_partition=genoa" in output
+    for resource in expected:
+        assert resource in output
+    if not extra_env:
+        assert "slurm_account" not in output
