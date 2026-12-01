@@ -78,7 +78,13 @@ def test_calculate_elasticity_for_SA_results() -> None:
 @pytest.fixture
 def two_building_static_parameters(tmp_path: Path) -> dict:
     """Two real fixture buildings with SQ parameters and the offline 2022 backup weather."""
-    stock = gpd.read_file("tests/fixtures/bag_2000.gpkg", layer="buildings").head(2)
+    return _fixture_static_parameters(
+        tmp_path,
+        gpd.read_file("tests/fixtures/bag_2000.gpkg", layer="buildings").head(2),
+    )
+
+
+def _fixture_static_parameters(tmp_path: Path, stock: gpd.GeoDataFrame) -> dict:
     stock["energy_label"] = "A"
     stock["energy_label_int"] = 1
     source = tmp_path / "stock.gpkg"
@@ -169,14 +175,64 @@ def test_weather_sweeps_reuse_solar_and_internal_flows(
     pd.testing.assert_frame_equal(actual, reference, check_exact=True)
 
 
+def test_office_density_sweep_recomputes_only_offices(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stock = gpd.read_file("tests/fixtures/bag_2000.gpkg", layer="buildings")
+    residential = stock[stock["end_use"] == "woonfunctie"].head(3)
+    offices = stock[stock["end_use"] == "kantoorfunctie"].head(2)
+    # Interleave the end uses so the sweep must restore stock order before the impact sums.
+    mixed = pd.concat([residential.iloc[:1], offices.iloc[:1], residential.iloc[1:], offices.iloc[1:]])
+    static = _fixture_static_parameters(tmp_path, mixed.reset_index(drop=True))
+    static["workers"] = 2
+    parameters = static["global_parameters"]
+    variable = sensitivity_analysis.OFFICE_DENSITY_PARAMETER
+    values = np.linspace(0.04, 0.2, 3)
+    reference = pd.DataFrame(
+        [sensitivity_analysis.global_sensitivity_step(variable, value, parameters, static) for value in values],
+        index=values,
+    )
+    expected_frames = [
+        sensitivity_analysis.cooling_demand_from_static_parameters(
+            static,
+            {**parameters, variable: value},
+            static["building_type_parameters"],
+        )
+        for value in values
+    ]
+    monkeypatch.setattr(thermodynamic, "MAX_CHUNK_CELLS", 2 * 8760)
+    with (
+        patch.object(thermodynamic, "calc_Q_solar_radiation", wraps=thermodynamic.calc_Q_solar_radiation) as solar,
+        patch.object(
+            sensitivity_analysis,
+            "global_sensitivity_step",
+            wraps=sensitivity_analysis.global_sensitivity_step,
+        ) as step,
+    ):
+        actual = run_SA_for_variable_in_global_parameters(variable, 0.04, 0.2, parameters, static, 3)
+
+    # The impact sums round away a row permutation, so check the demand frame each point hands on.
+    for (args, _), expected in zip(step.call_args_list, expected_frames, strict=True):
+        frame = args[4]
+        columns = frame.columns.intersection(expected.columns)
+        pd.testing.assert_frame_equal(frame[columns], expected[columns], check_dtype=False)
+
+    # Three residential buildings once plus two offices per point, two buildings per chunk.
+    assert sum(len(args[0]) for args, _ in solar.call_args_list) == 3 + 2 * 3
+    assert actual.iloc[0].ne(actual.iloc[-1]).all()
+    pd.testing.assert_frame_equal(actual, reference, check_exact=True)
+
+
 @pytest.mark.parametrize(
     "variable",
-    [*sorted(sensitivity_analysis.WEATHER_SWEEP_PARAMETERS), sensitivity_analysis.PEAK_COOLING_CAP_PARAMETER],
+    [
+        *sorted(sensitivity_analysis.WEATHER_SWEEP_PARAMETERS),
+        sensitivity_analysis.PEAK_COOLING_CAP_PARAMETER,
+        sensitivity_analysis.OFFICE_DENSITY_PARAMETER,
+    ],
 )
 def test_weather_sweeps_reject_empty_stock(variable: str, two_building_static_parameters: dict) -> None:
     static = two_building_static_parameters
     static["buildings"] = static["buildings"].iloc[:0]
-    with pytest.raises(ValueError, match="requires at least one building"):
+    with pytest.raises(ValueError, match=r"requires at least one building|building frame is empty"):
         run_SA_for_variable_in_global_parameters(variable, 1, 2, static["global_parameters"], static, 2)
 
 
