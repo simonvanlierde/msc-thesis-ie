@@ -45,7 +45,6 @@ export interface Scenario {
 export interface ScenariosData {
   meta: {
     source: string;
-    doi_data: string;
     ghg_stages: Record<keyof GhgStages, string>;
     categories: Record<string, { label: string; unit: string }>;
     scenario_order: ScenarioKey[];
