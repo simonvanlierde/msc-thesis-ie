@@ -4,16 +4,11 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Changed
+## [1.1.0] - 2026-12-01
 
-- The pipeline container runs as a non-root user and excludes `.env` files from the build context.
-- Shortened dashboard scenario and results copy, and documented shareable scenario links.
+To reuse raw data from an older checkout, see the archive note under Changed. The EP-Online label export downloads once more after the upgrade, because its rule no longer depends on `uv.lock`.
 
-### Fixed
-
-- The dashboard keeps a level-one heading available as the page scrolls and preserves captioned figure semantics.
-
-## [1.1.0]
+Known issues, to be fixed in the next release: residences inside two overlapping building footprints count in both (about 0.6% of floor area), and 857 buildings with a roof below their ground level still add cooling demand (about 1.2% of status quo demand).
 
 ### Added
 
@@ -27,6 +22,8 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Dashboard data tables for neighbourhoods and hourly heatwave values.
 - Neighbourhood search box on the dashboard map to jump to, highlight, and read any neighbourhood's value.
 - The pipeline records checksums for the RIVM and Habib heat-island archives, the KNMI soil-temperature archive and the 3D height tiles. See the [pipeline input table](docs/pipeline.md#stages).
+- A Morris screening target, `snakemake sensitivity_morris`, for four jointly varied inputs, written to `results/sensitivity_morris.csv`. The new `sa_morris_trajectories`, `sa_morris_seed` and `sa_step_workers` settings and the `--step-workers` and `--workers` flags control it. See the [workload notes](docs/sensitivity-workload.md#morris-screening).
+- A privacy section on the dashboard's accessibility page: no cookies or analytics, and map tiles come from CARTO.
 
 ### Changed
 
@@ -35,7 +32,12 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The urban heat island correction cut status quo cooling demand from 1,118 to 527 GWh; the committed `data/output/` files still hold the 2023 results.
 - Updated dashboard copy, social card, and READMEs to match the current model outputs (12-fold 2050 emissions spread, 64,393 buildings, Habib et al. 2025 urban heat island figures) and clarify data provenance, scenario trade-offs, and smoke-run requirements.
 - The sensitivity workflow runs building chunks in parallel and reuses cooling demand across sweeps that only change impact factors. See the [workload notes](docs/sensitivity-workload.md).
-- The dashboard loads its basemap as the map nears the viewport.
+- The dashboard loads its map and charts only as you scroll to them, and opens no connection to CARTO before that.
+- The pipeline container runs as a non-root user and excludes `.env` files from the build context.
+- Shorter dashboard scenario and results copy, and documented shareable scenario links.
+- `--scenario` on the pipeline scripts rejects unknown values.
+- The pipeline stops with a clear error on blank weather hours, unreadable weather dates, a non-330 station when it falls back to the committed weather backup, missing building azimuth, height or construction year, or an empty building set.
+- The README overview panel says its demand is capped at the 98th-percentile peak, and the dashboard marks hourly electricity as approximate for the same reason.
 
 ### Fixed
 
@@ -48,5 +50,16 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Dashboard maps retry after a data failure and ignore obsolete style responses; narrow screens no longer overflow.
 - Pipeline runs now become stale after script, helper or locked dependency changes.
 - Thermodynamic edits no longer rebuild unrelated building geodata.
+- Cooling-mix elasticities no longer average in the undefined first step of the sweep as zero, which biased them toward zero.
+- `paper_numbers`, `paper_figures` and `scenario_overview_figure` read the configured `building_subset` instead of always the full stock.
+- A sample-based run reports the same building count as the full stock under growth scenarios.
+- A newer `uv.lock` no longer re-plans the EP-Online label download and the whole model after it.
+- Interrupted EP-Online and height-tile downloads leave no partial files, and `snakemake dashboard_data` no longer deletes the committed dashboard data when a build script fails.
+- Dashboard: a view that fails to load shows a reload button instead of a blank page, slow data loads time out with a retry, and links to a section such as `#payoff` scroll there.
+- Dashboard: picking Today or 2030 shows a note in the 2050 path switches, one-finger swipes over the map scroll the page on phones, and the heatwave week label names both months.
+- Dashboard accessibility: selections stay visible in Windows high-contrast mode, the header no longer covers short or zoomed windows, life-cycle stage values can be read with the keyboard, and data tables take keyboard focus only when they scroll.
+- The scenario and map data no longer cite the archived 2023 dataset as their source.
+- The UHI sampling, wind-speed and integration tests now run in CI.
 
-[Unreleased]: https://github.com/simonvanlierde/msc-thesis-ie/commits/HEAD
+[Unreleased]: https://github.com/simonvanlierde/msc-thesis-ie/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/simonvanlierde/msc-thesis-ie/releases/tag/v1.1.0
