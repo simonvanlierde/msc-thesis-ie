@@ -99,4 +99,4 @@ uv run snakemake --dag | uv run python scripts/dot_to_simple_svg.py > docs/pipel
 
 1. Set the version and date in `pyproject.toml` and `CITATION.cff`, run `uvx citesync write` to copy them into `codemeta.json` and `.zenodo.json`, and date the CHANGELOG section.
 2. Tag the reviewed commit and publish the GitHub release: `gh release create vX.Y.Z --target <sha> --generate-notes`. Zenodo archives it from `.zenodo.json` and mints a version DOI.
-3. Put that DOI in `CITATION.cff` (`doi` and the "This version" identifier) and in `codemeta.json` (`identifier`); `citesync check` (also a prek hook) confirms they agree. The all-versions DOI, 10.5281/zenodo.24728675, stays the same.
+3. Put that DOI in `CITATION.cff` (`doi` and the "This version" identifier) and run `uvx citesync write`: `citesync.toml` has it fill `codemeta.json`'s `identifier`. `citesync check` (also a prek hook) confirms they agree. The all-versions DOI, 10.5281/zenodo.24728675, stays the same.

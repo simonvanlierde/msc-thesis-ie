@@ -1,0 +1,4 @@
+# CITATION.cff is the source. write copies these fields into files that lack them;
+# .zenodo.json gets no DOI, since Zenodo mints a new one for each release.
+[fill-missing]
+"codemeta.json" = ["identifier"]
