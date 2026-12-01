@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def _run(directory: Path, snakefile: str | None, *arguments: str, extra_env: dict[str, str] | None = None) -> str:
     # The Slurm profile reads these; a login node that exports them would change the plan.
-    environment = {key: value for key, value in os.environ.items() if not key.startswith("SNELLIUS_")}
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("CITIES_SLURM_")}
     environment |= extra_env or {}
     result = subprocess.run(  # noqa: S603
         [
@@ -143,9 +143,9 @@ def test_aggregate_uses_each_city_subset_and_results_root(workflow: Path) -> Non
 @pytest.mark.parametrize(
     ("extra_env", "expected"),
     [
-        ({}, ["slurm_partition=genoa"]),
+        ({}, []),
         (
-            {"SNELLIUS_ACCOUNT": "proj-example", "SNELLIUS_PARTITION": "rome"},
+            {"CITIES_SLURM_ACCOUNT": "proj-example", "CITIES_SLURM_PARTITION": "rome"},
             ["slurm_account=proj-example", "slurm_partition=rome"],
         ),
     ],
@@ -160,6 +160,7 @@ def test_slurm_profile_resolves_three_cities(workflow: Path, extra_env: dict[str
         assert resource in output
     if not extra_env:
         assert "slurm_account" not in output
+        assert "slurm_partition" not in output
 
 
 def _planned_rules(output: str) -> set[str]:

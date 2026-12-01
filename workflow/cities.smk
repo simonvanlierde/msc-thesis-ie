@@ -43,7 +43,7 @@ rule all:
 
 
 # Every network input, so the downloads can run on a login node when compute nodes cannot
-# reach PDOK, KNMI, EP-Online or 4TU (docs/cities.md, "Run on Snellius").
+# reach PDOK, KNMI, EP-Online or 4TU (docs/cities.md, "Run on a Slurm cluster").
 DOWNLOAD_RULES = ("fetch_city_boundary", "fetch_bag_residences", "download_pdok_3d_height_tiles", "fetch_weather")
 
 

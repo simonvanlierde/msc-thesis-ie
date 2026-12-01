@@ -56,11 +56,19 @@ The Hague at its original paths. The Hague-only `notebooks` and `cooling_mix` ta
 so Snakemake warns that the `localrules` line names rules it cannot find; the warning is harmless.
 The shared label and Habib archive jobs log to `results/cities/shared/logs/`.
 
-## Run on Snellius
+## Run on a Slurm cluster
 
 `profiles/slurm/config.yaml` submits each job through the Snakemake Slurm executor plugin and
-selects `workflow/cities.smk`. Set `SNELLIUS_ACCOUNT` to the grant's account; without it, the plugin
-reuses the account of your latest Slurm job, or Slurm's default if you have none. `SNELLIUS_PARTITION` overrides the default `genoa` partition.
+selects `workflow/cities.smk`. It works on any Slurm cluster; a cluster with another scheduler
+needs its own Snakemake executor plugin and profile. Set `CITIES_SLURM_ACCOUNT` to your project
+account; without it, the plugin reuses the account of your latest Slurm job, or Slurm's default if
+you have none. Set `CITIES_SLURM_PARTITION` to the CPU partition; without it, the plugin picks one
+or uses the cluster's default. On Snellius:
+
+```bash
+export CITIES_SLURM_ACCOUNT=<grant account> CITIES_SLURM_PARTITION=genoa
+```
+
 Jobs get 4,000 MB and 60 minutes unless the rule asks for more: `prepare_bag_geodata` asks for
 16,000 MB and `fetch_habib_archive` for 180 minutes.
 
@@ -72,11 +80,12 @@ uv run snakemake --profile profiles/slurm --dry-run
 
 CI runs this dry run on every push. Nothing has been submitted to Snellius yet.
 
-SURF does not document whether compute nodes can reach the internet, and every download in the
-plan runs as a Slurm job. Before the first run, check from the login node:
+Every download in the plan runs as a Slurm job, but many clusters block internet access from
+compute nodes, and SURF does not say whether Snellius does. Before the first run, check from the
+login node:
 
 ```bash
-srun -p genoa -t 00:05:00 curl -sSI https://api.pdok.nl
+srun -t 00:05:00 curl -sSI https://api.pdok.nl
 ```
 
 If that fails, run the downloads on the login node first, then submit the rest:
@@ -86,7 +95,7 @@ uv run snakemake --snakefile workflow/cities.smk --cores 2 downloads
 uv run snakemake --profile profiles/slurm
 ```
 
-`downloads` holds every rule that reaches PDOK, KNMI, EP-Online or 4TU. SURF stops CPU-heavy
+`downloads` holds every rule that reaches PDOK, KNMI, EP-Online or 4TU. Snellius stops CPU-heavy
 processes on login nodes after 15 minutes; if that stops a download, run the command again.
 
 The offline tests resolve every city DAG. They check separate output roots, exact Habib members,
