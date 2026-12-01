@@ -11,6 +11,7 @@ For example, [open 2050 High](https://simonvanlierde.com/msc-thesis-ie/?scenario
 | `2050-m` | 2050 Medium |
 | `2050-h` | 2050 High   |
 
+Values are case-insensitive, and `_` works in place of `-` (`2050_H` opens 2050 High).
 The dashboard opens 2050 Medium if the parameter is missing or unrecognised.
 Choosing a scenario updates the URL so you can copy and share it.
 

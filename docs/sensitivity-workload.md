@@ -97,7 +97,8 @@ The impact stage, I/O and parameter assignment are noise. Memory peaks at 0.57 G
 
 ## Extrapolation
 
-Historical estimate for a single process, full stock, 5-year window and 21 steps:
+Historical estimate for a single process before PR #93 (215 demand-stage calls), full stock, 5-year window and 21 steps.
+The current code makes 107 heat-balance passes; its measured runs are under [Full-stock timings](#full-stock-timings).
 
 | Part | Calls | Seconds each | Total |
 | --- | --- | --- | --- |
