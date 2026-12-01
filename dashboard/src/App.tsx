@@ -295,6 +295,11 @@ export function App() {
                 <a href="https://github.com/simonvanlierde/msc-thesis-ie">Model code (GitHub)</a>.
               </p>
               <p>
+                By{" "}
+                <a href="https://simonvanlierde.com" rel="me">
+                  Simon van Lierde
+                </a>
+                , 2024–2026 ·{" "}
                 <a href={`${import.meta.env.BASE_URL}accessibility.html`}>Accessibility</a> ·{" "}
                 <a href={`${import.meta.env.BASE_URL}accessibility.html#privacy`}>Privacy</a>
               </p>

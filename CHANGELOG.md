@@ -24,6 +24,7 @@ Known issues, to be fixed in the next release: residences inside two overlapping
 - The pipeline records checksums for the RIVM and Habib heat-island archives, the KNMI soil-temperature archive and the 3D height tiles. See the [pipeline input table](docs/pipeline.md#stages).
 - A Morris screening target, `snakemake sensitivity_morris`, for four jointly varied inputs, written to `results/sensitivity_morris.csv`. The new `sa_morris_trajectories`, `sa_morris_seed` and `sa_step_workers` settings and the `--step-workers` and `--workers` flags control it. See the [workload notes](docs/sensitivity-workload.md#morris-screening).
 - A privacy section on the dashboard's accessibility page: no cookies or analytics, and map tiles come from CARTO.
+- The dashboard footer and social card name the author.
 
 ### Changed
 
