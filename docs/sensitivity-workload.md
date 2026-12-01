@@ -14,17 +14,18 @@ on the full stock (64,393 eligible buildings), the status-quo scenario and the 2
 (43,800 hours). Each point evaluates environmental impacts. The sweeps share the heat balance
 where their inputs allow it.
 
-| Group | Sweeps | Heat-balance passes over the stock |
-| --- | --- | ---: |
-| Global parameters that change the heat balance | Lighting, cooling threshold, urban heat island, summer temperature | 4 × 21 = 84 |
-| Office people density | Non-office buildings once, the 638 offices at each of 21 points | About 1.2 |
-| Peak cooling percentile cap | 21 steps rounded to 20 whole caps, one row each | 1 |
-| Impact-only parameters | Four global factors, four technology parameters, and market penetration | 1 |
+| Sweeps | Stock-wide demand evaluations | Work reused across points |
+| --- | ---: | --- |
+| Cooling threshold, urban heat island, summer temperature | 3 × 21 | Solar and internal heat |
+| Lighting | 21 | Transmission, infiltration, ventilation and solar heat |
+| Office density | About 1.2 | Non-office demand across 21 points |
+| Peak cooling percentile cap | 1 | Hourly demand and sorted building-years across 20 distinct caps |
+| Four global impact factors, four technology parameters, and market penetration | 1 | Entire demand stage |
 
-The current run makes about 87 heat-balance passes over the stock. It previously made 107, 135 after PR #93 and 215 before it.
+These evaluations previously numbered 135 after PR #93 and 215 before it.
 
 PR #81 profiled `T_thresh_C` and `SEER` with three steps, one weather year (8,760 hours).
-That covered one analysis from the first group and one from the third.
+That covered the cooling-threshold sweep and one technology parameter.
 It did not cover the 5-year window, the four impact-only sweeps or the market-penetration sweep.
 It also did not cover the post-processing.
 
@@ -99,7 +100,7 @@ The impact stage, I/O and parameter assignment are noise. Memory peaks at 0.57 G
 ## Extrapolation
 
 Historical estimate for a single process before PR #93 (215 demand-stage calls), full stock, 5-year window and 21 steps.
-The current code makes about 87 heat-balance passes. The runs under [Full-stock timings](#full-stock-timings) were measured at 107, before the office-density change.
+The current code makes about 87 stock-wide demand evaluations. The runs under [Full-stock timings](#full-stock-timings) were measured at 107, before the office-density change.
 
 | Part | Calls | Seconds each | Total |
 | --- | --- | --- | --- |
@@ -185,31 +186,23 @@ loaded, so treat the speedup of 15 to 20 times as a range. The test suite ran
 during the first recompute run. Peak RSS rose by 34 to 42 MiB because the stacked frame holds 21
 copies of the office rows.
 
-## Parallel sweep steps
+## Parallelism
 
-The lighting sweep can evaluate points in separate processes.
-The office density sweep runs in the parent process: it computes the non-office buildings once
+The office density sweep computes the non-office buildings once
 and the offices once per point in the same chunked pass.
+The lighting sweep reuses transmission, infiltration, ventilation and solar heat within each
+chunk, recalculating internal heat and the demand metrics for each lighting value.
 Cooling threshold, urban heat island scale and summer temperature use chunk threads.
 They compute solar and internal heat once per chunk and reuse them across the points of each sweep.
 The peak-percentile sweep runs all caps against the same hourly demand. The nine impact-only
 sweeps share one demand calculation and evaluate impacts serially.
 
-`snakemake --cores 4 sensitivity` uses four building-chunk threads by default. To try
-two concurrent sweep points with two chunk threads each:
-
-```bash
-uv run snakemake --cores 4 sensitivity --config sa_step_workers=2
-```
-
-The rule passes its allocated threads as the total `--workers` budget. The runner divides
-that budget among concurrent steps and closes the process pool before the other sweeps.
-The remaining sweeps can use the full budget. The rule limits native numerical libraries
-to one thread per chunk.
+The rule passes its allocated threads as the total `--workers` budget.
+It limits native numerical libraries to one thread per chunk.
 
 ### Four-slot layout trial
 
-The trial used 64,393 buildings from the September 2026 stock snapshot, with
+Before the office and lighting reuse changes, the trial used 64,393 buildings from the September 2026 stock snapshot, with
 43,800 hours from the 2018–2022 KNMI backup. Each layout evaluated the same four
 points in each of the six demand-dependent global sweeps. It used Python 3.15.0
 on a shared Ryzen 7 H 255 host with 12 online logical CPUs.
@@ -224,7 +217,7 @@ Each row is one run. Peak RSS is the largest one-second snapshot of summed
 process-tree RSS and can count shared pages more than once. The four-process
 layout finished about 4% sooner and used about 1.9 times the memory of the
 one-process layout. Given the variation in host load and the extra memory,
-the default remains one process with four chunk threads.
+the trial favoured one process with four chunk threads.
 
 ### Full-stock timings
 

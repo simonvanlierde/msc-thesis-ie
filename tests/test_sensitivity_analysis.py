@@ -29,9 +29,6 @@ from scripts import run_sensitivity as sensitivity_runner
 from scripts.run_sensitivity import (
     PARAMETER_DIR,
     PARAMETERS_TOML,
-    SASpec,
-    _global_sensitivity_pool,
-    _run_parallel_global_sweep,
     _run_sa,
     build_static_parameters,
 )
@@ -221,38 +218,47 @@ def test_office_density_sweep_recomputes_only_offices(tmp_path: Path, monkeypatc
     pd.testing.assert_frame_equal(actual, reference, check_exact=True)
 
 
+def test_lighting_sweep_reuses_exterior_heat_flows(
+    two_building_static_parameters: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    static = two_building_static_parameters
+    static["workers"] = 1
+    monkeypatch.setattr(thermodynamic, "MAX_CHUNK_CELLS", 8760)
+    parameters = static["global_parameters"]
+    variable = sensitivity_analysis.LIGHTING_SWEEP_PARAMETER
+    values = np.linspace(0.5, 25, 4)
+    reference = pd.DataFrame(
+        [sensitivity_analysis.global_sensitivity_step(variable, value, parameters, static) for value in values],
+        index=values,
+    )
+    with (
+        patch.object(thermodynamic, "calc_Q_transmission", wraps=thermodynamic.calc_Q_transmission) as transmission,
+        patch.object(thermodynamic, "calc_Q_infiltration", wraps=thermodynamic.calc_Q_infiltration) as infiltration,
+        patch.object(thermodynamic, "calc_Q_ventilation", wraps=thermodynamic.calc_Q_ventilation) as ventilation,
+        patch.object(thermodynamic, "calc_Q_solar_radiation", wraps=thermodynamic.calc_Q_solar_radiation) as solar,
+        patch.object(thermodynamic, "calc_Q_internal_heat", wraps=thermodynamic.calc_Q_internal_heat) as internal,
+    ):
+        actual = run_SA_for_variable_in_global_parameters(variable, 0.5, 25, parameters, static, len(values))
+
+    assert transmission.call_count == infiltration.call_count == ventilation.call_count == solar.call_count == 2
+    assert internal.call_count == 2 * len(values)
+    pd.testing.assert_frame_equal(actual, reference, check_exact=True)
+
+
 @pytest.mark.parametrize(
     "variable",
     [
-        *sorted(sensitivity_analysis.WEATHER_SWEEP_PARAMETERS),
+        *sorted(sensitivity_analysis.WEATHER_SWEEP_PARAMETERS | {sensitivity_analysis.LIGHTING_SWEEP_PARAMETER}),
         sensitivity_analysis.PEAK_COOLING_CAP_PARAMETER,
         sensitivity_analysis.OFFICE_DENSITY_PARAMETER,
     ],
 )
-def test_weather_sweeps_reject_empty_stock(variable: str, two_building_static_parameters: dict) -> None:
+def test_heat_flow_sweeps_reject_empty_stock(variable: str, two_building_static_parameters: dict) -> None:
     static = two_building_static_parameters
     static["buildings"] = static["buildings"].iloc[:0]
     with pytest.raises(ValueError, match=r"requires at least one building|building frame is empty"):
         run_SA_for_variable_in_global_parameters(variable, 1, 2, static["global_parameters"], static, 2)
-
-
-def test_parallel_sweep_keeps_serial_values_and_order(two_building_static_parameters: dict) -> None:
-    static = two_building_static_parameters
-    static["workers"] = 1
-    spec = SASpec("people_density_office", "global", 0.04, 0.2)
-    expected = run_SA_for_variable_in_global_parameters(
-        spec.variable_name,
-        spec.start,
-        spec.end,
-        static["global_parameters"],
-        static,
-        3,
-    )
-    with _global_sensitivity_pool(static, 2) as pool:
-        result = _run_parallel_global_sweep(spec, 3, pool)
-
-    # Parallel workers evaluate the same deterministic model without changing the result row order.
-    pd.testing.assert_frame_equal(result, expected, rtol=1e-12, atol=1e-12)
 
 
 def test_cooling_mix_reuses_demand_across_pairs(
