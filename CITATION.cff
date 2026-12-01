@@ -9,6 +9,14 @@ abstract: >-
 type: software
 version: "1.1.0"
 date-released: "2026-12-01"
+doi: "10.5281/zenodo.24728676"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24728676"
+    description: "This version (1.1.0)"
+  - type: doi
+    value: "10.5281/zenodo.24728675"
+    description: "All versions; resolves to the latest"
 authors:
   - family-names: "van Lierde"
     given-names: "Simon"

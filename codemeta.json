@@ -5,6 +5,7 @@
   "description": "Models residential and office cooling demand in The Hague, the Netherlands. The model combines building and weather data with an hourly heat balance and life-cycle impact assessment. The dashboard compares the status quo, 2030 and three 2050 scenarios.",
   "version": "1.1.0",
   "dateModified": "2026-12-01",
+  "identifier": "https://doi.org/10.5281/zenodo.24728676",
   "author": [
     {
       "@type": "Person",
