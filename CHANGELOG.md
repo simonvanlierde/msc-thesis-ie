@@ -32,6 +32,7 @@ Known issues, to be fixed in the next release: residences inside two overlapping
 - The urban heat island correction cut status quo cooling demand from 1,118 to 527 GWh; the committed `data/output/` files still hold the 2023 results.
 - Updated dashboard copy, social card, and READMEs to match the current model outputs (12-fold 2050 emissions spread, 64,393 buildings, Habib et al. 2025 urban heat island figures) and clarify data provenance, scenario trade-offs, and smoke-run requirements.
 - The sensitivity workflow runs building chunks in parallel and reuses cooling demand across sweeps that only change impact factors. See the [workload notes](docs/sensitivity-workload.md).
+- The percentile-cap, threshold, UHI and summer-temperature sweeps compute the hourly heat balance once per building chunk and share it across their points.
 - The dashboard loads its map and charts only as you scroll to them, and opens no connection to CARTO before that.
 - The pipeline container runs as a non-root user and excludes `.env` files from the build context.
 - Shorter dashboard scenario and results copy, and documented shareable scenario links.
@@ -50,6 +51,7 @@ Known issues, to be fixed in the next release: residences inside two overlapping
 - Dashboard maps retry after a data failure and ignore obsolete style responses; narrow screens no longer overflow.
 - Pipeline runs now become stale after script, helper or locked dependency changes.
 - Thermodynamic edits no longer rebuild unrelated building geodata.
+- The percentile-cap sweep runs whole percentiles from 80 to 99. It used to run fractional caps the model truncated, so one point repeated the first and the reference ran at 97.
 - Cooling-mix elasticities no longer average in the undefined first step of the sweep as zero, which biased them toward zero.
 - `paper_numbers`, `paper_figures` and `scenario_overview_figure` read the configured `building_subset` instead of always the full stock. A sample run writes `paper_numbers_sample.*` and `figures_sample/`, so it no longer overwrites the full-stock outputs.
 - A sample-based run reports the same building count as the full stock under growth scenarios.

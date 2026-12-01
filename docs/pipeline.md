@@ -36,6 +36,7 @@ These targets are heavy, so I kept them out of the default `all` target:
 
 ```bash
 # Journal-paper figures (F1, F2, F5) and the manuscript numbers (results/paper_numbers.json).
+# With building_subset: sample these go to results/figures_sample/ and results/paper_numbers_sample.*.
 uv run snakemake --cores all paper
 
 # One-at-a-time sensitivity analysis of the SQ scenario (21 steps per parameter).

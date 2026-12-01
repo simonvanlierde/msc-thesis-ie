@@ -205,24 +205,30 @@ def check_page_literals(data: dict, params_dir: Path) -> None:
 PAGE_SOURCES = [REPO / "dashboard" / "src" / "components" / name for name in ("TodayHero.tsx", "HowItWorks.tsx")]
 
 
-def _as_shown(key: str, value: object) -> str:
-    """How the page writes a PAGE_LITERALS value."""
+def _as_shown(key: str, value: object) -> list[str]:
+    """Each place the page writes a PAGE_LITERALS value, with enough context to match that place only."""
     if isinstance(value, tuple):
-        return f"{value[0]:g}\N{EN DASH}{value[1]:g}"
-    if key == "unmet_demand_GWh":
-        return f"{value} GWh"
-    if key == "grid_g_per_kWh":
-        return f"{value} g"
-    if key == "technologies":
-        # The page spells the count out.
-        return f"{'six' if value == 6 else value} active cooling technologies"
-    return f"{value}%"
+        return [f"{value[0]:g}\N{EN DASH}{value[1]:g}"]
+    shown = {
+        "unmet_demand_pct": [f'value: "{value}%"', f"{value}% goes unmet"],
+        "unmet_demand_GWh": [f"so {value} GWh"],
+        "homes_without_cooling_pct": [f"about {value}% of Hague homes"],
+        "residential_area_cooled_pct": [f'fig: "{value}%"'],
+        "office_area_cooled_pct": [f"vs {value}% of offices"],
+        "ghg_electricity_pct": [f"electricity ({value}%)"],
+        "ghg_refrigerant_pct": [f"refrigerant leaks ({value}%)"],
+        "ghg_equipment_pct": [f"the machines ({value}%)"],
+        "grid_g_per_kWh": [f"({value} g"],
+        "technologies": [f"{'six' if value == 6 else value} active cooling technologies"],
+        "capacity_percentile": [f'fig: "{value}%"', f"cover {value}% of cooling hours"],
+    }
+    return shown[key]
 
 
 def check_page_text() -> None:
-    """Every PAGE_LITERALS value must still appear in the page source, so the two cannot drift."""
+    """Every PAGE_LITERALS value must still appear where the page source shows it, so the two cannot drift."""
     text = "".join(path.read_text() for path in PAGE_SOURCES)
-    missing = {k: _as_shown(k, v) for k, v in PAGE_LITERALS.items() if _as_shown(k, v) not in text}
+    missing = [phrase for k, v in PAGE_LITERALS.items() for phrase in _as_shown(k, v) if phrase not in text]
     assert not missing, f"page source no longer shows: {missing}"
 
 

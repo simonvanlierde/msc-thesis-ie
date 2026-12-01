@@ -118,7 +118,7 @@ rule paper_figures:
         f"{FIGURES_DIR}/F2_contribution_by_type.png",
         f"{FIGURES_DIR}/F5_intensity_distribution.png",
     log:
-        f"{LOG_DIR}/paper_figures.log",
+        f"{LOG_DIR}/paper_figures{SUBSET_SUFFIX}.log",
     shell:
         "python scripts/make_paper_figures.py --input-dir {RESULTS_DIR} --subset {SUBSET} --figures-dir {FIGURES_DIR} > {log} 2>&1"
 
@@ -134,7 +134,7 @@ rule paper_numbers:
         json=f"{PAPER_NUMBERS}.json",
         txt=f"{PAPER_NUMBERS}.txt",
     log:
-        f"{LOG_DIR}/paper_numbers.log",
+        f"{LOG_DIR}/paper_numbers{SUBSET_SUFFIX}.log",
     shell:
         """
         python scripts/paper_numbers.py \
@@ -648,7 +648,7 @@ rule scenario_overview_figure:
     output:
         f"{FIGURES_DIR}/scenario_overview.png",
     log:
-        f"{LOG_DIR}/scenario_overview_figure.log",
+        f"{LOG_DIR}/scenario_overview_figure{SUBSET_SUFFIX}.log",
     shell:
         # Derive the input dir from a declared input rather than the global, so provenance stays accurate.
         "python docs/make_overview_figure.py --input-dir $(dirname {input.csvs[0]}) --subset {SUBSET} --output {output} > {log} 2>&1"
@@ -858,7 +858,8 @@ rule dashboard_build:
 
 rule dashboard_data:
     # Snakemake deletes a failed job's declared outputs, so the committed files are not outputs:
-    # a failed build or copy removes only this flag, never the shipped data.
+    # a failed build or copy removes only this flag, never the shipped data. The flag also means
+    # reverting the committed files by hand does not make this target out of date.
     input:
         scenarios=f"{DASHBOARD_STAGE_DIR}/scenarios.json",
         choropleth=f"{DASHBOARD_STAGE_DIR}/cooling_by_buurt.geojson",
@@ -868,7 +869,7 @@ rule dashboard_data:
     params:
         data_dir=DASHBOARD_DATA_DIR,
     shell:
-        "cp {input.scenarios:q} {input.choropleth:q} {input.temporal:q} {params.data_dir:q}/"
+        "mkdir -p {params.data_dir:q} && cp {input.scenarios:q} {input.choropleth:q} {input.temporal:q} {params.data_dir:q}/"
 
 
 rule run_gis_notebook:
