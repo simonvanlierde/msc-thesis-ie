@@ -260,5 +260,5 @@ if __name__ == "__main__":
     check_stock_literals(args.results_dir)
     self_check(data, args.parameters_dir)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(data, separators=(",", ":")))
+    args.out.write_text(json.dumps(data, separators=(",", ":")) + "\n")
     print(f"wrote {args.out}  ({args.out.stat().st_size / 1024:.1f} kB)")

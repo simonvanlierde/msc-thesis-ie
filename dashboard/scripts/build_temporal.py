@@ -271,7 +271,7 @@ def main(
         "by_scenario": by_scenario,
     }
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(data, separators=(",", ":")))
+    out_path.write_text(json.dumps(data, separators=(",", ":")) + "\n")
     print(f"wrote {out_path}  ({out_path.stat().st_size / 1024:.1f} kB)")
     return 0
 

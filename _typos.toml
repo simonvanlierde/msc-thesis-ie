@@ -5,3 +5,7 @@ writeable = "writeable"
 WRITEABLE = "WRITEABLE"
 # KNMI station De Bilt.
 Bilt = "Bilt"
+
+# Generated data: place names such as "Lage Veld" are not typos.
+[files]
+extend-exclude = ["dashboard/public/data/"]

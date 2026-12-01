@@ -85,7 +85,7 @@ export type BuurtProps = {
 
 export interface BuurtCollection {
   type: "FeatureCollection";
-  metadata: { source: string; doi_data: string; scenarios: string[]; note: string };
+  metadata: { source: string; scenarios: string[]; note: string };
   features: Array<{
     type: "Feature";
     properties: BuurtProps;
