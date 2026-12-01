@@ -1,6 +1,7 @@
 """Resolve the production workflow once per configured city without downloading or publishing data."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -184,3 +185,12 @@ def test_downloads_target_holds_every_network_rule_and_nothing_else(workflow: Pa
     downloads = _planned_rules(_run(workflow, "workflow/cities.smk", "--dry-run", "downloads")) - {"downloads"}
     assert downloads <= network, downloads - network
     assert everything & network <= downloads, (everything & network) - downloads
+
+
+def test_snakefile_shell_commands_use_no_module_globals() -> None:
+    """A shell string formatted with a Snakefile global breaks once workflow/cities.smk imports the rule."""
+    snakefile = (ROOT / "Snakefile").read_text()
+    shells = re.findall(r'shell:\s*(?:#[^\n]*\n\s*)*("""[\s\S]*?"""|"[^"\n]*")', snakefile)
+    globals_used = {name for shell in shells for name in re.findall(r"(?<!\{)\{([A-Z][A-Z0-9_]*)\}(?!\})", shell)}
+    assert shells
+    assert not globals_used, f"pass these through params: {sorted(globals_used)}"
