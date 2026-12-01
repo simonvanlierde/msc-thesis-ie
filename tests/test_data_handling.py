@@ -135,6 +135,21 @@ def test_determine_building_type(
     assert determine_building_type(buildings, global_parameters).iloc[0] == expected_type
 
 
+@pytest.mark.parametrize("column", ["height_m", "construction_year"])
+def test_determine_building_type_rejects_a_missing_classifier(column: str, global_parameters: dict) -> None:
+    """A NaN height or year fails both cutoffs and would silently classify the building as high-rise or new."""
+    buildings = pd.DataFrame(
+        [
+            {"end_use": "residential", "height_m": 10.0, "construction_year": 1950},
+            {"end_use": "residential", "height_m": 10.0, "construction_year": 1950},
+        ],
+    )
+    buildings.loc[1, column] = np.nan
+
+    with pytest.raises(ValueError, match=f"1 buildings have no finite {column}"):
+        determine_building_type(buildings, global_parameters)
+
+
 def test_calculate_building_population_office_uses_floor_area(global_parameters: dict) -> None:
     buildings = pd.DataFrame([{"end_use": "office", "floor_area_total_m2": 1000.0, "number_of_residences": 0}])
     assert calculate_building_population(buildings, global_parameters)[0] == pytest.approx(1000.0 * 0.1)
@@ -297,19 +312,26 @@ def _aggregatable_stock(building_type_ints: list[int], energy_class_ints: list[i
     return pd.DataFrame(data)
 
 
-def test_aggregate_scales_a_weighted_sample_back_to_stock_totals(global_parameters: dict) -> None:
-    """A sample carrying stock_weight must aggregate to the same summed totals as the full stock."""
+# Type 1 is a residential growth type, so scale_with_building_stock=True applies the growth factor.
+@pytest.mark.parametrize("scale_with_building_stock", [False, True])
+def test_aggregate_scales_a_weighted_sample_back_to_stock_totals(
+    global_parameters: dict,
+    scale_with_building_stock: bool,
+) -> None:
+    """A sample carrying stock_weight must aggregate to the same totals and building count as the full stock."""
     # Full stock: 30 identical buildings in one (type, class) stratum.
     full = _aggregatable_stock([1] * 30, [3] * 30)
-    full_agg = aggregate_results(full, global_parameters, scale_with_building_stock=False)
+    full_agg = aggregate_results(full, global_parameters, scale_with_building_stock=scale_with_building_stock)
 
     # Sample: one building standing in for all 30 (weight 30).
     sample = _aggregatable_stock([1], [3])
     sample["stock_weight"] = [30.0]
-    sample_agg = aggregate_results(sample, global_parameters, scale_with_building_stock=False)
+    sample_agg = aggregate_results(sample, global_parameters, scale_with_building_stock=scale_with_building_stock)
 
     assert sample_agg["E_cooling_kWh"].iloc[0] == pytest.approx(full_agg["E_cooling_kWh"].iloc[0])
-    # The reported building count is the represented stock count, not the single sampled row.
+    # The reported building count is the represented stock count, not the single sampled row, and
+    # growth scaling leaves it alone on both paths.
+    assert full_agg["id_BAG"].iloc[0] == 30
     assert sample_agg["id_BAG"].iloc[0] == pytest.approx(30.0)
 
 

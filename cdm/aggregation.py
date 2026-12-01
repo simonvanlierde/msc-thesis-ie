@@ -147,8 +147,11 @@ def aggregate_results(
     # Reset index
     buildings_agg = buildings_agg.reset_index()
 
-    # Fetch columns that are summed, as these need to be scaled with the building stock growth rates
-    sum_columns = [key for key, value in aggregations.items() if value == "sum" or value is sum_arrays]
+    # Fetch columns that are summed, as these need to be scaled with the building stock growth rates.
+    # id_BAG is a building count on both paths (a summed stock_weight on a sample) and is never growth-scaled.
+    sum_columns = [
+        key for key, value in aggregations.items() if key != "id_BAG" and (value == "sum" or value is sum_arrays)
+    ]
 
     if scale_with_building_stock:
         # Scale the aggregated results with the building stock growth rates

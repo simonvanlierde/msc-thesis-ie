@@ -294,6 +294,15 @@ def test_calc_cooling_demand_metrics_for_df_rejects_partial_years(
         calc_cooling_demand_metrics_for_df(buildings, partial, global_parameters)
 
 
+def test_calc_cooling_demand_metrics_for_df_rejects_an_empty_frame(
+    buildings: pd.DataFrame,
+    time_series_full_year: dict,
+    global_parameters: dict,
+) -> None:
+    with pytest.raises(ValueError, match="building frame is empty"):
+        calc_cooling_demand_metrics_for_df(buildings.iloc[:0], time_series_full_year, global_parameters)
+
+
 def test_calc_cooling_demand_metrics_for_df_is_chunk_invariant(
     building: pd.Series,
     time_series_full_year: dict,

@@ -612,6 +612,11 @@ def calc_cooling_demand_metrics_for_df(
     Returns:
         pd.DataFrame: The DataFrame containing the cooling demand metrics for each building row.
     """
+    if df_buildings.empty:
+        # pd.concat over zero chunks would fail with the unhelpful "No objects to concatenate".
+        msg = "No buildings to calculate cooling demand for: the building frame is empty."
+        raise ValueError(msg)
+
     metrics = pd.concat(
         _map_building_chunks(
             df_buildings,

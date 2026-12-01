@@ -140,7 +140,8 @@ def calc_window_and_wall_areas_vectorised(buildings: pd.DataFrame) -> tuple[list
     window and wall areas as arrays aligned to ``buildings``.
     """
     azimuth = buildings["MBR_azimuth"].to_numpy()
-    if ((azimuth < 0) | (azimuth > MAX_AZIMUTH_DEGREES)).any():
+    # A NaN azimuth fails every comparison and would be bucketed into a class silently.
+    if (~np.isfinite(azimuth) | (azimuth < 0) | (azimuth > MAX_AZIMUTH_DEGREES)).any():
         msg = "Azimuth should be between 0 and 180 degrees"
         raise ValueError(msg)
 

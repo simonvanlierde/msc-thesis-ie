@@ -38,7 +38,7 @@ def test_determine_orientation_class(azimuth: float, expected_class: int) -> Non
     assert determine_orientation_class(azimuth) == expected_class
 
 
-@pytest.mark.parametrize("azimuth", [-1.0, 180.1, 360.0])
+@pytest.mark.parametrize("azimuth", [-1.0, 180.1, 360.0, np.nan])
 def test_determine_orientation_class_rejects_out_of_range(azimuth: float) -> None:
     with pytest.raises(ValueError, match="between 0 and 180"):
         determine_orientation_class(azimuth)
@@ -115,10 +115,11 @@ def test_calc_window_and_wall_areas_vectorised_matches_the_per_row_form() -> Non
         assert wall_vec[i] == wall_ref
 
 
-def test_calc_window_and_wall_areas_vectorised_rejects_out_of_range_azimuth() -> None:
+@pytest.mark.parametrize("bad_azimuth", [200.0, -1.0, np.nan, np.inf])
+def test_calc_window_and_wall_areas_vectorised_rejects_out_of_range_azimuth(bad_azimuth: float) -> None:
     buildings = pd.DataFrame(
         {
-            "MBR_azimuth": [30.0, 200.0],
+            "MBR_azimuth": [30.0, bad_azimuth],
             "MBR_width_m": [10.0, 10.0],
             "MBR_length_m": [20.0, 20.0],
             "height_m": [15.0, 15.0],
