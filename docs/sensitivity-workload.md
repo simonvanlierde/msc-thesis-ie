@@ -17,7 +17,7 @@ where their inputs allow it.
 | Group | Sweeps | Heat-balance passes over the stock |
 | --- | --- | ---: |
 | Global parameters that change the heat balance | People density, lighting, cooling threshold, urban heat island, summer temperature | 5 × 21 = 105 |
-| Peak cooling percentile cap | 21 reported points, 20 distinct integer caps | 1 |
+| Peak cooling percentile cap | 21 steps rounded to 20 whole caps, one row each | 1 |
 | Impact-only parameters | Four global factors, four technology parameters, and market penetration | 1 |
 
 The current run makes 107 heat-balance passes. It previously made 135 after PR #93 and 215 before it.
@@ -135,7 +135,7 @@ That removes 80 of 215 calls (37%), roughly 1.5 h of the 4 h estimate. The savin
 
 The sweep computes one heat balance per chunk and sorts each building-year once. It uses
 linear percentile interpolation and sums the extra range between successive caps.
-The output retains the original 21 sweep values, including the two that use the same cap.
+The output has one row per whole cap; repeated caps are dropped.
 
 One run per version used the archived 64,393 buildings, 2018–2022 backup weather, Python 3.15.0,
 and four chunk threads pinned to the same physical cores. The 21 output rows matched exactly.

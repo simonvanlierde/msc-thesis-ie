@@ -169,7 +169,10 @@ def test_weather_sweeps_reuse_solar_and_internal_flows(
     pd.testing.assert_frame_equal(actual, reference, check_exact=True)
 
 
-@pytest.mark.parametrize("variable", sorted(sensitivity_analysis.WEATHER_SWEEP_PARAMETERS))
+@pytest.mark.parametrize(
+    "variable",
+    [*sorted(sensitivity_analysis.WEATHER_SWEEP_PARAMETERS), sensitivity_analysis.PEAK_COOLING_CAP_PARAMETER],
+)
 def test_weather_sweeps_reject_empty_stock(variable: str, two_building_static_parameters: dict) -> None:
     static = two_building_static_parameters
     static["buildings"] = static["buildings"].iloc[:0]

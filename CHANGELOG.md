@@ -32,7 +32,7 @@ Known issues, to be fixed in the next release: residences inside two overlapping
 - The urban heat island correction cut status quo cooling demand from 1,118 to 527 GWh; the committed `data/output/` files still hold the 2023 results.
 - Updated dashboard copy, social card, and READMEs to match the current model outputs (12-fold 2050 emissions spread, 64,393 buildings, Habib et al. 2025 urban heat island figures) and clarify data provenance, scenario trade-offs, and smoke-run requirements.
 - The sensitivity workflow runs building chunks in parallel and reuses cooling demand across sweeps that only change impact factors. See the [workload notes](docs/sensitivity-workload.md).
-- The percentile-cap, threshold, UHI and summer-temperature sweeps compute the hourly heat balance once per building chunk and share it across their points.
+- The percentile-cap sweep shares one hourly heat balance across its caps, and the threshold, UHI and summer-temperature sweeps share solar and internal heat gains across their points.
 - The dashboard loads its map and charts only as you scroll to them, and opens no connection to CARTO before that.
 - The pipeline container runs as a non-root user and excludes `.env` files from the build context.
 - Shorter dashboard scenario and results copy, and documented shareable scenario links.

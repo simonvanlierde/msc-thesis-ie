@@ -327,6 +327,15 @@ def _run_weather_sweep(
     )
 
 
+def sweep_points(variable_name: str, start: float, end: float, steps: int) -> np.ndarray:
+    """The values a global sweep runs at: evenly spaced, except whole, distinct percentile caps."""
+    values = np.linspace(start, end, steps)
+    if variable_name == PEAK_COOLING_CAP_PARAMETER:
+        # The model takes whole percentiles; index each row by the cap it actually ran at.
+        return np.unique(np.round(values))
+    return values
+
+
 def run_SA_for_variable_in_global_parameters(
     variable_name: str,
     variable_start: float,
@@ -353,10 +362,9 @@ def run_SA_for_variable_in_global_parameters(
 
     """
     # Define the variable range
-    variable_range = np.linspace(variable_start, variable_end, calculation_steps)
+    variable_range = sweep_points(variable_name, variable_start, variable_end, calculation_steps)
     if variable_name == PEAK_COOLING_CAP_PARAMETER:
-        # The model takes whole percentiles; index each row by the cap it actually ran at.
-        return _run_percentile_sweep(np.unique(np.round(variable_range)), global_parameters, static_parameters)
+        return _run_percentile_sweep(variable_range, global_parameters, static_parameters)
     if variable_name in WEATHER_SWEEP_PARAMETERS:
         return _run_weather_sweep(variable_name, variable_range, global_parameters, static_parameters)
 

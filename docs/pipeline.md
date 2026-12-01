@@ -39,7 +39,7 @@ These targets are heavy, so I kept them out of the default `all` target:
 # With building_subset: sample these go to results/figures_sample/ and results/paper_numbers_sample.*.
 uv run snakemake --cores all paper
 
-# One-at-a-time sensitivity analysis of the SQ scenario (21 steps per parameter).
+# One-at-a-time sensitivity analysis of the SQ scenario (21 steps per parameter; the cap sweep runs 20 whole percentiles).
 uv run snakemake --cores 4 sensitivity
 
 # Morris screening of four inputs varied together (results/sensitivity_morris.csv).
