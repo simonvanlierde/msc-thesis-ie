@@ -48,17 +48,15 @@ uv run snakemake --cores 4 sensitivity_morris
 # Rebuild the dashboard data in dashboard/public/data from the scenario results.
 uv run snakemake --cores all dashboard_data
 
-# Cooling-technology-mix sensitivity: 30 ordered technology pairs × a 20-step mix sweep,
-# each running the full model over the building stock. Lower --calculation-steps for a
-# faster, coarser table.
+# Cooling-technology-mix sensitivity. Compute cooling demand once, then evaluate impacts
+# at 20 mix shares for each of the 30 ordered technology pairs.
 uv run snakemake --cores all cooling_mix
 
 # Clip the RIVM urban-heat-island raster to the city (downloads a ~1.95 GB national ZIP once).
 uv run snakemake --cores all data/input/geodata/UHI_effect_TheHague.tif
 
-# Execute the analysis notebooks headless, keeping the executed copies as artifacts. gis needs
-# the UHI raster above; main needs a sample subset or ample RAM (its figures keep the full hourly
-# time series in memory).
+# Execute the analysis notebooks headless and keep the executed copies. The GIS notebook needs
+# the UHI raster above. The main notebook runs on the representative building sample.
 uv run snakemake --cores all notebooks
 ```
 

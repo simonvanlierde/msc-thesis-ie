@@ -83,7 +83,7 @@ def sensitivity(
         params["energy_class"],
     )["building_type"].value_counts(normalize=True)
     # The spec's own range, so the profile follows the production sweep.
-    with patch("cdm.sensitivity_analysis.tqdm", lambda values: values):
+    with patch("cdm.sensitivity_analysis.tqdm", lambda values, **_: values):
         results = _run_sa(spec, static, steps, prevalence)
     if results.shape != (steps, 5) or results.isna().any().any():
         msg = "sensitivity output has missing rows, impacts or values"

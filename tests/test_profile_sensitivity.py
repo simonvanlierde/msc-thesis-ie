@@ -59,7 +59,7 @@ def test_missing_source_uses_io_exit_code(tmp_path: Path) -> None:
     assert not result.stdout
 
 
-@pytest.mark.parametrize("variable", ["T_thresh_C", "SEER", "market_penetration"])
+@pytest.mark.parametrize("variable", ["T_thresh_C", "SEER", "market_penetration", "peak_cooling_percentile_cap"])
 def test_real_sensitivity_profile_is_offline_and_complete(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

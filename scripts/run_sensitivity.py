@@ -7,8 +7,8 @@ points can run concurrently while impact-only sweeps reuse their cooling demand.
 from __future__ import annotations
 
 import argparse
+import os
 from concurrent.futures import ProcessPoolExecutor
-from contextlib import nullcontext
 from dataclasses import dataclass
 from multiprocessing import get_context
 from pathlib import Path
@@ -28,6 +28,9 @@ from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
 from cdm.sensitivity_analysis import (
     IMPACT_ONLY_GLOBAL_PARAMETERS,
+    PEAK_COOLING_CAP_PARAMETER,
+    WEATHER_SWEEP_PARAMETERS,
+    cooling_demand_from_static_parameters,
     global_sensitivity_step,
     run_SA_for_total_market_penetration,
     run_SA_for_variable_in_cooling_technology_parameters,
@@ -64,7 +67,7 @@ SA_SPECS: list[SASpec] = [
     SASpec("T_thresh_C", "global", 15, 30, "cooling threshold temperature", "degC"),
     # brackets the 1.0 reference; 0 = no UHI, 3 = triple every building's ceiling
     SASpec("uhi_scale", "global", 0, 3, "UHI scale factor", "x reference"),
-    SASpec("peak_cooling_percentile_cap", "global", 80, 99.9, "peak-cooling percentile cap", "percentile"),
+    SASpec(PEAK_COOLING_CAP_PARAMETER, "global", 80, 99.9, "peak-cooling percentile cap", "percentile"),
     SASpec("delta_T_summer_C", "global", -2, 8, "summer temperature shift", "degC"),
     SASpec("SEER", "cooling_tech", 0.5, 3, "SEER", "x reference"),
     SASpec("refrigerant_leakage_rate_relative", "cooling_tech", 0.05, 2, "refrigerant leakage rate", "x reference"),
@@ -161,7 +164,31 @@ def _run_parallel_global_sweep(spec: SASpec, steps: int, pool: ProcessPoolExecut
     return pd.DataFrame(tqdm(rows, total=steps), index=values)
 
 
-def _run_sa(spec: SASpec, static_parameters: dict, steps: int, building_type_prevalence: pd.Series) -> pd.DataFrame:
+def _run_independent_sweeps(
+    static_parameters: dict,
+    steps: int,
+    step_workers: int,
+) -> dict[str, pd.DataFrame]:
+    if step_workers == 1:
+        return {}
+    parent_sweeps = IMPACT_ONLY_GLOBAL_PARAMETERS | WEATHER_SWEEP_PARAMETERS | {PEAK_COOLING_CAP_PARAMETER}
+    workers_per_step = static_parameters["workers"] // step_workers
+    with _global_sensitivity_pool({**static_parameters, "workers": workers_per_step}, step_workers) as pool:
+        return {
+            spec.variable_name: _run_parallel_global_sweep(spec, steps, pool)
+            for spec in SA_SPECS
+            if spec.kind == "global" and spec.variable_name not in parent_sweeps
+        }
+
+
+def _run_sa(
+    spec: SASpec,
+    static_parameters: dict,
+    steps: int,
+    building_type_prevalence: pd.Series,
+    *,
+    baseline_demand: pd.DataFrame | None = None,
+) -> pd.DataFrame:
     """Dispatch one SA to the runner matching its kind."""
     if spec.kind == "global":
         return run_SA_for_variable_in_global_parameters(
@@ -171,6 +198,7 @@ def _run_sa(spec: SASpec, static_parameters: dict, steps: int, building_type_pre
             global_parameters=static_parameters["global_parameters"],
             static_parameters=static_parameters,
             calculation_steps=steps,
+            baseline_demand=baseline_demand,
         )
     if spec.kind == "cooling_tech":
         return run_SA_for_variable_in_cooling_technology_parameters(
@@ -180,6 +208,7 @@ def _run_sa(spec: SASpec, static_parameters: dict, steps: int, building_type_pre
             cooling_technology_parameters=static_parameters["cooling_technology_parameters"],
             static_parameters=static_parameters,
             calculation_steps=steps,
+            baseline_demand=baseline_demand,
         )
     # market_penetration
     return run_SA_for_total_market_penetration(
@@ -189,6 +218,7 @@ def _run_sa(spec: SASpec, static_parameters: dict, steps: int, building_type_pre
         building_type_prevalence=building_type_prevalence,
         static_parameters=static_parameters,
         calculation_steps=steps,
+        baseline_demand=baseline_demand,
     )
 
 
@@ -207,14 +237,18 @@ def main() -> None:
     parser.add_argument(
         "--workers",
         type=int,
-        help=f"threads computing cooling demand chunks (default: up to {DEFAULT_CHUNK_WORKERS})",
+        help=f"total thread budget for cooling demand (default: up to {DEFAULT_CHUNK_WORKERS})",
     )
     parser.add_argument("--step-workers", type=int, default=1, help="processes evaluating independent sweep points")
     args = parser.parse_args()
+    if args.steps < 1:
+        parser.error("--steps must be at least 1")
     if args.step_workers < 1:
         parser.error("--step-workers must be at least 1")
     if args.workers is not None and args.workers < 1:
         parser.error("--workers must be at least 1")
+    workers = args.workers or min(DEFAULT_CHUNK_WORKERS, os.process_cpu_count() or 1)
+    step_workers = min(args.step_workers, args.steps, workers)
 
     building_type_csv = PARAMETER_DIR / "parameters_building_type.csv"
     cooling_tech_csv = PARAMETER_DIR / "parameters_cooling_technology.csv"
@@ -245,7 +279,7 @@ def main() -> None:
         params,
         args.solar_fractions,
         args.presence_load_factors,
-        workers=args.workers,
+        workers=workers,
     )
 
     image_dir = Path(args.image_dir)
@@ -254,36 +288,40 @@ def main() -> None:
     # per SA). Point it at our declared output dir instead of the module default (data/output/images/SA).
     figures_sensitivity.SA_IMAGE_DIR = str(image_dir)
 
-    rows = []
-    step_workers = min(args.step_workers, args.steps)
-    executor = (
-        _global_sensitivity_pool({**static_parameters, "workers": args.workers or 1}, step_workers)
-        if step_workers > 1
-        else nullcontext()
+    parallel_results = _run_independent_sweeps(static_parameters, args.steps, step_workers)
+    baseline_demand = cooling_demand_from_static_parameters(
+        static_parameters,
+        params["global"],
+        params["building_type"],
     )
-    with executor as pool:
-        for spec in SA_SPECS:
-            if pool is not None and spec.kind == "global" and spec.variable_name not in IMPACT_ONLY_GLOBAL_PARAMETERS:
-                sa_results = _run_parallel_global_sweep(spec, args.steps, pool)
-            else:
-                sa_results = _run_sa(spec, static_parameters, args.steps, building_type_prevalence)
-            refs = reference_values_for(
+    rows = []
+    for spec in SA_SPECS:
+        sa_results = parallel_results.get(spec.variable_name)
+        if sa_results is None:
+            sa_results = _run_sa(
                 spec,
-                global_param_dict,
-                cooling_tech_param_dict,
-                building_type_param_dict,
+                static_parameters,
+                args.steps,
                 building_type_prevalence,
+                baseline_demand=baseline_demand,
             )
-            elasticities = post_process_SA_results(
-                SA_results=sa_results,
-                reference_values=refs,
-                variable_name_print=spec.print_name,
-                variable_unit_print=spec.unit,
-            )
-            # post_process_SA_results returns a Series (elasticity per impact at the reference value).
-            row = {"variable": spec.variable_name}
-            row.update({f"elasticity_{label}": float(elasticities[label]) for label in elasticities.index})
-            rows.append(row)
+        refs = reference_values_for(
+            spec,
+            global_param_dict,
+            cooling_tech_param_dict,
+            building_type_param_dict,
+            building_type_prevalence,
+        )
+        elasticities = post_process_SA_results(
+            SA_results=sa_results,
+            reference_values=refs,
+            variable_name_print=spec.print_name,
+            variable_unit_print=spec.unit,
+        )
+        # post_process_SA_results returns a Series (elasticity per impact at the reference value).
+        row = {"variable": spec.variable_name}
+        row.update({f"elasticity_{label}": float(elasticities[label]) for label in elasticities.index})
+        rows.append(row)
 
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)

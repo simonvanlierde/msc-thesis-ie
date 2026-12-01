@@ -24,9 +24,13 @@ import pandas as pd
 import pytest
 import requests
 
+from cdm.aggregation import aggregate_results
+from cdm.hourly import summarize_hourly_flows
+from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
 from cdm.sensitivity_analysis import run_CDM_model_for_SA, run_cooling_demand_stage, run_impact_stage
-from cdm.time_series import get_raw_weather_data
+from cdm.thermodynamic import calc_cooling_demand_metrics_for_df
+from cdm.time_series import create_time_series, get_raw_weather_data
 
 PARAMETER_DIR = Path("data/input/parameters")
 PARAMETERS_TOML = PARAMETER_DIR / "parameters.toml"
@@ -210,6 +214,70 @@ def test_hoisted_demand_stage_matches_monolithic_run(monkeypatch: pytest.MonkeyP
 
     assert split_summary == combined_summary
     pd.testing.assert_frame_equal(split[combined.columns], combined)
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+def test_hourly_summary_matches_building_array_aggregation(monkeypatch: pytest.MonkeyPatch, weighted: bool) -> None:
+    inputs = _load_sq_inputs(monkeypatch)
+    parameters = inputs["global_parameters"]
+    stock = make_synthetic_stock(n=7)
+    stock["id_BAG"] = np.arange(len(stock))
+    stock["status"] = "active"
+    stock.index = [4, 8, 2, 1, 7, 9, 3]
+    if weighted:
+        stock["stock_weight"] = np.linspace(1.25, 4.25, len(stock))
+    stock = add_parameters_to_buildings(
+        stock,
+        parameters,
+        inputs["building_type_parameters"],
+        inputs["energy_class_parameters"],
+    )
+    time_series = create_time_series(
+        parameters,
+        inputs["raw_weather_data"],
+        inputs["multi_directional_solar_radiation_fractions_path"],
+        inputs["presence_load_factors_path"],
+    )
+    monkeypatch.setattr("cdm.thermodynamic.MAX_CHUNK_CELLS", 2 * len(time_series["date"]))
+    reference = calc_cooling_demand_metrics_for_df(stock.copy(), time_series, parameters, include_time_series=True)
+    reference, _ = run_impact_stage(
+        reference,
+        parameters,
+        inputs["building_type_parameters"],
+        inputs["cooling_technology_parameters"],
+    )
+    scalar, hourly = summarize_hourly_flows(stock.copy(), time_series, parameters, workers=2)
+    scalar, _ = run_impact_stage(
+        scalar,
+        parameters,
+        inputs["building_type_parameters"],
+        inputs["cooling_technology_parameters"],
+    )
+    assert scalar.columns.intersection(reference.filter(like="Q_").columns).empty
+    pd.testing.assert_frame_equal(scalar, reference[scalar.columns], rtol=1e-8, atol=1e-8)
+    expected_columns = [
+        "Q_transmission_Wh",
+        "Q_infiltration_Wh",
+        "Q_ventilation_Wh",
+        "Q_solar_radiation_Wh",
+        "Q_internal_heat_Wh",
+        "Q_cooling_demand_Wh",
+    ]
+    assert list(hourly.columns) == expected_columns
+    assert set(hourly.index) == {"office", "residential"}
+
+    for grouping, actual in (("end_use", hourly), ("status", hourly.sum().to_frame("active").T)):
+        expected = aggregate_results(
+            reference,
+            parameters,
+            groupby_columns=(grouping,),
+            scale_with_building_stock=False,
+            include_time_series=True,
+        ).set_index(grouping)
+        for group in expected.index:
+            for column in expected_columns:
+                # The reference sums float32 arrays, including flows of mixed sign.
+                np.testing.assert_allclose(actual.loc[group, column], expected.loc[group, column], rtol=5e-7, atol=0.01)
 
 
 @pytest.mark.skipif(

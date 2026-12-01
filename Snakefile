@@ -146,9 +146,7 @@ rule cooling_mix:
 
 # Executed-notebook target: run both analysis notebooks headless and keep the
 # executed copies (figures, maps and sensitivity analyses embedded) as artifacts.
-# Opt-in and never part of `all` — main.ipynb keeps hourly series per building
-# and the curated sensitivity sweep runs the model dozens of times, so this is
-# deliberately heavy.
+# The notebook target also runs the curated sensitivity sweep.
 rule notebooks:
     input:
         f"{RESULTS_DIR}/notebooks/main.executed.ipynb",
@@ -542,7 +540,7 @@ rule add_uhi_to_buildings:
         """
 
 
-# Representative subset for the memory-bound notebook figures. Reads the full stock and
+# Representative subset for faster notebook runs. Reads the full stock and
 # writes a schema-identical GeoPackage, so every downstream rule treats `sample` like `full`.
 rule subsample_buildings:
     input:
@@ -712,7 +710,6 @@ rule sensitivity:
     threads: 4
     shell:
         """
-        chunk_workers=$(({threads} / {params.step_workers}))
         OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
           python -m scripts.run_sensitivity \
           --scenario SQ \
@@ -723,7 +720,7 @@ rule sensitivity:
           --weather-csv {input.weather} \
           --image-dir {output.figures} \
           --steps {params.steps} \
-          --workers "$chunk_workers" \
+          --workers {threads} \
           --step-workers {params.step_workers} \
           --output {output.summary} > {log} 2>&1
         """
@@ -771,8 +768,7 @@ rule sensitivity_morris:
 rule run_main_notebook:
     input:
         environment="uv.lock",
-        # Pinned to the sample subset regardless of SUBSET: the notebook keeps hourly series for
-        # every building it models, which the full stock cannot fit in memory (~90+ GB).
+        # Use the representative sample for a faster notebook run regardless of SUBSET.
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_sample.gpkg",
         parameters=[PARAMETERS_TOML, *PARAMETER_GROUP_FILES],
         weather=WEATHER_CSV,
