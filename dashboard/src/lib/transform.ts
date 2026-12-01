@@ -75,9 +75,10 @@ export function share(
 
 /**
  * Electricity-per-cooling factor per building use (kWh electricity / kWh cooling demand),
- * from a scenario's archetypes. In the model this is PUE × market penetration, both hourly
- * constants — so scaling an hourly cooling series by the use's annual factor reproduces the
- * hourly electricity series exactly up to the archetype mix within the use.
+ * from a scenario's archetypes. Scaling an hourly cooling series by it only approximates
+ * hourly electricity: the model computes electricity from demand capped at the 98th-percentile
+ * peak (the installed capacity), so the true ratio is lower in peak hours and higher
+ * elsewhere, and the archetype mix within a use also shifts it hour to hour.
  */
 export function elecFactors(archetypes: Archetype[]): { residential: number; office: number } {
   const factor = (use: Archetype["use"]) => {

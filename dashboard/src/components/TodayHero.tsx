@@ -93,23 +93,32 @@ export function TodayHero({ data }: Props) {
       <div className="tiles">
         {tiles.map((t) => {
           const isOpen = open === t.id;
+          const moreId = `tile-${t.id}-more`;
+          // The explainer sits outside the button, so the button's name stays the number.
           return (
-            <button
-              key={t.id}
-              type="button"
-              className="tile"
-              aria-expanded={isOpen}
-              onClick={() => setOpen(isOpen ? null : t.id)}
-            >
-              <span className="tile__value">
-                {t.value}
-                {t.unit && " "}
-                <span className="tile__unit">{t.unit}</span>
-              </span>
-              <span className="tile__label">{t.label}</span>
-              {isOpen && <span className="tile__more">{t.more}</span>}
-              <span className="tile__hint">{isOpen ? "Show less ▴" : "How much is that? ▾"}</span>
-            </button>
+            <div key={t.id} className="tile">
+              <button
+                type="button"
+                className="tile__btn"
+                aria-expanded={isOpen}
+                aria-controls={moreId}
+                onClick={() => setOpen(isOpen ? null : t.id)}
+              >
+                <span className="tile__value">
+                  {t.value}
+                  {t.unit && " "}
+                  <span className="tile__unit">{t.unit}</span>
+                </span>
+                <span className="tile__label">{t.label}</span>
+                <span className="tile__hint">
+                  {isOpen ? "Show less" : "How much is that?"}{" "}
+                  <span aria-hidden="true">{isOpen ? "▴" : "▾"}</span>
+                </span>
+              </button>
+              <p id={moreId} className="tile__more" hidden={!isOpen}>
+                {t.more}
+              </p>
+            </div>
           );
         })}
       </div>

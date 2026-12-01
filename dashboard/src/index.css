@@ -197,7 +197,8 @@ section > h2,
 }
 .citypop {
   inset: auto;
-  top: 3rem;
+  /* Below the real header, which wraps to two rows on a phone. */
+  top: calc(var(--masthead-h, 3rem) + 0.25rem);
   left: max(1.25rem, calc((100vw - 1160px) / 2 + 1.25rem));
   max-width: 38ch;
   background: var(--surface);
@@ -283,7 +284,7 @@ section > h2,
   padding: 1rem 1.1rem;
 }
 
-/* Stat tiles — buttons: each opens a plain-words comparison for its number. */
+/* Stat tiles: each button opens a plain-words comparison for its number. */
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
@@ -291,20 +292,25 @@ section > h2,
   align-items: start;
 }
 .tile {
-  display: block;
-  width: 100%;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 0.9rem 1rem;
   transition: border-color 0.2s ease;
 }
-.tile:hover {
+.tile:has(.tile__btn:hover) {
   border-color: var(--accent);
+}
+.tile__btn {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
 }
 .tile__hint {
   display: block;
@@ -313,10 +319,9 @@ section > h2,
   margin-top: 0.5rem;
 }
 .tile__more {
-  display: block;
   color: var(--text-secondary);
   font-size: 0.85rem;
-  margin-top: 0.5rem;
+  margin: 0.5rem 0 0;
   padding-top: 0.5rem;
   border-top: 1px solid var(--border);
 }
@@ -601,9 +606,10 @@ fieldset.segmented > legend {
   min-width: 2px;
   position: relative;
 }
-/* Hover tooltip: the segment's stage, value and share, styled like the chart tooltips.
-   The bars are aria-hidden decoration — the same numbers live in the data table below. */
-.lca__seg:hover::after {
+/* Tooltip on hover or keyboard focus: the segment's stage, value and share, styled like the
+   chart tooltips. The same numbers live in the data table below. */
+.lca__seg:hover::after,
+.lca__seg:focus-visible::after {
   content: attr(data-tip);
   position: absolute;
   bottom: calc(100% + 8px);
@@ -1126,6 +1132,9 @@ footer.colophon {
   border-radius: 50%;
   background: var(--path);
 }
+.fork__note {
+  margin: 0 0 0.75rem;
+}
 .fork__short {
   font-family: var(--display);
   font-size: 1.4rem;
@@ -1228,6 +1237,11 @@ footer.colophon {
 .payoff__pill:has(input:focus-visible) {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
+}
+.payoff__switch-note {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  padding-right: 0.3rem;
 }
 .payoff__pill input {
   position: absolute;
@@ -1384,5 +1398,32 @@ footer.colophon {
   }
   .fork__card:hover {
     transform: none;
+  }
+}
+
+/* Short windows (a phone held sideways, 400% zoom): the sticky header and path switcher
+   would cover most of the screen, so they scroll with the page instead. */
+@media (max-height: 500px) {
+  .masthead,
+  .payoff__switch {
+    position: static;
+  }
+}
+
+/* High-contrast modes drop author backgrounds, which is how the segmented controls, pills
+   and path cards show their selection. Mark it with the system highlight instead. */
+@media (forced-colors: active) {
+  .segmented__row label:has(input:checked),
+  .payoff__pill:has(input:checked) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .fork__card:has(input:checked) {
+    border: 3px solid Highlight;
+  }
+  .fork__card:has(input:checked) .fork__radio::after {
+    forced-color-adjust: none;
+    background: Highlight;
   }
 }

@@ -43,6 +43,11 @@ export function PathSwitch({
           </label>
         ))}
       </fieldset>
+      {!keys.includes(scenario) && (
+        <span className="payoff__switch-note">
+          Showing {scenarioLabel(scenario)} – pick a 2050 path
+        </span>
+      )}
     </div>
   );
 }

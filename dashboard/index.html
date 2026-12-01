@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.cartocdn.com; font-src 'self'; connect-src 'self' https://*.cartocdn.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
 
     <!-- Stamp the theme before first paint, or a saved override flashes the other theme.
          Key and fallback must match src/lib/useTheme.ts. -->
@@ -36,10 +37,12 @@
       type="font/woff2"
       crossorigin
     />
-    <link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin />
+    <!-- The page's first render waits on this file; start it before the entry script runs. -->
+    <link rel="preload" href="/data/scenarios.json" as="fetch" crossorigin />
 
     <link rel="canonical" href="https://simonvanlierde.com/msc-thesis-ie/" />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Cooling for Comfort, Warming the World" />
     <meta property="og:url" content="https://simonvanlierde.com/msc-thesis-ie/" />
     <meta property="og:title" content="Cooling for Comfort, Warming the World · The Hague" />
     <meta

@@ -24,8 +24,8 @@ what the choice costs the climate.
   stay visible.
 - Say each fact once. Repetition between hero, charts and captions is cut, not the facts.
 - Nothing is only a chart or only on hover: every chart and the map has a data table.
-- Accessible by default: keyboard use, and axe (serious and critical issues, WCAG 2.2 A and AA
-  tags) runs in CI in light and dark. There has been no manual audit.
+- Accessible by default: keyboard use, and axe (every WCAG 2.2 A and AA issue) runs in CI in
+  light and dark, in forced colours and at 320 by 256 px. There has been no manual audit.
 - No tracking, no font CDN, no API keys. Map tiles come from CARTO (basemaps.cartocdn.com), the
   only third-party request.
 

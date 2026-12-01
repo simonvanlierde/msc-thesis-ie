@@ -1,16 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadDatasets } from "./data";
 
-/** Fetch stub: a name→body map; anything else 404s. */
+/** Fetch stub: a name→body map; a number body is that HTTP status; anything else 404s. */
 function stubFetch(bodies: Record<string, unknown>) {
-  vi.stubGlobal("fetch", (url: string) => {
+  const fetch = vi.fn((url: string, _init?: RequestInit) => {
     const name = url.split("/").pop() as string;
-    return Promise.resolve(
-      name in bodies
-        ? ({ ok: true, json: () => Promise.resolve(bodies[name]) } as Response)
-        : ({ ok: false, status: 404 } as Response),
-    );
+    const body = bodies[name];
+    if (!(name in bodies)) return Promise.resolve({ ok: false, status: 404 } as Response);
+    if (typeof body === "number") return Promise.resolve({ ok: false, status: body } as Response);
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve(body),
+    } as Response);
   });
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -35,5 +40,17 @@ describe("loadDatasets", () => {
 
     stubFetch({ "temporal.json": { t: 1 } });
     await expect(loadDatasets()).rejects.toThrow("scenarios.json: 404");
+  });
+
+  it("fails on a geodata server error rather than hiding it as absent", async () => {
+    stubFetch({ "scenarios.json": {}, "temporal.json": {}, "cooling_by_buurt.geojson": 500 });
+    await expect(loadDatasets()).rejects.toThrow("cooling_by_buurt.geojson: 500");
+  });
+
+  it("gives every request a timeout signal", async () => {
+    const fetch = stubFetch({ "scenarios.json": {}, "temporal.json": {} });
+    await loadDatasets();
+    expect(fetch).toHaveBeenCalledTimes(3);
+    for (const [, init] of fetch.mock.calls) expect(init?.signal).toBeInstanceOf(AbortSignal);
   });
 });

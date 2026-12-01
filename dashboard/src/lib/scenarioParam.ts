@@ -4,7 +4,7 @@
 
 import type { ScenarioKey } from "./types";
 
-export const SCENARIO_PARAM = "scenario";
+const SCENARIO_PARAM = "scenario";
 
 const KEYS: ScenarioKey[] = ["SQ", "2030", "2050_L", "2050_M", "2050_H"];
 

@@ -1,4 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Act } from "./components/Act";
 import { Coda } from "./components/Coda";
 import { Fork } from "./components/Fork";
@@ -7,18 +16,20 @@ import { NearTerm } from "./components/NearTerm";
 import { PathSwitch } from "./components/PathSwitch";
 import { Payoff } from "./components/Payoff";
 import { TodayHero } from "./components/TodayHero";
+import { ViewBoundary } from "./components/ViewBoundary";
 import { type Datasets, loadDatasets } from "./lib/data";
 import { getPalette } from "./lib/palette";
 import { scenarioLabel } from "./lib/scenarioMeta";
 import { parseScenarioParam, withScenarioParam } from "./lib/scenarioParam";
 import { elecFactors } from "./lib/transform";
 import type { ScenarioKey } from "./lib/types";
+import { useInView } from "./lib/useInView";
 import { useScrollSpy } from "./lib/useScrollSpy";
 import { useTheme } from "./lib/useTheme";
 
 // Split the heavy views (MapLibre, nivo) into their own chunks so the story and controls
-// paint immediately while the maps and charts stream in. Each gets its own Suspense
-// boundary: one shared boundary would hold the charts hostage to MapLibre's 1 MB.
+// paint immediately while the maps and charts stream in. Each gets its own Suspense and
+// error boundary: one shared boundary would hold the charts hostage to MapLibre's 1 MB.
 const MapView = lazy(() => import("./components/MapView").then((m) => ({ default: m.MapView })));
 const TemporalView = lazy(() =>
   import("./components/TemporalView").then((m) => ({ default: m.TemporalView })),
@@ -30,6 +41,21 @@ function ViewFallback({ label }: { label: string }) {
     <p className="loading" role="status">
       Loading {label}…
     </p>
+  );
+}
+
+/** A lazy view, fetched and mounted only once it is within about a screen of the viewport,
+ *  so the page does not download MapLibre or open a WebGL context for readers who never
+ *  scroll that far. */
+function LazyView({ label, children }: { label: string; children: ReactNode }) {
+  const [ref, near] = useInView<HTMLDivElement>("100% 0px");
+  const fallback = <ViewFallback label={label} />;
+  return (
+    <div ref={ref}>
+      <ViewBoundary label={label}>
+        <Suspense fallback={fallback}>{near ? children : fallback}</Suspense>
+      </ViewBoundary>
+    </div>
   );
 }
 
@@ -107,6 +133,17 @@ export function App() {
     [data, scenario],
   );
 
+  const ready = data !== null && !failed;
+  // The sections mount only after the data arrives, so the browser's own jump to a
+  // #fragment has already found nothing. Redo it once, on the first load.
+  const hashScrolled = useRef(false);
+  useEffect(() => {
+    if (!ready || hashScrolled.current) return;
+    hashScrolled.current = true;
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (id) document.getElementById(id)?.scrollIntoView();
+  }, [ready]);
+
   const load = useCallback(() => {
     setFailed(false);
     loadDatasets()
@@ -142,24 +179,25 @@ export function App() {
             <strong>The Hague only.</strong> The open model pipeline can also run for other Dutch
             municipalities using a city configuration profile (see the repository docs).
           </div>
-          <nav aria-label="Sections">
-            {NAV.map((n) => (
-              <a
-                key={n.id}
-                href={`#${n.id}`}
-                aria-current={activeSection === n.id ? "true" : undefined}
-              >
-                {n.label}
-              </a>
-            ))}
-          </nav>
-          {/* The visual label names the TARGET theme; aria-pressed + an action label keep
-              the toggle unambiguous for assistive tech. */}
+          {ready && (
+            <nav aria-label="Sections">
+              {NAV.map((n) => (
+                <a
+                  key={n.id}
+                  href={`#${n.id}`}
+                  aria-current={activeSection === n.id ? "true" : undefined}
+                >
+                  {n.label}
+                </a>
+              ))}
+            </nav>
+          )}
+          {/* The visual label names the target theme, so the accessible name is the action;
+              aria-pressed would contradict a label that flips with the state. */}
           <button
             type="button"
             className="iconbtn"
             onClick={toggleTheme}
-            aria-pressed={mode === "dark"}
             aria-label={mode === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           >
             {mode === "dark" ? "☀ Light" : "☾ Dark"}
@@ -187,7 +225,7 @@ export function App() {
           </p>
         )}
 
-        {data && (
+        {ready && (
           <>
             <TodayHero data={data.scenarios} />
             <HowItWorks data={data.scenarios} />
@@ -214,15 +252,15 @@ export function App() {
                 label="Scenario"
               />
 
-              <Suspense fallback={<ViewFallback label="the map" />}>
+              <LazyView label="the map">
                 <MapView
                   buurten={data.buurten}
                   scenario={scenario}
                   palette={palette}
                   onRetry={load}
                 />
-              </Suspense>
-              <Suspense fallback={<ViewFallback label="the profiles" />}>
+              </LazyView>
+              <LazyView label="the profiles">
                 {elec && (
                   <TemporalView
                     temporal={data.temporal}
@@ -231,10 +269,10 @@ export function App() {
                     palette={palette}
                   />
                 )}
-              </Suspense>
-              <Suspense fallback={<ViewFallback label="the impact charts" />}>
+              </LazyView>
+              <LazyView label="the impact charts">
                 <LcaView data={data.scenarios} scenario={scenario} palette={palette} />
-              </Suspense>
+              </LazyView>
             </Act>
 
             <Coda data={data.scenarios} scenario={scenario} />
@@ -251,7 +289,8 @@ export function App() {
                 <a href="https://github.com/simonvanlierde/msc-thesis-ie">Model code (GitHub)</a>.
               </p>
               <p>
-                <a href={`${import.meta.env.BASE_URL}accessibility.html`}>Accessibility</a>
+                <a href={`${import.meta.env.BASE_URL}accessibility.html`}>Accessibility</a> ·{" "}
+                <a href={`${import.meta.env.BASE_URL}accessibility.html#privacy`}>Privacy</a>
               </p>
             </footer>
           </>
