@@ -53,7 +53,7 @@ repos:
 
   # The citation files and package manifests must agree (CITATION.cff is the source).
   - repo: https://github.com/simonvanlierde/citesync
-    rev: a3c5a9794449e78a33583e456af41bb24ebd240e # frozen: v0.1.0
+    rev: 849582a5e1d6c414799b2995fb1713fb863e0042 # frozen: v0.8.0
     hooks:
       - id: citesync
 
