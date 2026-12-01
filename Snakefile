@@ -359,6 +359,7 @@ rule fetch_habib_archive:
     # Heavy: 4TU serves the whole 99-municipality dataset as one ~4.5 GB national zip.
     resources:
         sourceledger=1,
+        runtime=180,  # minutes; scheduler limit only, a local run ignores it
     input:
         environment="uv.lock",
         manifest=ancient(SOURCES_MANIFEST),
@@ -494,6 +495,9 @@ rule prepare_bag_geodata:
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_nouhi_full.gpkg",
     params:
         layer="BAG_buildings_full",
+    # Reads the whole national EP-Online export (~1.5 GB CSV); an estimate, not a measured peak.
+    resources:
+        mem_mb=16000,
     log:
         f"{LOG_DIR}/prepare_bag_geodata.log",
     benchmark:

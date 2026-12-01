@@ -1,0 +1,16 @@
+# Snellius profile for snakemake-executor-plugin-slurm. Set SNELLIUS_ACCOUNT to the SURF
+# grant's account and SNELLIUS_PARTITION to override the CPU partition. With no account set,
+# the plugin asks Slurm for the user's default account.
+__use_yte__: true
+__definitions__:
+  - import os
+
+snakefile: workflow/cities.smk # pass --snakefile Snakefile to run The Hague instead
+executor: slurm
+jobs: 50
+latency-wait: 60
+default-resources:
+  slurm_account: ?os.environ.get("SNELLIUS_ACCOUNT")
+  slurm_partition: ?os.environ.get("SNELLIUS_PARTITION", "genoa")
+  mem_mb: 4000
+  runtime: 60 # minutes

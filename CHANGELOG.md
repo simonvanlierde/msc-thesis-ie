@@ -4,8 +4,13 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `workflow/cities.smk` runs every municipality listed in `config/cities.yaml`, now Oegstgeest, Voorschoten and Lisse, and a Slurm profile for Snellius (`profiles/slurm`). CI checks the three-city plan with `snakemake --profile profiles/slurm --dry-run`. See [the multi-city guide](docs/cities.md).
+
 ### Changed
 
+- The multi-city workflow replaces `workflow/two_cities.smk` and `config/cities/*.yaml`, and writes under `results/cities/` and `data/raw/cities/`. To reuse inputs fetched by the two-city prototype, move `data/raw/two-cities/` to `data/raw/cities/`.
 - The pipeline container runs as a non-root user and excludes `.env` files from the build context.
 - Shortened dashboard scenario and results copy, and documented shareable scenario links.
 

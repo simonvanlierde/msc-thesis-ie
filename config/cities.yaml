@@ -1,0 +1,17 @@
+# Prototype only: predictions outside The Hague still need independent validation.
+# workflow/cities.smk runs every municipality listed here. Each entry is merged over
+# config/sources.yaml and the per-city paths under results/cities/<slug>/, so it can
+# override any setting for that city.
+weather:
+  start_year: 2020
+  end_year: 2020
+cities:
+  oegstgeest:
+    city: {name: Oegstgeest, weather_station: 330}
+    habib_uhi: {uhimax_zip_member: UHI_NL/0_primary_dataset/UHImax/UHImax_Oegstgeest.tif}
+  voorschoten:
+    city: {name: Voorschoten, weather_station: 330}
+    habib_uhi: {uhimax_zip_member: UHI_NL/0_primary_dataset/UHImax/UHImax_Voorschoten.tif}
+  lisse:
+    city: {name: Lisse, weather_station: 330}
+    habib_uhi: {uhimax_zip_member: UHI_NL/0_primary_dataset/UHImax/UHImax_Lisse.tif}
