@@ -162,6 +162,28 @@ The scalar demand stage now adds each flow as soon as it is computed. On the sam
 2,504-building sample, median peak RSS fell from 762 MiB to 612 MiB across three
 runs per version. The scalar metric vectors matched exactly.
 
+### Office density sweep
+
+Office people density changes only the population of the 638 office buildings.
+The sweep computes the other 63,755 buildings once and the offices once per point.
+
+Four runs alternated between versions on the archived 64,393 buildings, with
+2018–2022 backup weather, 21 points, four chunk threads and one BLAS thread. All
+21 summary rows matched exactly in every pairing. Unrounded per-building demand
+also matched exactly at the first and last points.
+
+| Run, in order | Wall time | Peak sampled RSS | One-minute host load, start to end |
+| --- | ---: | ---: | ---: |
+| Recompute every building, 1 | 815 s | 720 MiB | 23.9 to 36.3 |
+| Offices only, 1 | 53.9 s | 762 MiB | 36.3 to 29.8 |
+| Recompute every building, 2 | 417 s | 692 MiB | 29.8 to 18.4 |
+| Offices only, 2 | 21.3 s | 726 MiB | 18.4 to 15.9 |
+
+Wall time is the profiler's figure, which excludes imports. The host was heavily
+loaded, so treat the speedup of 15 to 20 times as a range. The test suite ran
+during the first recompute run. Peak RSS rose by 30 to 40 MiB because the stacked frame holds 21
+copies of the office rows.
+
 ## Parallel sweep steps
 
 The lighting sweep can evaluate points in separate processes.
