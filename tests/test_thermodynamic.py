@@ -18,12 +18,28 @@ from cdm.thermodynamic import (
     calc_cooling_demand_from_thermal_flows,
     calc_cooling_demand_metrics_for_df,
     calc_cooling_demand_percentile,
+    calc_delta_T_air,
     calc_Q_infiltration,
     calc_Q_internal_heat,
     calc_Q_solar_radiation,
     calc_Q_transmission,
     calc_Q_ventilation,
 )
+
+
+@pytest.mark.parametrize("scale", [0.15, np.float64(0.15)], ids=["python-float", "numpy-float64"])
+@pytest.mark.parametrize("fraction", [[0.75, 0.05, 0.01], [0.75]])
+def test_air_temperature_buffer_preserves_promoted_dtype(scale: float, fraction: list[float]) -> None:
+    buildings = pd.DataFrame({"UHI_max_C": [0.3, 5.2]})
+    time_series = {
+        "T_outdoor_minus_indoor_C": np.array([-11.0, -0.02, 0.3], dtype=FLOW_DTYPE),
+        "UHI_fraction": np.array(fraction, dtype=FLOW_DTYPE),
+    }
+    expected = time_series["T_outdoor_minus_indoor_C"][None, :] + (
+        buildings["UHI_max_C"].to_numpy(dtype=FLOW_DTYPE)[:, None] * scale * time_series["UHI_fraction"][None, :]
+    )
+    actual = calc_delta_T_air(buildings, time_series, {"uhi_scale": scale})
+    np.testing.assert_array_equal(actual, expected, strict=True)
 
 
 def test_R_to_U_against_formula() -> None:

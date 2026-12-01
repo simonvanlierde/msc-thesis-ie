@@ -1,11 +1,8 @@
 """Unit tests for the curated sensitivity-analysis spec table."""
 
-from unittest.mock import patch
-
 import pandas as pd
 
 from scripts import run_sensitivity as rs
-from scripts.run_sensitivity import _run_independent_sweeps
 
 
 def test_sa_specs_are_well_formed() -> None:
@@ -20,16 +17,6 @@ def test_sa_specs_are_well_formed() -> None:
     # ranges are ordered start < end
     for s in specs:
         assert s.start < s.end, s.variable_name
-
-
-def test_only_independent_sweep_points_share_the_thread_budget() -> None:
-    static = {"workers": 4}
-    with patch.object(rs, "_global_sensitivity_pool") as pool, patch.object(rs, "_run_parallel_global_sweep"):
-        results = _run_independent_sweeps(static, 21, 4)
-
-    pool.assert_called_once_with({"workers": 1}, 4)
-    assert static["workers"] == 4
-    assert list(results) == ["int_heat_gain_light_W_m2"]
 
 
 def test_global_reference_values_pull_from_scenarios() -> None:

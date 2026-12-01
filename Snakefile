@@ -702,7 +702,6 @@ rule sensitivity:
     params:
         buildings_layer=f"BAG_buildings_{SUBSET}",
         steps=int(config.get("sa_steps", 21)),
-        step_workers=lambda wildcards, threads: min(threads, max(1, int(config.get("sa_step_workers", 1)))),
     log:
         f"{LOG_DIR}/sensitivity.log",
     benchmark:
@@ -721,7 +720,6 @@ rule sensitivity:
           --image-dir {output.figures} \
           --steps {params.steps} \
           --workers {threads} \
-          --step-workers {params.step_workers} \
           --output {output.summary} > {log} 2>&1
         """
 
