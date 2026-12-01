@@ -260,7 +260,6 @@ def _run_percentile_sweep(
     if not values.size:
         return pd.DataFrame(index=values)
     buildings, time_series = _prepare_static_cooling_demand(static_parameters, global_parameters)
-    # The model truncates fractional cap settings, while the elasticity axis uses the original values.
     caps = tuple(dict.fromkeys(map(int, values)))
     rows = {}
     for cap, metrics in tqdm(
@@ -356,7 +355,8 @@ def run_SA_for_variable_in_global_parameters(
     # Define the variable range
     variable_range = np.linspace(variable_start, variable_end, calculation_steps)
     if variable_name == PEAK_COOLING_CAP_PARAMETER:
-        return _run_percentile_sweep(variable_range, global_parameters, static_parameters)
+        # The model takes whole percentiles; index each row by the cap it actually ran at.
+        return _run_percentile_sweep(np.unique(np.round(variable_range)), global_parameters, static_parameters)
     if variable_name in WEATHER_SWEEP_PARAMETERS:
         return _run_weather_sweep(variable_name, variable_range, global_parameters, static_parameters)
 
