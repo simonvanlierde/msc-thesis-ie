@@ -15,6 +15,7 @@ from cdm.parameters import (
     add_cooling_technology_data_to_buildings,
     add_parameters_to_buildings,
     assign_parameters_by_class,
+    calculate_building_population,
 )
 from cdm.thermodynamic import (
     FLOW_DTYPE,
@@ -36,6 +37,8 @@ IMPACT_ONLY_GLOBAL_PARAMETERS = frozenset(
 )
 PEAK_COOLING_CAP_PARAMETER = "peak_cooling_percentile_cap"
 WEATHER_SWEEP_PARAMETERS = frozenset({"T_thresh_C", "uhi_scale", "delta_T_summer_C"})
+# Read only by calculate_building_population, and only for office buildings.
+OFFICE_DENSITY_PARAMETER = "people_density_office"
 
 
 def _record_impact_intensities(
@@ -328,6 +331,51 @@ def _run_weather_sweep(
     )
 
 
+def _run_office_density_sweep(
+    values: np.ndarray,
+    global_parameters: dict[str, float],
+    static_parameters: dict,
+) -> pd.DataFrame:
+    if not values.size:
+        return pd.DataFrame(index=values)
+    buildings, time_series = _prepare_static_cooling_demand(static_parameters, global_parameters)
+    offices = (buildings["end_use"] == "office").to_numpy()
+    office_buildings = buildings[offices]
+    # One demand pass over the other buildings plus a copy of the offices per point keeps the
+    # chunk size bounded and gives every chunk thread work, instead of 21 small office passes.
+    office_copies = [
+        office_buildings.assign(
+            population=calculate_building_population(
+                office_buildings,
+                {**global_parameters, OFFICE_DENSITY_PARAMETER: value},
+            ),
+        )
+        for value in values
+    ]
+    stacked = pd.concat([buildings[~offices], *office_copies], ignore_index=True)
+    demand = calc_cooling_demand_metrics_for_df(
+        stacked,
+        time_series,
+        global_parameters,
+        workers=static_parameters.get("workers"),
+    )
+    demand = demand.loc[:, ~demand.columns.duplicated()]
+
+    n_others = int((~offices).sum())
+    rows = np.empty(len(buildings), dtype=np.intp)
+    rows[~offices] = np.arange(n_others)
+    office_rows = np.arange(len(office_buildings))
+    results = []
+    for point, value in enumerate(tqdm(values)):
+        # Restore stock order so the impact stage sums buildings in the same order as a full recompute.
+        rows[offices] = n_others + point * len(office_buildings) + office_rows
+        frame = demand.iloc[rows].set_axis(buildings.index)
+        results.append(
+            global_sensitivity_step(OFFICE_DENSITY_PARAMETER, value, global_parameters, static_parameters, frame),
+        )
+    return pd.DataFrame(results, index=values)
+
+
 def run_SA_for_variable_in_global_parameters(
     variable_name: str,
     variable_start: float,
@@ -359,6 +407,8 @@ def run_SA_for_variable_in_global_parameters(
         return _run_percentile_sweep(variable_range, global_parameters, static_parameters)
     if variable_name in WEATHER_SWEEP_PARAMETERS:
         return _run_weather_sweep(variable_name, variable_range, global_parameters, static_parameters)
+    if variable_name == OFFICE_DENSITY_PARAMETER:
+        return _run_office_density_sweep(variable_range, global_parameters, static_parameters)
 
     # Define the DataFrame to which the results should be added
     df_variable_results = pd.DataFrame(index=variable_range)

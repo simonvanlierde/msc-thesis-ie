@@ -28,6 +28,7 @@ from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
 from cdm.sensitivity_analysis import (
     IMPACT_ONLY_GLOBAL_PARAMETERS,
+    OFFICE_DENSITY_PARAMETER,
     PEAK_COOLING_CAP_PARAMETER,
     WEATHER_SWEEP_PARAMETERS,
     cooling_demand_from_static_parameters,
@@ -171,7 +172,11 @@ def _run_independent_sweeps(
 ) -> dict[str, pd.DataFrame]:
     if step_workers == 1:
         return {}
-    parent_sweeps = IMPACT_ONLY_GLOBAL_PARAMETERS | WEATHER_SWEEP_PARAMETERS | {PEAK_COOLING_CAP_PARAMETER}
+    parent_sweeps = (
+        IMPACT_ONLY_GLOBAL_PARAMETERS
+        | WEATHER_SWEEP_PARAMETERS
+        | {PEAK_COOLING_CAP_PARAMETER, OFFICE_DENSITY_PARAMETER}
+    )
     workers_per_step = static_parameters["workers"] // step_workers
     with _global_sensitivity_pool({**static_parameters, "workers": workers_per_step}, step_workers) as pool:
         return {
