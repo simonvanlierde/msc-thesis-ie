@@ -78,7 +78,13 @@ def test_calculate_elasticity_for_SA_results() -> None:
 @pytest.fixture
 def two_building_static_parameters(tmp_path: Path) -> dict:
     """Two real fixture buildings with SQ parameters and the offline 2022 backup weather."""
-    stock = gpd.read_file("tests/fixtures/bag_2000.gpkg", layer="buildings").head(2)
+    return _fixture_static_parameters(
+        tmp_path,
+        gpd.read_file("tests/fixtures/bag_2000.gpkg", layer="buildings").head(2),
+    )
+
+
+def _fixture_static_parameters(tmp_path: Path, stock: gpd.GeoDataFrame) -> dict:
     stock["energy_label"] = "A"
     stock["energy_label_int"] = 1
     source = tmp_path / "stock.gpkg"
@@ -166,6 +172,31 @@ def test_weather_sweeps_reuse_solar_and_internal_flows(
         actual = run_SA_for_variable_in_global_parameters(variable, start, end, parameters, static, 3)
 
     assert solar.call_count == internal.call_count == 2
+    pd.testing.assert_frame_equal(actual, reference, check_exact=True)
+
+
+def test_office_density_sweep_recomputes_only_offices(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stock = gpd.read_file("tests/fixtures/bag_2000.gpkg", layer="buildings")
+    residential = stock[stock["end_use"] == "woonfunctie"].head(3)
+    offices = stock[stock["end_use"] == "kantoorfunctie"].head(2)
+    # Interleave the end uses so the sweep must restore stock order before the impact sums.
+    mixed = pd.concat([residential.iloc[:1], offices.iloc[:1], residential.iloc[1:], offices.iloc[1:]])
+    static = _fixture_static_parameters(tmp_path, mixed.reset_index(drop=True))
+    static["workers"] = 2
+    parameters = static["global_parameters"]
+    variable = sensitivity_analysis.OFFICE_DENSITY_PARAMETER
+    values = np.linspace(0.04, 0.2, 3)
+    reference = pd.DataFrame(
+        [sensitivity_analysis.global_sensitivity_step(variable, value, parameters, static) for value in values],
+        index=values,
+    )
+    monkeypatch.setattr(thermodynamic, "MAX_CHUNK_CELLS", 2 * 8760)
+    with patch.object(thermodynamic, "calc_Q_solar_radiation", wraps=thermodynamic.calc_Q_solar_radiation) as solar:
+        actual = run_SA_for_variable_in_global_parameters(variable, 0.04, 0.2, parameters, static, 3)
+
+    # Three residential buildings once plus two offices per point, two buildings per chunk.
+    assert sum(len(args[0]) for args, _ in solar.call_args_list) == 3 + 2 * 3
+    assert actual.iloc[0].ne(actual.iloc[-1]).all()
     pd.testing.assert_frame_equal(actual, reference, check_exact=True)
 
 

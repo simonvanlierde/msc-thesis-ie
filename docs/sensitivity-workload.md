@@ -16,11 +16,12 @@ where their inputs allow it.
 
 | Group | Sweeps | Heat-balance passes over the stock |
 | --- | --- | ---: |
-| Global parameters that change the heat balance | People density, lighting, cooling threshold, urban heat island, summer temperature | 5 × 21 = 105 |
+| Global parameters that change the heat balance | Lighting, cooling threshold, urban heat island, summer temperature | 4 × 21 = 84 |
+| Office people density | Non-office buildings once, the 638 offices at each of 21 points | About 1.2 |
 | Peak cooling percentile cap | 21 reported points, 20 distinct integer caps | 1 |
 | Impact-only parameters | Four global factors, four technology parameters, and market penetration | 1 |
 
-The current run makes 107 heat-balance passes. It previously made 135 after PR #93 and 215 before it.
+The current run makes about 87 heat-balance passes over the stock. It previously made 107, 135 after PR #93 and 215 before it.
 
 PR #81 profiled `T_thresh_C` and `SEER` with three steps, one weather year (8,760 hours).
 That covered one analysis from the first group and one from the third.
@@ -163,7 +164,9 @@ runs per version. The scalar metric vectors matched exactly.
 
 ## Parallel sweep steps
 
-The office density and lighting sweeps can evaluate points in separate processes.
+The lighting sweep can evaluate points in separate processes.
+The office density sweep runs in the parent process: it computes the non-office buildings once
+and the offices once per point in the same chunked pass.
 Cooling threshold, urban heat island scale and summer temperature use chunk threads.
 They compute solar and internal heat once per chunk and reuse them across the points of each sweep.
 The peak-percentile sweep runs all caps against the same hourly demand. The nine impact-only
