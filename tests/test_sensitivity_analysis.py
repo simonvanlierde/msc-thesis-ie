@@ -1,7 +1,9 @@
 """Unit tests for the sensitivity analysis: post-processing helpers and the impact-only sweep shortcut."""
 
+import sys
 import warnings
 from concurrent.futures import ThreadPoolExecutor
+from itertools import permutations
 from typing import TYPE_CHECKING
 from unittest.mock import call, patch
 
@@ -11,20 +13,26 @@ import pandas as pd
 import pytest
 import requests
 
+from cdm import sensitivity_analysis, thermodynamic
+from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
 from cdm.sensitivity_analysis import (
     IMPACT_ONLY_GLOBAL_PARAMETERS,
     calculate_elasticity_for_SA_results,
     normalize_SA_results,
+    run_SA_for_cooling_technology_mix,
     run_SA_for_variable_in_global_parameters,
 )
 from cdm.time_series import get_raw_weather_data
+from scripts import run_cooling_mix_sensitivity as mix_runner
+from scripts import run_sensitivity as sensitivity_runner
 from scripts.run_sensitivity import (
     PARAMETER_DIR,
     PARAMETERS_TOML,
     SASpec,
     _global_sensitivity_pool,
     _run_parallel_global_sweep,
+    _run_sa,
     build_static_parameters,
 )
 
@@ -112,6 +120,25 @@ def test_impact_only_sweep_matches_full_recompute(
     pd.testing.assert_frame_equal(hoisted, recomputed)
 
 
+def test_percentile_sweep_reuses_heat_balance(two_building_static_parameters: dict) -> None:
+    static = two_building_static_parameters
+    static["workers"] = 1
+    parameters = static["global_parameters"]
+    variable = "peak_cooling_percentile_cap"
+    values = np.linspace(80, 99.9, 21)
+    expected = pd.DataFrame(
+        [sensitivity_analysis.global_sensitivity_step(variable, value, parameters, static) for value in values],
+        index=values,
+    )
+
+    with patch("cdm.thermodynamic.calc_Q_solar_radiation", wraps=thermodynamic.calc_Q_solar_radiation) as solar:
+        actual = run_SA_for_variable_in_global_parameters(variable, 80, 99.9, parameters, static, 21)
+
+    assert solar.call_count == 1
+    # Reusing the partitioned years can reorder the terms of the float64 capped sum.
+    pd.testing.assert_frame_equal(actual, expected, rtol=1e-12, atol=1e-12)
+
+
 def test_parallel_sweep_keeps_serial_values_and_order(two_building_static_parameters: dict) -> None:
     static = two_building_static_parameters
     static["workers"] = 1
@@ -129,3 +156,93 @@ def test_parallel_sweep_keeps_serial_values_and_order(two_building_static_parame
 
     # Parallel workers evaluate the same deterministic model without changing the result row order.
     pd.testing.assert_frame_equal(result, expected, rtol=1e-12, atol=1e-12)
+
+
+def test_cooling_mix_reuses_demand_across_pairs(
+    two_building_static_parameters: dict,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    static = two_building_static_parameters
+    static["workers"] = 1
+    building_types = static["building_type_parameters"]
+    pairs = list(permutations(mix_runner.COOLING_TECHS, 2))
+    expected = [run_SA_for_cooling_technology_mix(*pair, building_types, static, 3) for pair in pairs]
+    actual = []
+
+    def collect(SA_results: pd.DataFrame, **_kwargs: object) -> pd.DataFrame:
+        actual.append(SA_results)
+        return calculate_elasticity_for_SA_results(SA_results).iloc[:, -3:].mean().to_frame()
+
+    monkeypatch.setattr(mix_runner, "post_process_SA_cooling_tech_mix", collect)
+    with patch("cdm.thermodynamic.ThreadPoolExecutor", wraps=ThreadPoolExecutor) as pool:
+        result = mix_runner.build_elasticities_table(building_types, static, 3, str(tmp_path))
+    assert pool.call_count == 1
+    assert list(result.iloc[:, :2].itertuples(index=False, name=None)) == pairs
+    for actual_sweep, expected_sweep in zip(actual, expected, strict=True):
+        pd.testing.assert_frame_equal(actual_sweep, expected_sweep, check_exact=True)
+
+
+def test_curated_impact_sweeps_reuse_demand(
+    two_building_static_parameters: dict,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    static = two_building_static_parameters
+    static["workers"] = 1
+    weather = tmp_path / "weather.csv"
+    static["raw_weather_data"].to_csv(weather, index=False)
+    static["raw_weather_data"] = pd.read_csv(weather, parse_dates=["date"])
+    specs = [
+        spec
+        for spec in sensitivity_runner.SA_SPECS
+        if spec.kind != "global" or spec.variable_name in IMPACT_ONLY_GLOBAL_PARAMETERS
+    ]
+    stock = static["buildings"].copy()
+    prevalence = add_parameters_to_buildings(
+        stock.copy(),
+        static["global_parameters"],
+        static["building_type_parameters"],
+        static["energy_class_parameters"],
+    )["building_type"].value_counts(normalize=True)
+    expected = [_run_sa(spec, static, 2, prevalence) for spec in specs]
+    actual = []
+
+    def collect(SA_results: pd.DataFrame, **_kwargs: object) -> pd.Series:
+        actual.append(SA_results)
+        return pd.Series({"placeholder": 0.0})
+
+    monkeypatch.setattr(sensitivity_runner, "SA_SPECS", specs)
+    monkeypatch.setattr(sensitivity_runner, "read_buildings", lambda *_args: stock.copy())
+    monkeypatch.setattr(sensitivity_runner, "post_process_SA_results", collect)
+    monkeypatch.setattr(sensitivity_runner.figures_sensitivity, "SA_IMAGE_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run_sensitivity",
+            "--buildings",
+            "unused",
+            "--buildings-layer",
+            "unused",
+            "--solar-fractions",
+            static["multi_directional_solar_radiation_fractions_path"],
+            "--presence-load-factors",
+            static["presence_load_factors_path"],
+            "--weather-csv",
+            str(weather),
+            "--image-dir",
+            str(tmp_path),
+            "--output",
+            str(tmp_path / "elasticities.csv"),
+            "--steps",
+            "2",
+            "--workers",
+            "1",
+        ],
+    )
+    with patch("cdm.thermodynamic.ThreadPoolExecutor", wraps=ThreadPoolExecutor) as pool:
+        sensitivity_runner.main()
+    assert pool.call_count == 1
+    for actual_sweep, expected_sweep in zip(actual, expected, strict=True):
+        pd.testing.assert_frame_equal(actual_sweep, expected_sweep, check_exact=True)

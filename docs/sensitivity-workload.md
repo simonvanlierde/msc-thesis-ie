@@ -11,17 +11,16 @@ I could not find the log, commit or machine behind it, so nothing below validate
 
 `SA_SPECS` in `scripts/run_sensitivity.py` lists 15 analyses, each swept over `sa_steps` = 21 values
 on the full stock (64,393 eligible buildings), the status-quo scenario and the 2021–2025 weather window
-(43,800 hours). One step is one call of the cooling-demand stage (building parameters, hourly time
-series, heat balance over building chunks) plus a cheap impact stage.
+(43,800 hours). Each point evaluates environmental impacts. The sweeps share the heat balance
+where their inputs allow it.
 
-| Group | Analyses | Demand-stage calls | Why |
-| --- | --- | --- | --- |
-| Global parameters that enter the demand | 6: `people_density_office`, `int_heat_gain_light_W_m2`, `T_thresh_C`, `uhi_scale`, `peak_cooling_percentile_cap`, `delta_T_summer_C` | 6 × 21 = 126 | The demand changes on every step. |
-| Global parameters that enter only the impacts | 4: grid, production and end-of-life carbon intensity, refrigerant GWP | 4 × 1 | Hoisted since PR #93; before that, 4 × 21 = 84 (see below). |
-| Cooling-technology parameters | 4: `SEER`, leakage, material density, lifetime | 4 × 1 | The demand stage is hoisted out of the loop. |
-| Total market penetration | 1 | 1 | Hoisted as well. |
+| Group | Sweeps | Heat-balance passes over the stock |
+| --- | --- | ---: |
+| Global parameters that change the heat balance | People density, lighting, cooling threshold, urban heat island, summer temperature | 5 × 21 = 105 |
+| Peak cooling percentile cap | 21 reported points, 20 distinct integer caps | 1 |
+| Impact-only parameters | Four global factors, four technology parameters, and market penetration | 1 |
 
-Total: 135 demand-stage calls (215 before PR #93). Every hoisted analysis also makes 21 impact-stage calls.
+The current run makes 107 heat-balance passes. It previously made 135 after PR #93 and 215 before it.
 
 PR #81 profiled `T_thresh_C` and `SEER` with three steps, one weather year (8,760 hours).
 That covered one analysis from the first group and one from the third.
@@ -98,7 +97,7 @@ The impact stage, I/O and parameter assignment are noise. Memory peaks at 0.57 G
 
 ## Extrapolation
 
-Single process, current code, full stock, 5-year window, 21 steps:
+Historical estimate for a single process, full stock, 5-year window and 21 steps:
 
 | Part | Calls | Seconds each | Total |
 | --- | --- | --- | --- |
@@ -131,14 +130,27 @@ The four impact-only sweeps recomputed an unchanged demand stage 84 times.
 Their variables are read only in `cdm/environmental.py`, so PR #93 moved them to the hoisted path of the cooling-technology sweeps.
 That removes 80 of 215 calls (37%), roughly 1.5 h of the 4 h estimate. The saving is counted, not timed.
 
+### Peak-percentile sweep
+
+The sweep computes one heat balance per chunk. It applies the existing scalar percentile to
+each distinct integer cap, keeps the capped energy and peak per building, and discards the hourly
+array. The output retains the original 21 sweep values, including the two that use the same cap.
+
+One run per version used the archived 64,393 buildings, 2018–2022 backup weather, Python 3.15.0,
+and four chunk threads pinned to the same physical cores. The 21 output rows matched exactly.
+
+| Peak-percentile implementation | Wall time | CPU time | Peak RSS |
+| --- | ---: | ---: | ---: |
+| Recompute demand for each point | 314 s | 1,142 s | 1,031 MiB |
+| Reuse hourly demand per chunk | 62.2 s | 238 s | 753 MiB |
+
 ## Parallel sweep steps
 
-Six of the global sweeps have to recompute cooling demand at each point. Those points
+Five of the global sweeps have to recompute the heat balance at each point. Those points
 can run in separate processes, with the buildings and weather loaded once per worker.
 The result rows are assembled in sweep order before plotting and calculating elasticities.
-The other nine sweeps reuse a single demand calculation per sweep and evaluate impacts
-serially. On the full stock, their impact calculations take a small fraction of the
-demand computation time.
+The peak-percentile sweep uses chunk threads and runs all caps on the same hourly demand.
+The nine impact-only sweeps share one demand calculation and evaluate impacts serially.
 
 `snakemake --cores 4 sensitivity` uses four building-chunk threads by default. To try
 two concurrent sweep points with two chunk threads each:
