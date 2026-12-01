@@ -9,6 +9,7 @@
 [![Dashboard](https://img.shields.io/badge/dashboard-live-brightgreen.svg)](https://simonvanlierde.com/msc-thesis-ie/)
 [![Python 3.15+](https://img.shields.io/badge/python-3.15%2B-blue.svg)](https://www.python.org/)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+[![Software DOI](https://img.shields.io/badge/software-10.5281%2Fzenodo.24728675-blue.svg)](https://doi.org/10.5281/zenodo.24728675)
 [![Data DOI](https://img.shields.io/badge/data-10.5281%2Fzenodo.8344580-blue.svg)](https://doi.org/10.5281/zenodo.8344580)
 [![Thesis](https://img.shields.io/badge/thesis-TU%20Delft%20repository-blue.svg)](https://repository.tudelft.nl/record/uuid:32222863-536f-464a-b8c6-6c2283a7249a)
 
@@ -106,7 +107,7 @@ See [docs/development.md](docs/development.md) for hooks, benchmarks, and figure
 ## Citation
 
 If you use this work, please cite the thesis and the dataset (see [`CITATION.cff`](CITATION.cff)).
-To cite the code itself, use the software entry in `CITATION.cff` ("Cite this repository" on GitHub).
+To cite the code itself, use the software entry in `CITATION.cff` ("Cite this repository" on GitHub). Version 1.1.0 is [10.5281/zenodo.24728676](https://doi.org/10.5281/zenodo.24728676); [10.5281/zenodo.24728675](https://doi.org/10.5281/zenodo.24728675) always resolves to the latest version.
 
 The thesis:
 
