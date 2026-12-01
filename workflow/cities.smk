@@ -60,7 +60,14 @@ for city in CITIES:
 # producer; extract_habib_member jobs only read the archive.
 city = CITIES[0]
 
-use rule provide_ep_online_energy_labels, fetch_habib_archive from city
+use rule provide_ep_online_energy_labels from city with:
+    log:
+        "results/cities/shared/logs/provide_ep_online_energy_labels.log",
+
+
+use rule fetch_habib_archive from city with:
+    log:
+        "results/cities/shared/logs/fetch_habib_archive.log",
 
 
 rule extract_habib_member:

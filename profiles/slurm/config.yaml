@@ -1,6 +1,6 @@
 # Snellius profile for snakemake-executor-plugin-slurm. Set SNELLIUS_ACCOUNT to the SURF
 # grant's account and SNELLIUS_PARTITION to override the CPU partition. With no account set,
-# the plugin asks Slurm for the user's default account.
+# the plugin reuses the account of your latest Slurm job (Slurm's default if you have none).
 __use_yte__: true
 __definitions__:
   - import os

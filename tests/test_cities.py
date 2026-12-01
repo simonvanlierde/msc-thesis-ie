@@ -17,10 +17,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _run(directory: Path, snakefile: str, *arguments: str) -> str:
+    # The Slurm profile reads these; a login node that exports them would change the plan.
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("SNELLIUS_")}
     result = subprocess.run(  # noqa: S603
         [sys.executable, "-m", "snakemake", "--snakefile", snakefile, "--cores", "2", *arguments],
         cwd=directory,
-        env={**os.environ, "XDG_CACHE_HOME": str(directory / ".cache")},
+        env={**environment, "XDG_CACHE_HOME": str(directory / ".cache")},
         capture_output=True,
         text=True,
         check=False,

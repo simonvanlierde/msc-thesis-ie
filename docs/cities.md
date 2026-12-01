@@ -45,19 +45,22 @@ Add an entry under `cities:` in `config/cities.yaml`. The key is the slug used i
 names. Give the official municipality name, the nearest KNMI station and the exact Habib archive
 member; member names do not always match the municipality name (for example
 `UHImax_Rijswijk (ZH.).tif`). Then register its height tiles as `pdok-3d-tiles-<slug>` in
-`sources.toml`, where `<slug>` is the name in lower case with each run of other characters replaced by one hyphen.
+`sources.toml`, where `<slug>` comes from the official name: lower case, each run of other characters
+replaced by one hyphen, and leading and trailing hyphens removed (`Rijswijk (ZH.)` gives `rijswijk-zh`).
 
 The entry point imports the main Snakefile once per city as a Snakemake module, so every rule
 name gets the city prefix, such as `lisse_thermodynamic_model`. Each entry is merged over
 `config/sources.yaml` and the per-city paths, so it can also override any setting for that city,
 such as `building_subset` or `results_dir`. The original `uv run snakemake --cores 2` still runs
-The Hague at its original paths.
+The Hague at its original paths. The Hague-only `notebooks` and `cooling_mix` targets are not imported,
+so Snakemake warns that the `localrules` line names rules it cannot find; the warning is harmless.
+The shared label and Habib archive jobs log to `results/cities/shared/logs/`.
 
 ## Run on Snellius
 
 `profiles/slurm/config.yaml` submits each job through the Snakemake Slurm executor plugin and
 selects `workflow/cities.smk`. Set `SNELLIUS_ACCOUNT` to the grant's account; without it, the plugin
-asks Slurm for your default account. `SNELLIUS_PARTITION` overrides the default `genoa` partition.
+reuses the account of your latest Slurm job, or Slurm's default if you have none. `SNELLIUS_PARTITION` overrides the default `genoa` partition.
 Jobs get 4,000 MB and 60 minutes unless the rule asks for more: `prepare_bag_geodata` asks for
 16,000 MB and `fetch_habib_archive` for 180 minutes.
 

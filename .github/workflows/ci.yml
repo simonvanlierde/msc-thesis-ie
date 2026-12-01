@@ -62,8 +62,5 @@ jobs:
       - name: Validate Snakemake workflow (dry-run)
         run: uv run --with snakemake snakemake --dry-run --forceall
 
-      - name: Validate three-city Slurm workflow (dry-run)
-        run: uv run --locked snakemake --profile profiles/slurm --dry-run
-
       - name: Type check (ty)
         run: uv run ty check
