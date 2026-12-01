@@ -1,7 +1,8 @@
 """Generate the headline scenario-overview figure used in the README.
 
 Reads the aggregated model results from ``data/output/`` and plots total cooling
-energy demand and total greenhouse-gas emissions across the modelled scenarios.
+energy demand (with each building's hourly demand capped at its 98th percentile) and total
+greenhouse-gas emissions across the modelled scenarios.
 
 Run from the repository root:
 
@@ -62,7 +63,7 @@ def main() -> None:
     fig, (ax_demand, ax_ghg) = plt.subplots(1, 2, figsize=(10, 4.2))
 
     ax_demand.bar(totals["scenario"], totals["cooling_demand_GWh"], color="#2b6cb0")
-    ax_demand.set_title("Annual cooling energy demand")
+    ax_demand.set_title("Annual cooling demand, capped at the 98th percentile")
     ax_demand.set_ylabel("GWh per year")
 
     ax_ghg.bar(totals["scenario"], totals["ghg_emissions_ktonne"], color="#c05621")
