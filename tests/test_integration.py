@@ -299,16 +299,16 @@ def test_hourly_summary_matches_building_array_aggregation(monkeypatch: pytest.M
     not (REAL_BAG_GPKG.exists() and all(path.exists() for path in REQUIRED_INPUTS)),
     reason="real BAG GeoPackage is not checked out (gitignored Zenodo product)",
 )
-# NOTE: drop this mark once the stock is rebuilt with the fixed prep and its golden re-pinned.
-@pytest.mark.xfail(
-    raises=ValueError,
-    strict=True,
-    reason="a stock built before the stock prep fix has rows with height_m <= 0",
-)
 def test_full_pipeline_sq_real_bag_sample(monkeypatch: pytest.MonkeyPatch) -> None:
     stock = read_buildings(REAL_BAG_GPKG, REAL_BAG_LAYER)
     assert (stock["UHI_max_C"] != 1).any(), "every building has the 1 K fallback UHI_max_C"
     buildings = stock.sample(n=SAMPLE_SIZE, random_state=SAMPLE_SEED).reset_index(drop=True)
+    if (buildings["height_m"] <= 0).any():
+        # NOTE: the local stock predates the stock prep fix and still has rows with height_m <= 0. Once it is
+        # rebuilt, the golden check below runs again and needs a re-pin.
+        with pytest.raises(ValueError, match="Building height should be positive"):
+            _run_sq_total_cooling_demand(monkeypatch, buildings)
+        return
     totals = _run_sq_total_cooling_demand(monkeypatch, buildings)
     _assert_within_tolerance(totals.sum(), REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH, REAL_BAG_TOLERANCE)
 
@@ -337,12 +337,6 @@ def test_bag_fixture_contains_only_open_inputs() -> None:
     assert buildings.geometry.is_valid.all()
 
 
-# NOTE: drop this mark once bag_2000.gpkg is regenerated from the fixed stock prep and its golden re-pinned.
-@pytest.mark.xfail(
-    raises=ValueError,
-    strict=True,
-    reason="bag_2000.gpkg predates the stock prep fix: 22 rows have height_m <= 0",
-)
 def test_full_pipeline_sq_bag_with_synthetic_labels(monkeypatch: pytest.MonkeyPatch) -> None:
     """Real BAG/height/UHI inputs with independent synthetic labels; not a stock estimate."""
     buildings = gpd.read_file(BAG_FIXTURE, layer="buildings")
@@ -351,5 +345,11 @@ def test_full_pipeline_sq_bag_with_synthetic_labels(monkeypatch: pytest.MonkeyPa
     )
     # Cycle through labels in sorted BAG-id order without reading any EP-Online data.
     buildings["energy_label_int"] = np.arange(len(buildings)) % 12 + 1
+    if (buildings["height_m"] <= 0).any():
+        # NOTE: bag_2000.gpkg predates the stock prep fix and still has rows with height_m <= 0. Once it is
+        # rebuilt, the golden check below runs again and needs a re-pin.
+        with pytest.raises(ValueError, match="Building height should be positive"):
+            _run_sq_total_cooling_demand(monkeypatch, buildings)
+        return
     totals = _run_sq_total_cooling_demand(monkeypatch, buildings)
     _assert_end_uses_within_tolerance(totals, REFERENCE_BAG_SYNTHETIC_LABELS_KWH)
