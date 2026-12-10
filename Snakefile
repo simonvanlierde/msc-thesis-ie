@@ -10,11 +10,11 @@ configfile: "config/sources.yaml"
 # Target-only rules: no shell command, so never dispatch them to a cluster/executor.
 localrules: all, cooling_mix, notebooks
 
-SUBSET = config.get("building_subset", "full")
+SUBSET = config["building_subset"]
 # main.ipynb's figures run on a representative sample of this many buildings (the full stock's
 # hourly series do not fit in memory); only used when building_subset is "sample".
-SAMPLE_SIZE = int(config.get("sample_size", 5000))
-SAMPLE_SEED = int(config.get("sample_seed", 0))
+SAMPLE_SIZE = int(config["sample_size"])
+SAMPLE_SEED = int(config["sample_seed"])
 
 PARAMETER_DIR = "data/input/parameters"
 PARAMETERS_TOML = f"{PARAMETER_DIR}/parameters.toml"
@@ -27,7 +27,7 @@ RAW_DIR = config.get("raw_dir", "data/raw")
 
 # All pipeline products go under RESULTS_DIR, leaving the committed reference
 # outputs in data/output/ and docs/ untouched.
-RESULTS_DIR = config.get("results_dir", "results")
+RESULTS_DIR = config["results_dir"]
 RESULTS_GEODATA_DIR = f"{RESULTS_DIR}/geodata"
 INTERMEDIATE_DIR = f"{RESULTS_DIR}/intermediate"
 LOG_DIR = f"{RESULTS_DIR}/logs"
@@ -123,7 +123,7 @@ rule paper_figures:
         subset=SUBSET,
         figures_dir=FIGURES_DIR,
     shell:
-        "python scripts/make_paper_figures.py --input-dir {params.results_dir} --subset {params.subset} --figures-dir {params.figures_dir} > {log} 2>&1"
+        "python -m scripts.make_paper_figures --input-dir {params.results_dir} --subset {params.subset} --figures-dir {params.figures_dir} > {log} 2>&1"
 
 
 # The JSON is the artifact (unrounded); the txt is the rendered report the draft is
@@ -143,7 +143,7 @@ rule paper_numbers:
         subset=SUBSET,
     shell:
         """
-        python scripts/paper_numbers.py \
+        python -m scripts.paper_numbers \
           --results-dir {params.results_dir} \
           --subset {params.subset} \
           --json-output {output.json} > {output.txt} 2> {log}
@@ -203,7 +203,7 @@ rule fetch_bag_residences:
         BAG_RESIDENCES,
     params:
         base_url=config["pdok_bag"]["base_url"],
-        collection=config["pdok_bag"]["collections"]["residences"],
+        collection=config["pdok_bag"]["collection"],
     log:
         f"{LOG_DIR}/fetch_bag_residences.log",
     shell:
@@ -437,7 +437,7 @@ rule provide_ep_online_energy_labels:
     log:
         f"{LOG_DIR}/provide_ep_online_energy_labels.log",
     shell:
-        "python scripts/gis/ensure_energy_labels.py --labels {output} > {log} 2>&1"
+        "python -m scripts.gis.ensure_energy_labels --labels {output} > {log} 2>&1"
 
 
 rule fetch_weather:
@@ -464,7 +464,7 @@ rule fetch_weather:
         f"{LOG_DIR}/fetch_weather.log",
     shell:
         """
-        python scripts/gis/fetch_weather.py \
+        python -m scripts.gis.fetch_weather \
           --station {params.station} \
           --start-year {params.start_year} \
           --end-year {params.end_year} \
@@ -497,7 +497,7 @@ rule prepare_bag_geodata:
     threads: 1
     shell:
         """
-        python scripts/gis/prepare_pdok_model_geodata.py \
+        python -m scripts.gis.prepare_pdok_model_geodata \
           --height-manifest {input.height_manifest} \
           --bag-residences {input.residences} \
           --energy-labels {input.energy_labels} \
@@ -518,8 +518,8 @@ rule add_uhi_to_buildings:
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_full.gpkg",
     params:
         layer="BAG_buildings_full",
-        uhi_fallback_c=config.get("uhi_fallback_c", 1.0),
-        uhi_buffer_m=config.get("uhi_buffer_m", 30),
+        uhi_fallback_c=config["uhi_fallback_c"],
+        uhi_buffer_m=config["uhi_buffer_m"],
     log:
         f"{LOG_DIR}/add_uhi_to_buildings.log",
     benchmark:
@@ -527,7 +527,7 @@ rule add_uhi_to_buildings:
     threads: 1
     shell:
         """
-        python scripts/gis/add_uhi_to_buildings.py \
+        python -m scripts.gis.add_uhi_to_buildings \
           --buildings {input.buildings} \
           --buildings-layer {params.layer} \
           --uhi-raster {input.uhi_habib} \
@@ -557,7 +557,7 @@ rule subsample_buildings:
         f"{LOG_DIR}/subsample_buildings.log",
     shell:
         """
-        python scripts/subsample_buildings.py \
+        python -m scripts.subsample_buildings \
           --buildings {input.buildings} \
           --buildings-layer {params.input_layer} \
           --output {output.buildings} \
@@ -591,7 +591,7 @@ rule thermodynamic_model:
     shell:
         """
         OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
-          python scripts/run_cdm_stage.py cooling-demand \
+          python -m scripts.run_cdm_stage cooling-demand \
           --workers {threads} \
           --scenario {wildcards.scenario} \
           --buildings {input.buildings} \
@@ -624,7 +624,7 @@ rule lca:
     threads: 1
     shell:
         """
-        python scripts/run_cdm_stage.py lca \
+        python -m scripts.run_cdm_stage lca \
           --scenario {wildcards.scenario} \
           --cooling-demand {input.cooling_demand} \
           --cooling-demand-layer {params.cooling_demand_layer} \
@@ -638,7 +638,7 @@ rule scenario_overview_figure:
     input:
         environment="uv.lock",
         csvs=expand(f"{RESULTS_DIR}/CDM_results_{{scenario}}_{SUBSET}.csv", scenario=SCENARIOS),
-        script="docs/make_overview_figure.py",
+        script="scripts/make_overview_figure.py",
     output:
         f"{FIGURES_DIR}/scenario_overview.png",
     # A params entry, not {SUBSET}: shell strings cannot see module globals when workflow/cities.smk imports this rule.
@@ -648,7 +648,7 @@ rule scenario_overview_figure:
         f"{LOG_DIR}/scenario_overview_figure{SUBSET_SUFFIX}.log",
     shell:
         # Derive the input dir from a declared input rather than the global, so provenance stays accurate.
-        "python docs/make_overview_figure.py --input-dir $(dirname {input.csvs[0]}) --subset {params.subset} --output {output} > {log} 2>&1"
+        "python -m scripts.make_overview_figure --input-dir $(dirname {input.csvs[0]}) --subset {params.subset} --output {output} > {log} 2>&1"
 
 
 rule cooling_mix_sensitivity:
@@ -675,7 +675,7 @@ rule cooling_mix_sensitivity:
     threads: 1
     shell:
         """
-        python scripts/run_cooling_mix_sensitivity.py \
+        python -m scripts.run_cooling_mix_sensitivity \
           --scenario SQ \
           --buildings {input.buildings} \
           --buildings-layer {params.buildings_layer} \
@@ -703,7 +703,7 @@ rule sensitivity:
         figures=directory(f"{RESULTS_DIR}/figures/SA_curated"),
     params:
         buildings_layer=f"BAG_buildings_{SUBSET}",
-        steps=int(config.get("sa_steps", 21)),
+        steps=int(config["sa_steps"]),
     log:
         f"{LOG_DIR}/sensitivity.log",
     benchmark:
@@ -841,12 +841,12 @@ rule dashboard_build:
     shell:
         """
         {{
-          python dashboard/scripts/build_scenarios.py \
+          python -m dashboard.scripts.build_scenarios \
             --results-dir {params.results_dir} --out {output.scenarios}
-          python dashboard/scripts/build_choropleth.py \
+          python -m dashboard.scripts.build_choropleth \
             --divisions {input.buurten} --city "{params.city}" \
             --geodata-dir {params.geodata_dir} --out {output.choropleth}
-          python dashboard/scripts/build_temporal.py \
+          python -m dashboard.scripts.build_temporal \
             --geodata-dir {params.geodata_dir} --results-dir {params.results_dir} \
             --weather-csv {input.weather} --out {output.temporal}
         }} > {log} 2>&1

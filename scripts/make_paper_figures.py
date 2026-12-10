@@ -8,7 +8,7 @@ Run from the repository root:
 
     python scripts/make_paper_figures.py [--input-dir results] [--figures-dir results/figures]
 
-F3 (cooling gap vs income/UHI map) and F4 (scenario overview, docs/make_overview_figure.py)
+F3 (cooling gap vs income/UHI map) and F4 (scenario overview, scripts/make_overview_figure.py)
 are produced elsewhere.
 """
 
@@ -22,7 +22,7 @@ import pandas as pd
 import pyogrio
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
-# Repo figure palette (validated CVD-safe pair, see docs/make_overview_figure.py).
+# Repo figure palette (validated CVD-safe pair, see scripts/make_overview_figure.py).
 BLUE = "#2b6cb0"  # residential
 ORANGE = "#c05621"  # office
 

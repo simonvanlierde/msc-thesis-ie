@@ -92,7 +92,7 @@ For real-stock sensitivity profiles and peak-memory measurements, use the comman
 ## Regenerating the figures
 
 ```bash
-uv run python docs/make_overview_figure.py
+uv run python -m scripts.make_overview_figure
 
 # Reproduces the committed SVG (no Graphviz binary required)
 uv run snakemake --dag | uv run python scripts/dot_to_simple_svg.py > docs/pipeline_dag.svg

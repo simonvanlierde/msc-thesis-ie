@@ -158,7 +158,7 @@ stay on their scripts, because `sourceledger` fetches one fixed URL per source.
 `uv run sourceledger status` reads and checks the manifest without downloading data.
 
 PDOK data is licensed under Public Domain Mark 1.0 (BAG, boundaries) and CC BY 4.0 (3D
-Basisvoorziening). I checked the column names of the PDOK 3D height data against a 2025
+Basisvoorziening, CBS postcode-4 areas and wijken en buurten). I checked the column names of the PDOK 3D height data against a 2025
 `hoogtestatistieken_gebouwen` tile (`identificatie`, `status`, `oorspronkelijkbouwjaar`,
 `rf_h_ground`, `rf_h_roof_70p`). If a later release changes these columns,
 `scripts/gis/prepare_pdok_model_geodata.py` stops with an error that lists the columns it found. It

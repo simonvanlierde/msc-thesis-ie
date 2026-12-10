@@ -107,8 +107,6 @@ dataset = [
       # pandas .at/.values style, TODO/hack markers and formatter-conflicting trailing commas.
       # Notebook imports are used at runtime, so they must not move into type-checking blocks (TC).
       "*.ipynb" = ["T20", "ERA001", "PLR2004", "RUF001", "PD", "FIX", "COM812", "E721", "PLW2901", "TC"]
-      # CLI / build scripts legitimately print progress and can carry a bit more branching.
-      "docs/*" = ["T201", "INP001"]
       "scripts/dot_to_simple_svg.py" = ["C901", "PLR0912"]
 
     [tool.ruff.lint.pydocstyle]
