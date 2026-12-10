@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
@@ -138,6 +139,17 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     buildings["status"] = buildings["status"].replace({"bestaand": "Pand in gebruik", "Bestaand": "Pand in gebruik"})
     buildings["height_m"] = buildings["roof_elevation_m"].astype(float) - buildings["ground_elevation_m"].astype(float)
     buildings["floor_area_ground_m2"] = buildings.geometry.area
+    # A roof at or below the ground gives no envelope. Fall back to the pand's LoD2.2 volume, which
+    # repeats on every row of a split pand, over the pand's footprint; drop rows with neither.
+    if "rf_volume_lod22" in buildings:
+        pand_area = buildings["floor_area_ground_m2"].groupby(buildings["id_BAG"]).transform("sum")
+        buildings["height_m"] = buildings["height_m"].where(
+            buildings["height_m"] > 0,
+            buildings["rf_volume_lod22"] / pand_area,
+        )
+    valid = buildings["height_m"] > 0
+    print(f"Dropped {(~valid).sum()} of {len(buildings)} building rows with no positive height.", file=sys.stderr)  # noqa: T201
+    buildings = buildings[valid].copy()
     buildings["volume_m3"] = buildings["floor_area_ground_m2"] * buildings["height_m"]
     buildings["MBR_geometry"] = buildings.geometry.minimum_rotated_rectangle()
     (
