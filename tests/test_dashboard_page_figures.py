@@ -29,6 +29,16 @@ def _check(root: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
+def _copy_inputs(root: Path) -> None:
+    for name in COPIED:
+        original, destination = REPO_ROOT / name, root / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if original.is_dir():
+            shutil.copytree(original, destination)
+        else:
+            shutil.copy2(original, destination)
+
+
 def test_page_figures_match_committed_scenarios() -> None:
     result = _check(REPO_ROOT)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -41,6 +51,9 @@ def test_page_figures_match_committed_scenarios() -> None:
     [
         ("README.md", "**+24%** (Medium)", "**+25%** (Medium)"),
         ("README.md", "~64,000 buildings", "~65,000 buildings"),
+        ("README.md", "electricity grid (262 g", "electricity grid (263 g"),
+        ("README.md", "2021\N{EN DASH}2025 weather", "2020\N{EN DASH}2025 weather"),
+        ("dashboard/src/components/HowItWorks.tsx", "above 25 °C", "above 24 °C"),
         ("dashboard/src/components/TodayHero.tsx", "machines (3%)", "machines (4%)"),
         ("dashboard/src/components/TodayHero.tsx", "about 85% of Hague", "about 86% of Hague"),
         ("dashboard/src/components/TodayHero.tsx", 'value: "54%"', 'value: "55%"'),
@@ -49,7 +62,7 @@ def test_page_figures_match_committed_scenarios() -> None:
         ("dashboard/src/components/HowItWorks.tsx", "~64,000 buildings", "~99,000 buildings"),
         ("dashboard/src/components/Fork.tsx", "12-fold", "40-fold"),
         ("dashboard/src/components/NearTerm.tsx", "262 to 159 g", "262 to 160 g"),
-        ("dashboard/src/components/LcaView.tsx", "3.1 to 4.0 times", "3 to 4 times"),
+        ("dashboard/src/components/LcaView.tsx", "impacts reach 3.1 to", "impacts reach 3.2 to"),
         ("dashboard/src/components/Coda.tsx", "starting at 23 °C", "starting at 24 °C"),
         ("dashboard/src/lib/scenarioMeta.ts", "drop 28%, to 13.3 kt", "drop 28%, to 13.4 kt"),
         ("dashboard/src/lib/scenarioMeta.ts", 'grid: "159 g CO₂-eq/kWh (stalls)"', 'grid: "160 g CO₂-eq/kWh (stalls)"'),
@@ -57,17 +70,32 @@ def test_page_figures_match_committed_scenarios() -> None:
     ],
 )
 def test_page_check_fails_when_one_figure_drifts(tmp_path: Path, source: str, old: str, new: str) -> None:
-    for name in COPIED:
-        original, destination = REPO_ROOT / name, tmp_path / name
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        if original.is_dir():
-            shutil.copytree(original, destination)
-        else:
-            shutil.copy2(original, destination)
+    _copy_inputs(tmp_path)
     page = tmp_path / source
     text = page.read_text()
     assert text.count(old) == 1
     page.write_text(text.replace(old, new))
+
+    result = _check(tmp_path)
+    assert result.returncode != 0
+    assert "page source no longer shows" in result.stderr
+
+
+# Both values stay in scenarioMeta.ts, only under the wrong scenario: a file-wide search misses this.
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("Cools at 26 °C", "Cools at 23 °C"),  # 2050 Low and High comfort
+        ('grid: "29 g', 'grid: "42 g'),  # 2050 Low and Medium grid
+        ("+0.6 °C summer", "+1.3 °C summer"),  # 2050 Low and High warming
+    ],
+)
+def test_page_check_fails_when_two_scenarios_swap_values(tmp_path: Path, a: str, b: str) -> None:
+    _copy_inputs(tmp_path)
+    meta = tmp_path / "dashboard/src/lib/scenarioMeta.ts"
+    text = meta.read_text()
+    assert text.count(a) == text.count(b) == 1
+    meta.write_text(text.replace(a, "\0").replace(b, a).replace("\0", b))
 
     result = _check(tmp_path)
     assert result.returncode != 0

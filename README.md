@@ -40,8 +40,8 @@ surface-temperature heat-island method, so its numbers differ.
 - Across the three 2050 scenarios, cooling demand shifts by **−7%** (Low, combining 26 °C adaptive
   comfort with 43% less old office floor area), **+24%** (Medium), and **+79%** (High). Emissions
   fall in 2050 Low (**−86%**) and Medium (**−73%**) as the grid cleans up, but rise **+76%** in
-  2050 High, while equipment material-depletion impacts grow 3.1 to 4.0 times across the 2050
-  paths.
+  2050 High. In all three 2050 scenarios, equipment material-depletion impacts reach 3.1 to 4.0
+  times today's.
 
 ## How the model works
 

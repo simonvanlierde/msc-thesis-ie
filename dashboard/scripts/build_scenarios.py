@@ -165,8 +165,12 @@ def _market_penetration(params_dir: Path) -> dict[str, float]:
         }
 
 
-def page_figures(data: dict, params_dir: Path) -> list[tuple[Path, str]]:
-    """Each (file, phrase) the README and the page must show, with the figure recomputed from the data."""
+# Where a phrase must appear: a whole file, or one scenario's block of a file (scenarioMeta.ts).
+Place = Path | tuple[Path, str]
+
+
+def page_figures(data: dict, params_dir: Path) -> list[tuple[Place, str]]:
+    """Each (place, phrase) the README and the page must show, with the figure recomputed from the data."""
     scen = data["scenarios"]
     sq = scen["SQ"]
     rows, totals, stages = sq["archetypes"], sq["totals"], sq["lca_by_stage"]
@@ -189,6 +193,9 @@ def page_figures(data: dict, params_dir: Path) -> list[tuple[Path, str]]:
         sub = [r for r in rows if r["use"] == use]
         return sum(r["floor_area_m2"] * mpr[r["building_type"]] for r in sub) / sum(r["floor_area_m2"] for r in sub)
 
+    def warming(key: str) -> str:  # summer delta T to one decimal, half up, as scenarioMeta.ts shows it
+        return f"{int(10 * by_scen[key]['delta_T_summer_C'] + 0.5) / 10:g}"
+
     def stock(key: str) -> str:
         p = by_scen[key]
         return f"{_signed(p['building_stock_growth_residential_new'])} new homes, {_signed(p['building_stock_growth_office_old'])} old offices"
@@ -200,11 +207,13 @@ def page_figures(data: dict, params_dir: Path) -> list[tuple[Path, str]]:
     depletion = [
         scen[k]["totals"][c] / totals[c] for k in paths for c in ("ADP_kgSbeq", "CSI_kgSieq")
     ]  # 2050 material depletion, as a multiple of today
-    depletion_phrase = f"impacts grow {min(depletion):.1f} to {max(depletion):.1f} times"
+    depletion_phrase = f"material-depletion impacts reach {min(depletion):.1f} to {max(depletion):.1f} times today's"
     fold = max(scen[k]["totals"][ghg] for k in paths) / min(scen[k]["totals"][ghg] for k in paths)
     grid_change = f"from {grid('SQ')} to {grid('2030')} g CO₂-eq/kWh"
     low = by_scen["2050_L"]
     buildings = f"~{STOCK_LITERALS['buildings_thousands']},000 buildings"
+    years = f"{int(base['weather_data_start_year'])}\N{EN DASH}{int(base['weather_data_end_year'])}"
+    comfort_sq = f"{by_scen['SQ']['T_thresh_C']:g} °C"
 
     return [
         # README.md, Key findings and How the model works
@@ -222,6 +231,8 @@ def page_figures(data: dict, params_dir: Path) -> list[tuple[Path, str]]:
         ),
         (README, f"2050 Low (**{_signed(change('2050_L', ghg))}**) and Medium (**{_signed(change('2050_M', ghg))}**)"),
         (README, f"rise **{_signed(change('2050_H', ghg))}** in 2050 High"),
+        (README, f"{years} weather with an air-temperature"),
+        (README, f"Dutch electricity grid ({grid('SQ')} g CO₂-eq/kWh)"),
         (README, depletion_phrase),
         (README, buildings),
         # TodayHero.tsx
@@ -234,9 +245,11 @@ def page_figures(data: dict, params_dir: Path) -> list[tuple[Path, str]]:
         (HERO, f"refrigerant leaks ({_pct(stages['refrigerant_leaks'] / ghg_tot)}%)"),
         (HERO, f"the machines ({_pct((stages['production_phase'] + stages['EoL_phase']) / ghg_tot)}%)"),
         (HERO, f"({grid('SQ')} g CO₂-eq/kWh)"),
-        (HERO, f"{int(base['weather_data_start_year'])}\N{EN DASH}{int(base['weather_data_end_year'])} KNMI weather"),
+        (HERO, f"{years} KNMI weather"),
+        (HERO, f"stay below {comfort_sq}"),
         # HowItWorks.tsx
         (HOW, buildings),
+        (HOW, f"any heat above {comfort_sq}"),
         (HOW, f'fig: "{_pct(cooled_area("Residential"))}%"'),
         (HOW, f"vs {_pct(cooled_area('Office'))}% of offices"),
         (HOW, f"{min(seer):g}\N{EN DASH}{max(seer):g}"),
@@ -250,20 +263,26 @@ def page_figures(data: dict, params_dir: Path) -> list[tuple[Path, str]]:
         (CODA, f"comfort set at {by_scen['2050_L']['T_thresh_C']:g} °C"),
         (CODA, f"still starts at {by_scen['2050_M']['T_thresh_C']:g} °C"),
         (CODA, f"cooling starting at {by_scen['2050_H']['T_thresh_C']:g} °C"),
-        # scenarioMeta.ts: the 2030 and 2050 blurbs, then each scenario's assumptions
-        (META, grid_change),
-        (META, f"total emissions drop {_pct(-change('2030', ghg))}%, to {scen['2030']['totals'][ghg] / 1e6:.1f} kt"),
+        # scenarioMeta.ts, each phrase inside its own scenario's block
+        ((META, "2030"), f"Summers average {warming('2030')} °C warmer"),
+        ((META, "2030"), grid_change),
         (
-            META,
+            (META, "2030"),
+            f"total emissions drop {_pct(-change('2030', ghg))}%, to {scen['2030']['totals'][ghg] / 1e6:.1f} kt",
+        ),
+        (
+            (META, "2050_L"),
             f"Citywide demand falls {_pct(-change('2050_L', demand))}% and emissions fall {_pct(-change('2050_L', ghg))}%",
         ),
-        (META, f"needs {_pct(change('2050_M', demand))}% more cooling"),
-        (META, f"cuts emissions {_pct(-change('2050_M', ghg))}%"),
-        (META, f"Cooling demand grows {_pct(change('2050_H', demand))}%"),
-        (META, f"Emissions reach {scen['2050_H']['totals'][ghg] / ghg_tot:.1f} times today's"),
-        *((META, f'grid: "{grid(k)} g CO₂-eq/kWh') for k in scen),
-        *((META, f'comfort: "Cools at {by_scen[k]["T_thresh_C"]:g} °C"') for k in scen),
-        *((META, f'stock: "{stock(k)}"') for k in paths),
+        ((META, "2050_M"), f"needs {_pct(change('2050_M', demand))}% more cooling"),
+        ((META, "2050_M"), f"cuts emissions {_pct(-change('2050_M', ghg))}%"),
+        ((META, "2050_H"), f"Cooling demand grows {_pct(change('2050_H', demand))}%"),
+        ((META, "2050_H"), f"Emissions reach {scen['2050_H']['totals'][ghg] / ghg_tot:.1f} times today's"),
+        ((META, "SQ"), f'warming: "Baseline · {years}"'),
+        *(((META, k), f'warming: "+{warming(k)} °C summer') for k in scen if k != "SQ"),
+        *(((META, k), f'grid: "{grid(k)} g CO₂-eq/kWh') for k in scen),
+        *(((META, k), f'comfort: "Cools at {by_scen[k]["T_thresh_C"]:g} °C"') for k in scen),
+        *(((META, k), f'stock: "{stock(k)}"') for k in paths),
     ]
 
 
@@ -280,12 +299,33 @@ def check_stock_literals(src_dir: Path) -> None:
     assert not wrong, f"page text out of date (shown, computed): {wrong}"
 
 
+def _scenario_block(text: str, key: str) -> str:
+    """The text from this scenario's `KEY: {` (or `"KEY": {`) up to the next scenario's, or "" if it is absent."""
+
+    def start(k: str) -> int:
+        quoted = text.find(f'"{k}": {{')
+        return quoted if quoted >= 0 else text.find(f"{k}: {{")
+
+    begin = start(key)
+    if begin < 0:
+        return ""
+    return text[begin : min((s for k in SCENARIOS if (s := start(k)) > begin), default=len(text))]
+
+
+def _read(place: Place) -> str:
+    path, key = place if isinstance(place, tuple) else (place, None)
+    text = " ".join(path.read_text().split())  # phrases may wrap lines
+    return _scenario_block(text, key) if key else text
+
+
 def self_check(data: dict, params_dir: Path = PARAMETERS) -> None:
     """Fail when the README or the page states a figure the built data no longer gives."""
     figures = page_figures(data, params_dir)
-    texts = {path: " ".join(path.read_text().split()) for path, _ in figures}  # phrases may wrap lines
+    texts = {place: _read(place) for place, _ in figures}
     missing = [
-        f"{path.name}: {phrase!r}" for (path, phrase), n in Counter(figures).items() if texts[path].count(phrase) < n
+        f"{place[0].name}[{place[1]}]: {phrase!r}" if isinstance(place, tuple) else f"{place.name}: {phrase!r}"
+        for (place, phrase), n in Counter(figures).items()
+        if texts[place].count(phrase) < n
     ]
     assert not missing, f"page source no longer shows: {missing}"
     print(f"self-check OK  {len(figures)} figures in the README and the page match the data")
