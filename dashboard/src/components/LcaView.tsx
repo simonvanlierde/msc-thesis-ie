@@ -40,8 +40,8 @@ export function LcaView({ data, scenario, palette }: Props) {
       <h3 id="impact-h">Life-cycle climate impact</h3>
       <p className="lede">
         Electricity accounts for most cooling emissions today. With a cleaner grid, manufacturing
-        makes up more of the total. The thesis also found that material-depletion impacts more than
-        triple as more buildings install cooling.
+        makes up more of the total. By 2050, material-depletion impacts grow 3.1 to 4.0 times as
+        more buildings install cooling.
       </p>
 
       <figure

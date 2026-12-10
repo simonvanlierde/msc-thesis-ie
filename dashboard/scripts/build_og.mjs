@@ -148,7 +148,7 @@ const buurten = tryJSON("cooling_by_buurt.geojson");
 if (!(temporal && buurten)) {
   // biome-ignore lint/suspicious/noConsole: CLI build script, this is its output
   console.log(
-    "build_og: needs temporal.json and cooling_by_buurt.geojson — run `pnpm data` first.",
+    "build_og: needs temporal.json and cooling_by_buurt.geojson — run `uv run snakemake dashboard_data` first.",
   );
   process.exit(0);
 }

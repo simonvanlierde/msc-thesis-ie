@@ -1,7 +1,7 @@
 // Pure transforms over the scenario data — everything the charts and summary need.
 // These are the unit-tested core (see transform.test.ts).
 
-import type { Archetype, GhgStages, Scenario } from "./types";
+import type { Archetype, GhgStages } from "./types";
 
 export type Facet = "use" | "age" | "form";
 
@@ -43,21 +43,6 @@ export const STAGE_ORDER: (keyof GhgStages)[] = [
   "refrigerant_leaks",
   "EoL_phase",
 ];
-
-export interface StageRow {
-  stage: keyof GhgStages;
-  label: string;
-  value: number;
-}
-
-/** Life-cycle GHG broken down by stage, in life-cycle order, kg CO2-eq. */
-export function lcaStages(scenario: Scenario, labels: Record<keyof GhgStages, string>): StageRow[] {
-  return STAGE_ORDER.map((stage) => ({
-    stage,
-    label: labels[stage],
-    value: scenario.lca_by_stage[stage],
-  }));
-}
 
 /** Share of a subgroup (by facet value) within the scenario, for a metric. */
 export function share(
