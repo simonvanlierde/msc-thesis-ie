@@ -60,7 +60,7 @@ CASES = {
             },
         },
     ),
-    # B: a part with h <= 0 does not count. C: no valid part, height from the LoD2.2 volume.
+    # B: a part with h <= 0 adds footprint but no volume. C: no valid part, height from the LoD2.2 volume.
     # D: no valid part and no LoD2.2 volume, dropped.
     "height <= 0": (
         _parts(
@@ -71,7 +71,7 @@ CASES = {
         ),
         _vbos((15, 5, 60.0, "woonfunctie"), (35, 5, 60.0, "woonfunctie"), (55, 5, 60.0, "woonfunctie")),
         {
-            "B": {"floor_area_ground_m2": 200.0, "height_m": 6.0, "volume_m3": 1200.0},
+            "B": {"floor_area_ground_m2": 200.0, "height_m": 3.0, "volume_m3": 600.0},
             "C": {"height_m": 3.0, "volume_m3": 300.0},
             "D": None,
         },

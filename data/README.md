@@ -48,7 +48,7 @@ Sources and terms checked on 2026-11-14:
 The pipeline clips footprints to The Hague and joins in-use BAG residences spatially.
 It computes building heights, volumes, bounding rectangles, dominant use and total residence floor areas.
 The height tiles hold one row per roof part; the parts of a pand merge into one footprint.
-Its height is the footprint-weighted mean height of the parts above the ground, which keeps their volume.
+Its height is the volume of the parts above the ground over the merged footprint, which keeps that volume.
 A pand with no such part takes its LoD2.2 volume over its footprint; a pand without one is left out.
 A residence inside two overlapping pands counts once, in the smaller pand.
 Mixed-use residences split their floor area evenly over their uses; only residences with a woonfunctie count as dwellings.

@@ -157,37 +157,37 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
 def _dissolve_parts(parts: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     """Merge the LoD2.2 roof parts of each BAG pand into one building with a positive height.
 
-    The height is the footprint-weighted mean of the part heights above 0, so the pand keeps the
-    parts' volume. A roof at or below the ground gives no envelope: when no part has a positive
-    height, the pand's LoD2.2 volume (the same on every part) over its footprint is used instead.
-    Pands with neither are dropped and counted in the log.
+    The height is the summed volume of the parts above the ground over the merged footprint, so the
+    pand keeps that volume; parts at or below the ground add footprint but no volume. When no part is
+    above the ground, the pand's LoD2.2 volume (the same on every part) over its footprint is used
+    instead. Pands with neither are dropped and counted in the log.
     """
     part_height = parts["roof_elevation_m"].astype(float) - parts["ground_elevation_m"].astype(float)
     valid = part_height > 0
-    part_area = parts.geometry.area
+    # The other rf_* columns describe one roof part, and nothing downstream reads them.
+    part_columns = [column for column in parts.columns if column.startswith("rf_") and column != "rf_volume_lod22"]
     parts = cast(
         "gpd.GeoDataFrame",
-        parts.assign(
-            _valid_area=part_area.where(valid, 0.0),
-            _valid_volume=(part_area * part_height).where(valid, 0.0),
-        ),
+        parts.drop(columns=part_columns).assign(_valid_volume=(parts.geometry.area * part_height).where(valid, 0.0)),
     )
-    # Part-level roof statistics take the pand maximum; every other attribute is the same on all parts.
+    # Every remaining attribute is the same on all parts of a pand.
     aggfunc = {
-        column: "sum" if column.startswith("_valid") else "max" if column.startswith("rf_h_roof_") else "first"
+        column: "sum" if column == "_valid_volume" else "first"
         for column in parts.columns.drop(["id_BAG", parts.geometry.name])
     }
     buildings = parts.dissolve(by="id_BAG", aggfunc=aggfunc, as_index=False)
 
     buildings["floor_area_ground_m2"] = buildings.geometry.area
-    buildings["height_m"] = buildings["_valid_volume"] / buildings["_valid_area"]
+    buildings["height_m"] = (
+        buildings["_valid_volume"].where(buildings["_valid_volume"] > 0) / buildings["floor_area_ground_m2"]
+    )
     if "rf_volume_lod22" in buildings:
         buildings["height_m"] = buildings["height_m"].fillna(
             buildings["rf_volume_lod22"] / buildings["floor_area_ground_m2"],
         )
     keep = buildings["height_m"] > 0
     print(f"Dropped {(~keep).sum()} of {len(buildings)} pands with no positive height.", file=sys.stderr)  # noqa: T201
-    buildings = buildings[keep].drop(columns=["_valid_area", "_valid_volume"]).reset_index(drop=True)
+    buildings = buildings[keep].drop(columns="_valid_volume").reset_index(drop=True)
     buildings["roof_elevation_m"] = buildings["ground_elevation_m"].astype(float) + buildings["height_m"]
     buildings["volume_m3"] = buildings["floor_area_ground_m2"] * buildings["height_m"]
     return buildings

@@ -19,7 +19,10 @@ FIELDS = {
     "id_BAG": ("string", "BAG building identifier, one row per building."),
     "status": ("string", "BAG building status."),
     "construction_year": ("integer", "BAG year of construction."),
-    "height_m": ("number", "Footprint-weighted mean roof elevation minus ground elevation of the roof parts, metres."),
+    "height_m": (
+        "number",
+        "Volume of the roof parts above ground over the footprint; LoD2.2 volume over footprint where no part is above ground, metres.",
+    ),
     "floor_area_ground_m2": ("number", "Footprint area, square metres."),
     "volume_m3": ("number", "Footprint area times height, cubic metres."),
     "MBR_azimuth": ("number", "Minimum bounding rectangle orientation, degrees."),
