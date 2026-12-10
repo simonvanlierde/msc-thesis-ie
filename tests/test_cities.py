@@ -194,3 +194,17 @@ def test_snakefile_shell_commands_use_no_module_globals() -> None:
     globals_used = {name for shell in shells for name in re.findall(r"(?<!\{)\{([A-Z][A-Z0-9_]*)\}(?!\})", shell)}
     assert shells
     assert not globals_used, f"pass these through params: {sorted(globals_used)}"
+
+
+def test_multithreaded_rules_cap_blas_threads() -> None:
+    """Snakemake exports BLAS thread counts of {threads}; with as many chunk threads that oversubscribes the cores."""
+    snakefile = (ROOT / "Snakefile").read_text()
+    rules = dict(re.findall(r"^rule (\w+):\n([\s\S]*?)(?=^\S|\Z)", snakefile, flags=re.MULTILINE))
+    threaded = {name for name, body in rules.items() if any(int(n) > 1 for n in re.findall(r"threads: (\d+)", body))}
+    uncapped = {
+        name
+        for name in threaded
+        if "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1" not in rules[name]
+    }
+    assert threaded >= {"thermodynamic_model", "sensitivity", "sensitivity_morris"}
+    assert not uncapped

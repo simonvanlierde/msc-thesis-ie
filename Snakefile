@@ -608,7 +608,8 @@ rule thermodynamic_model:
     threads: 4
     shell:
         """
-        python scripts/run_cdm_stage.py cooling-demand \
+        OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
+          python scripts/run_cdm_stage.py cooling-demand \
           --workers {threads} \
           --scenario {wildcards.scenario} \
           --buildings {input.buildings} \
