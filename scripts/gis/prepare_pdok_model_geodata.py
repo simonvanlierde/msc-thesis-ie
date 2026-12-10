@@ -261,9 +261,15 @@ def _join_buildings_residences(buildings: gpd.GeoDataFrame, residences: gpd.GeoD
         .loc[lambda df: df.groupby("index_right")["floor_area_m2"].idxmax()]
         .set_index("index_right")["end_use"]
     )
-    floor_area_and_count = joined.groupby("index_right").agg(
-        floor_area_total_m2=("floor_area_m2", "sum"),
-        number_of_residences=("id_BAG_left", pd.Series.nunique),
+    # Every residence adds floor area, but only one with a woonfunctie is a dwelling.
+    is_dwelling = joined["end_use"].str.contains("woonfunctie", regex=False, na=False)
+    floor_area_and_count = (
+        joined.assign(dwelling_id=joined["id_BAG_left"].where(is_dwelling))
+        .groupby("index_right")
+        .agg(
+            floor_area_total_m2=("floor_area_m2", "sum"),
+            number_of_residences=("dwelling_id", "nunique"),
+        )
     )
 
     buildings = cast(
