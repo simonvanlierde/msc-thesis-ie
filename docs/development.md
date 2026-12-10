@@ -41,6 +41,8 @@ CI runs the same checks and a Snakemake dry run on Python 3.15 for every pull re
 ([workflow](../.github/workflows/ci.yml)). On
 commit, the hooks run ruff (lint and format), the dashboard formatter and `ty`. On push, they run
 the test suite and the dashboard checks. Type errors fail both the hook and CI.
+The [checks workflow](../.github/workflows/checks.yml) runs the other hooks (typos, rumdl, zizmor,
+the YAML and TOML checks, `citesync check`) on every pull request, so a commit made without them still gets checked.
 CI measures branch coverage and fails below 50% total coverage.
 The integration test that uses the full Hague GeoPackage skips in CI because that file is local.
 Unexpected warnings fail tests. The one documented exception covers a deprecated operator in Rasterio 1.5.

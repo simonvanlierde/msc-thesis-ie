@@ -1,0 +1,70 @@
+name: checks
+
+# Runs the git hooks in CI. `prek install` is opt-in per clone, so a commit made
+# without hooks (Renovate, a web edit) would reach main unchecked.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The action installs the newest prek unless told otherwise.
+  # renovate: datasource=github-releases depName=j178/prek
+  PREK_VERSION: 0.5.12
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hooks:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    name: git hooks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The hook environments are cached by hand: prek-action's cache saves on any run
+      # that changes .pre-commit-config.yaml, pull requests included. Only main saves.
+      - id: prek-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/prek
+          key: prek-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+          restore-keys: prek-${{ runner.os }}-
+
+      # prek is the action author's own binary, so the digest pin is the trust anchor.
+      # Hook revs are pinned in .pre-commit-config.yaml.
+      - uses: j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3 # v3.1.1
+        with:
+          prek-version: ${{ env.PREK_VERSION }}
+          cache: false
+        env:
+          # ci.yml and dashboard.yml run these from the project's own environment.
+          # zizmor runs in the next step, the only one given a token.
+          SKIP: ruff-check,ruff-format,ty,biome,zizmor
+
+      # zizmor's online audits (impostor commits, known-vulnerable actions) need a token.
+      # It is read-only, and only this hook sees it, not every third-party hook above.
+      - uses: j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3 # v3.1.1
+        with:
+          prek-version: ${{ env.PREK_VERSION }}
+          extra-args: zizmor --all-files
+          cache: false
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.prek-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/prek
+          key: ${{ steps.prek-cache.outputs.cache-primary-key }}
