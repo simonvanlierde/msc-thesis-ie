@@ -30,7 +30,10 @@ vi.mock("maplibre-gl", () => ({
 
 const light = getPalette("light");
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("loadStyle", () => {
   it("uses CARTO's style when the CDN answers", async () => {
@@ -65,7 +68,6 @@ describe("loadStyle", () => {
     const style = loadStyle(light);
     timer.abort(new DOMException("timed out", "TimeoutError"));
     await expect(style).resolves.toEqual({ style: plainStyle(light), basemap: false });
-    vi.restoreAllMocks();
   });
 });
 
