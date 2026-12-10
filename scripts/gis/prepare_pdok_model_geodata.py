@@ -237,7 +237,7 @@ def _join_buildings_residences(buildings: gpd.GeoDataFrame, residences: gpd.GeoD
     residences = residences.to_crs(buildings.crs)
     joined = gpd.sjoin(residences, buildings, predicate="within")
     # Overlapping pands can both contain a residence; count it once, in the smallest pand.
-    joined = joined.sort_values("floor_area_ground_m2", kind="stable")
+    joined = joined.sort_values(["floor_area_ground_m2", "id_BAG_right"], kind="stable")
     joined = joined[~joined.index.duplicated()]
     joined["energy_label_int"] = joined["energy_label_int"].astype("float")
 
@@ -252,13 +252,18 @@ def _join_buildings_residences(buildings: gpd.GeoDataFrame, residences: gpd.GeoD
     mean_label = (weighted_label_sum / floor_area_sum).round().rename("energy_label_int")
     # A mixed-use residence lists its uses comma-separated; split its floor area evenly over them.
     uses = joined["end_use"].str.split(",")
-    end_use = (
+    votes = (
         joined.assign(end_use=uses, floor_area_m2=joined["floor_area_m2"] / uses.str.len())
         .explode("end_use")
         .groupby(["index_right", "end_use"])["floor_area_m2"]
         .sum()
         .reset_index()
-        .loc[lambda df: df.groupby("index_right")["floor_area_m2"].idxmax()]
+    )
+    # The largest floor area wins; a tie goes to woonfunctie, then kantoorfunctie.
+    votes["tie_rank"] = votes["end_use"].map({"woonfunctie": 2, "kantoorfunctie": 1}).fillna(0)
+    end_use = (
+        votes.sort_values(["index_right", "floor_area_m2", "tie_rank"], kind="stable")
+        .drop_duplicates("index_right", keep="last")
         .set_index("index_right")["end_use"]
     )
     # Every residence adds floor area, but only one with a woonfunctie is a dwelling.

@@ -91,6 +91,12 @@ CASES = {
         _vbos((2, 2, 100.0, "kantoorfunctie,woonfunctie"), (8, 8, 60.0, "woonfunctie")),
         {"G": {"end_use": "woonfunctie", "floor_area_total_m2": 160.0, "number_of_residences": 2}},
     ),
+    # A 50/50 shop and dwelling tie goes to the dwelling.
+    "use tie": (
+        _parts(("I", (0, 0, 10, 10), 6.0, NO_LOD22)),
+        _vbos((5, 5, 80.0, "winkelfunctie,woonfunctie")),
+        {"I": {"end_use": "woonfunctie", "floor_area_total_m2": 80.0, "number_of_residences": 1}},
+    ),
     # A shop is floor area but not a dwelling.
     "shop VBO": (
         _parts(("H", (0, 0, 10, 10), 6.0, NO_LOD22)),

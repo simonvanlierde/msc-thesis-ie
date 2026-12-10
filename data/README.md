@@ -52,6 +52,7 @@ Its height is the volume of the parts above the ground over the merged footprint
 A pand with no such part takes its LoD2.2 volume over its footprint; a pand without one is left out.
 A residence inside two overlapping pands counts once, in the smaller pand.
 Mixed-use residences split their floor area evenly over their uses; only residences with a woonfunctie count as dwellings.
+The use with the most floor area sets the building's use; a tie goes to woonfunctie, then kantoorfunctie.
 UHImax averages valid raster pixels in a square of radius 30 metres around each building's representative point.
 A building without covered pixels receives the configured 1 K fallback. The present output does not distinguish fallback values.
 The source archive version and preprocessing code determine the stock; dates differ across input datasets.
