@@ -54,9 +54,10 @@ documents the equations and assumptions in full.
 
 ## Quick start
 
-To see a model result without an API key or a download, run the status-quo scenario on the
-committed 2,000-building sample of The Hague. It needs [uv](https://docs.astral.sh/uv/) and
-[just](https://just.systems/), and it prints the cooling demand per building use:
+To see a model result without an API key or the ~6 GB data download, run the status-quo scenario
+on the committed 2,000-building sample of The Hague. It prints the cooling demand per building use.
+It needs [uv](https://docs.astral.sh/uv/), [just](https://just.systems/) and a C compiler, because
+one locked dependency builds from source on Python 3.15.
 
 ```bash
 git clone https://github.com/simonvanlierde/msc-thesis-ie.git

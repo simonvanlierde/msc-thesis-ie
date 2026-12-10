@@ -47,7 +47,7 @@ repository root (which also fetches neighbourhood boundaries from CBS, Statistic
 uv run snakemake --cores 4 dashboard_data
 ```
 
-Or run the scripts directly from `dashboard/` (the script runs them through `uv`):
+Or run the scripts from `dashboard/`. `pnpm data` runs them through `uv`, so no virtualenv needs to be active:
 
 ```bash
 cd dashboard

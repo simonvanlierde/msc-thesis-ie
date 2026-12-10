@@ -11,7 +11,7 @@ check:
     uv run --locked --group dataset pytest
     pnpm -C dashboard check
 
-# Run the SQ model on the committed 2,000-building fixture, offline and without an EP-Online key
+# Run the status-quo (SQ) model on the committed 2,000-building fixture, offline and without an EP-Online key
 smoke:
     uv run --locked pytest -s -q tests/test_integration.py::test_full_pipeline_sq_bag_with_synthetic_labels
 
@@ -25,7 +25,7 @@ fmt:
     uv run ruff format .
     pnpm -C dashboard format
 
-# Run every git hook on all files
+# Run the pre-commit hooks on all files
 hooks:
     uv run prek run --all-files
 

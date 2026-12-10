@@ -7,7 +7,7 @@ The analysis in the notebooks is also a [Snakemake](https://snakemake.readthedoc
 ```bash
 uv sync --locked                                         # once
 uv run snakemake --cores all                               # scenario results + overview figure
-uv run snakemake --configfile config/smoke.yaml --cores all  # end-to-end run (minutes after the ~6 GB first download; needs the EP-Online key), under results/smoke/
+uv run snakemake --configfile config/smoke.yaml --cores all  # Schiermonnikoog end-to-end run -> results/smoke/; needs the key and the ~6 GB first download
 ```
 
 Or run it in a container, so nothing depends on your own setup:

@@ -1,5 +1,6 @@
-# Fast end-to-end smoke profile: a tiny municipality and a one-year weather
-# window so a real run (fetch -> prepare -> model -> LCA) finishes in minutes.
+# End-to-end smoke profile: a tiny municipality and a one-year weather window, so a real run
+# (fetch -> prepare -> model -> LCA) finishes in minutes after the first ~6 GB download.
+# Needs EP_ONLINE_API_KEY (see docs/pipeline.md).
 #   snakemake --configfile config/smoke.yaml --cores 1
 #
 # The full DAG now routes through add_uhi_to_buildings -> fetch_uhi_habib, which one-time
