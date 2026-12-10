@@ -48,6 +48,10 @@ _EP_WANTED_COLUMNS = {"bagverblijfsobjectid", "energieklasse"}
 _MAX_PREAMBLE_SCAN = 20  # preamble is 2 rows in practice; scan a few extra for drift
 
 
+# BAG pand id column in the 3D Basisvoorziening height tiles.
+PAND_ID_COLUMNS = ["identificatie", "bagpandid", "id_bag"]
+
+
 def _ep_header_skiprows(path: Path) -> int:
     """Locate the EP-Online CSV header row (the export begins with a short key;value preamble)."""
     with path.open(encoding="utf-8", errors="replace") as handle:
@@ -109,7 +113,7 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     # ``identificatie``, status ``status``, build year ``oorspronkelijkbouwjaar``,
     # ground/roof heights come as ``rf_h_ground`` / ``rf_h_roof_70p`` (the 70th
     # percentile roof height, matching the model's original ``h_dak_70p``).
-    bag_id = _first_existing_column(height_tiles.columns, ["identificatie", "bagpandid", "id_bag"], "BAG pand id")
+    bag_id = _first_existing_column(height_tiles.columns, PAND_ID_COLUMNS, "BAG pand id")
     status = _first_existing_column(height_tiles.columns, ["status", "pandstatus"], "building status")
     construction_year = _first_existing_column(
         height_tiles.columns,
@@ -137,20 +141,7 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         },
     ).copy()
     buildings["status"] = buildings["status"].replace({"bestaand": "Pand in gebruik", "Bestaand": "Pand in gebruik"})
-    buildings["height_m"] = buildings["roof_elevation_m"].astype(float) - buildings["ground_elevation_m"].astype(float)
-    buildings["floor_area_ground_m2"] = buildings.geometry.area
-    # A roof at or below the ground gives no envelope. Fall back to the pand's LoD2.2 volume, which
-    # repeats on every row of a split pand, over the pand's footprint; drop rows with neither.
-    if "rf_volume_lod22" in buildings:
-        pand_area = buildings["floor_area_ground_m2"].groupby(buildings["id_BAG"]).transform("sum")
-        buildings["height_m"] = buildings["height_m"].where(
-            buildings["height_m"] > 0,
-            buildings["rf_volume_lod22"] / pand_area,
-        )
-    valid = buildings["height_m"] > 0
-    print(f"Dropped {(~valid).sum()} of {len(buildings)} building rows with no positive height.", file=sys.stderr)  # noqa: T201
-    buildings = buildings[valid].copy()
-    buildings["volume_m3"] = buildings["floor_area_ground_m2"] * buildings["height_m"]
+    buildings = _dissolve_parts(cast("gpd.GeoDataFrame", buildings))
     buildings["MBR_geometry"] = buildings.geometry.minimum_rotated_rectangle()
     (
         buildings["MBR_azimuth"],
@@ -161,6 +152,45 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     # the GeoPackage keeps a single geometry column. pandas ops preserve the GeoDataFrame
     # subclass at runtime; the cast restores what the static DataFrame annotations erase.
     return cast("gpd.GeoDataFrame", buildings.drop(columns="MBR_geometry"))
+
+
+def _dissolve_parts(parts: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """Merge the LoD2.2 roof parts of each BAG pand into one building with a positive height.
+
+    The height is the footprint-weighted mean of the part heights above 0, so the pand keeps the
+    parts' volume. A roof at or below the ground gives no envelope: when no part has a positive
+    height, the pand's LoD2.2 volume (the same on every part) over its footprint is used instead.
+    Pands with neither are dropped and counted in the log.
+    """
+    part_height = parts["roof_elevation_m"].astype(float) - parts["ground_elevation_m"].astype(float)
+    valid = part_height > 0
+    part_area = parts.geometry.area
+    parts = cast(
+        "gpd.GeoDataFrame",
+        parts.assign(
+            _valid_area=part_area.where(valid, 0.0),
+            _valid_volume=(part_area * part_height).where(valid, 0.0),
+        ),
+    )
+    # Part-level roof statistics take the pand maximum; every other attribute is the same on all parts.
+    aggfunc = {
+        column: "sum" if column.startswith("_valid") else "max" if column.startswith("rf_h_roof_") else "first"
+        for column in parts.columns.drop(["id_BAG", parts.geometry.name])
+    }
+    buildings = parts.dissolve(by="id_BAG", aggfunc=aggfunc, as_index=False)
+
+    buildings["floor_area_ground_m2"] = buildings.geometry.area
+    buildings["height_m"] = buildings["_valid_volume"] / buildings["_valid_area"]
+    if "rf_volume_lod22" in buildings:
+        buildings["height_m"] = buildings["height_m"].fillna(
+            buildings["rf_volume_lod22"] / buildings["floor_area_ground_m2"],
+        )
+    keep = buildings["height_m"] > 0
+    print(f"Dropped {(~keep).sum()} of {len(buildings)} pands with no positive height.", file=sys.stderr)  # noqa: T201
+    buildings = buildings[keep].drop(columns=["_valid_area", "_valid_volume"]).reset_index(drop=True)
+    buildings["roof_elevation_m"] = buildings["ground_elevation_m"].astype(float) + buildings["height_m"]
+    buildings["volume_m3"] = buildings["floor_area_ground_m2"] * buildings["height_m"]
+    return buildings
 
 
 def _prepare_residences(residences_path: Path, energy_labels_path: Path) -> gpd.GeoDataFrame:
@@ -242,9 +272,13 @@ def _join_buildings_residences(buildings: gpd.GeoDataFrame, residences: gpd.GeoD
 
 
 def _clip_to_boundary(buildings: gpd.GeoDataFrame, boundary: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
-    """Keep only buildings whose footprint sits inside the municipal boundary polygon."""
+    """Keep only the pands whose footprint sits inside the municipal boundary polygon."""
     boundary_geom = boundary.to_crs(buildings.crs).union_all()
-    inside = buildings.geometry.representative_point().within(boundary_geom)
+    pand_id = _first_existing_column(buildings.columns, PAND_ID_COLUMNS, "BAG pand id")
+    # A pand is in when any of its parts is, so a pand on the boundary is not cut into a partial footprint.
+    inside = (
+        buildings.geometry.representative_point().within(boundary_geom).groupby(buildings[pand_id]).transform("any")
+    )
     # Contiguous index, as the pre-clip concat(ignore_index=True) used to guarantee downstream.
     return buildings[inside].reset_index(drop=True)
 
