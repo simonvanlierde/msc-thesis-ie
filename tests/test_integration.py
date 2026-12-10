@@ -16,6 +16,7 @@ Three variants run the same harness on different building stocks:
   Skipped when the BAG GeoPackage is not checked out locally.
 """
 
+import os
 from pathlib import Path
 
 import geopandas as gpd
@@ -42,7 +43,8 @@ SCENARIO = "SQ"
 # The committed backup weather file covers these years. The test pins the weather window to it so it stays
 # reproducible (and the goldens valid) even when the SQ scenario's production weather years change.
 BACKUP_WEATHER_YEARS = (2018, 2022)
-REAL_BAG_GPKG = Path("data/output/geodata/BAG_buildings_with_residence_data_full.gpkg")
+# The pipeline's prepared stock, relative to the repository root; a worktree can point at another checkout's.
+REAL_BAG_GPKG = Path(os.environ.get("CDM_REAL_BAG_GPKG", "results/geodata/BAG_buildings_with_residence_data_full.gpkg"))
 REAL_BAG_LAYER = "BAG_buildings_full"
 BAG_FIXTURE = Path(__file__).parent / "fixtures" / "bag_2000.gpkg"
 
@@ -55,9 +57,8 @@ REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-onl
 
 # Golden references: total annual cooling energy demand (kWh) under SQ, captured from
 # the pipeline. A refactor should not move either by more than TOLERANCE.
-# Updated for the per-building condition-scaled UHI (replacing the citywide day/night uplift):
-# neither stock's buildings carry a raster-sampled UHI_max_C, so both fall back to the citywide
-# uhi_fallback_C = 1 K, a large drop from the old 8.3 degC daytime uplift (~52-59% lower demand).
+# The synthetic stock carries no UHI_max_C, so it takes the citywide uhi_fallback_C = 1 K. The BAG fixture
+# carries the raster-sampled Habib UHI_max_C. The real-stock reference predates the per-building UHI.
 REFERENCE_SYNTHETIC_KWH = {"office": 33_859_333.93, "residential": 42_138_512.02}
 REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 12_289_401.45
 REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 5_721_098.96, "residential": 6_252_428.79}
@@ -298,8 +299,15 @@ def test_hourly_summary_matches_building_array_aggregation(monkeypatch: pytest.M
     not (REAL_BAG_GPKG.exists() and all(path.exists() for path in REQUIRED_INPUTS)),
     reason="real BAG GeoPackage is not checked out (gitignored Zenodo product)",
 )
+# NOTE: drop this mark once the stock is rebuilt with the fixed prep and its golden re-pinned.
+@pytest.mark.xfail(
+    raises=ValueError,
+    strict=True,
+    reason="a stock built before the stock prep fix has rows with height_m <= 0",
+)
 def test_full_pipeline_sq_real_bag_sample(monkeypatch: pytest.MonkeyPatch) -> None:
     stock = read_buildings(REAL_BAG_GPKG, REAL_BAG_LAYER)
+    assert (stock["UHI_max_C"] != 1).any(), "every building has the 1 K fallback UHI_max_C"
     buildings = stock.sample(n=SAMPLE_SIZE, random_state=SAMPLE_SEED).reset_index(drop=True)
     totals = _run_sq_total_cooling_demand(monkeypatch, buildings)
     _assert_within_tolerance(totals.sum(), REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH, REAL_BAG_TOLERANCE)
