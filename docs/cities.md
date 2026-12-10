@@ -9,8 +9,8 @@ These predictions need independent validation before use outside The Hague. The 
 publish maps, change the shipped dashboard or execute the Hague-specific notebooks.
 
 1. Install the locked environment with `uv sync --locked`.
-2. Supply the private EP-Online export at `data/raw/ep_online/current/energy_labels.csv`, as described in
-   [the pipeline guide](pipeline.md#ep-online-energy-labels).
+2. Set `EP_ONLINE_API_KEY` as described in [the pipeline guide](pipeline.md#ep-online-energy-labels).
+   The first run downloads the energy-label export once.
 3. Inspect every city DAG without fetching data:
 
    ```bash

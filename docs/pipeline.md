@@ -7,7 +7,7 @@ The analysis in the notebooks is also a [Snakemake](https://snakemake.readthedoc
 ```bash
 uv sync --locked                                         # once
 uv run snakemake --cores all                               # scenario results + overview figure
-uv run snakemake --configfile config/smoke.yaml --cores all  # fast end-to-end check (minutes), under results/smoke/
+uv run snakemake --configfile config/smoke.yaml --cores all  # end-to-end run (minutes after the ~6 GB first download; needs the EP-Online key), under results/smoke/
 ```
 
 Or run it in a container, so nothing depends on your own setup:
@@ -92,11 +92,11 @@ Snellius. Its predictions need validation before use outside The Hague.
 ## EP-Online energy labels
 
 `provide_ep_online_energy_labels` downloads the full public export of energy labels through the
-EP-Online v5 API. Request a key at <https://www.ep-online.nl/PublicData>. Then put it in a `.env`
-file at the repo root:
+EP-Online v5 API. Request a key at <https://www.ep-online.nl/PublicData>. Then copy the example
+file and put the key in `.env` at the repo root:
 
 ```bash
-EP_ONLINE_API_KEY=your-key-here
+cp .env.example .env    # then set EP_ONLINE_API_KEY=your-key-here
 ```
 
 The rule extracts the CSV to `data/raw/ep_online/current/energy_labels.csv` (~1.5 GB

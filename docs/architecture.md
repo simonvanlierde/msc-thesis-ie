@@ -22,5 +22,7 @@ The full run writes to `results/`. `data/output/` holds the 2023 thesis results,
 The dashboard reads JSON and GeoJSON exports from `dashboard/public/data/`; it runs no Python in the browser.
 The notebooks provide interactive analysis using the same model package.
 
-Unit tests cover the model and dashboard transformations. The pipeline smoke configuration exercises the stages together.
+Unit tests cover the model and dashboard transformations. CI also runs the Snakemake dry run and an integration test
+that runs the model on a committed 2,000-building sample. The pipeline smoke configuration (`config/smoke.yaml`) runs every
+stage together, but only by hand, because it needs the EP-Online key and the ~6 GB download.
 CodSpeed benchmarks measure the model stages and GIS reads with synthetic inputs.
