@@ -29,7 +29,9 @@ import { ValueStrip } from "./ValueStrip";
 setWorkerUrl(new URL(workerUrl, document.baseURI).href);
 
 interface Props {
+  /** Null while loading or after a failed load. */
   buurten: BuurtCollection | null;
+  failed: boolean;
   scenario: ScenarioKey;
   palette: Palette;
   onRetry: () => void;
@@ -46,7 +48,7 @@ const METRIC_OPTIONS: { value: MapMetric; label: string }[] = [
 ];
 const fmt1 = (n: number) => num(n, 1);
 
-export function MapView({ buurten, scenario, palette, onRetry }: Props) {
+export function MapView({ buurten, failed, scenario, palette, onRetry }: Props) {
   const [metric, setMetric] = useState<MapMetric>("intensity");
   const [query, setQuery] = useState("");
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
@@ -352,6 +354,10 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
             colour breaks.
           </figcaption>
         </figure>
+      ) : !failed ? (
+        <p className="loading" role="status">
+          Loading neighbourhood data…
+        </p>
       ) : (
         <div className="note">
           <p role="status">Could not load neighbourhood data. You can still use the charts.</p>

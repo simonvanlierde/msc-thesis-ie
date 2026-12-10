@@ -141,7 +141,7 @@ section > h2,
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem 1.25rem;
-  padding: 0.45rem 0;
+  padding-block: 0.45rem; /* the side gutter comes from .wrap */
 }
 /* The page name hands off from the hero: hidden while the big wordmark is on screen,
    sliding into the masthead once you scroll past it. Visibility swaps after the fade so
@@ -212,10 +212,19 @@ section > h2,
 .citypop strong {
   color: var(--text-primary);
 }
+/* The links and the theme button, right-aligned; when they wrap on a phone, the button
+   still ends its line. */
+.masthead__end {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-left: auto;
+}
 .masthead nav {
   display: flex;
   gap: 0.25rem;
-  margin-left: auto;
 }
 .masthead nav a {
   color: var(--text-secondary);
@@ -718,15 +727,18 @@ footer.colophon {
 }
 
 .loading {
-  padding: 4rem 0;
+  padding-block: 4rem;
   color: var(--text-secondary);
 }
 .errbox {
-  padding: 4rem 0;
+  padding-block: 4rem;
   color: var(--text-primary);
 }
 .errbox p {
   margin: 0 0 0.75rem;
+}
+.errbox .iconbtn {
+  margin-bottom: 1rem;
 }
 
 /* ── Scroll acts: the "choose your 2050" narrative ──────────────────────────────
@@ -918,9 +930,11 @@ footer.colophon {
   line-height: 1.05;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  white-space: nowrap; /* "+3.7 °C" must not break between number and unit */
 }
+/* At 200% text on a phone the value keeps its line and the caption gives way. */
 .chain__fig span {
+  overflow-wrap: anywhere;
   font-size: 0.78rem;
   color: var(--muted);
 }

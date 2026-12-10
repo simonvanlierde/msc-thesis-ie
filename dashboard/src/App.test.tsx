@@ -31,7 +31,7 @@ it("shows only the error, with no section links, when the data fails; retry reco
   });
   render(<App />);
   const retry = await screen.findByRole("button", { name: "Try again" });
-  expect(screen.getByRole("alert")).toHaveTextContent("Could not load the model results");
+  expect(screen.getByRole("alert")).toHaveTextContent("The model results did not load");
   expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
   expect(screen.queryByRole("heading", { name: /choose the path/i })).toBeNull();
 
@@ -58,4 +58,25 @@ it("renders when the link's #hash is not valid percent-encoding", async () => {
   } finally {
     window.history.replaceState(null, "", "/");
   }
+});
+
+it("shows a page-level fallback with links when the story fails to render", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const { SQ: _, ...rest } = scenarios.scenarios;
+  const broken: Record<string, unknown> = {
+    ...bodies,
+    "scenarios.json": { ...scenarios, scenarios: rest },
+  };
+  vi.stubGlobal("fetch", (url: string) => {
+    const name = url.split("/").pop() as string;
+    return Promise.resolve(
+      name in broken
+        ? ({ ok: true, status: 200, json: () => Promise.resolve(broken[name]) } as Response)
+        : ({ ok: false, status: 404 } as Response),
+    );
+  });
+  render(<App />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not show the page");
+  expect(screen.getByRole("link", { name: /thesis/i })).toBeVisible();
+  expect(screen.getByRole("link", { name: /github/i })).toBeVisible();
 });

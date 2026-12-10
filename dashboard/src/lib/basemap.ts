@@ -1,4 +1,4 @@
-// Basemap and map-tooltip plumbing shared by MapView and HourlyMap.
+// Basemap and map-tooltip plumbing for MapView.
 //
 // The choropleth sits on CARTO's positron / dark-matter raster-free vector basemap so a
 // reader can find their own street. If the CDN can't be reached — offline, blocked, a bad
@@ -19,6 +19,8 @@ const CARTO: Record<Mode, string> = {
   dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
 };
 
+const STYLE_TIMEOUT_MS = 10_000;
+
 /** The offline fallback: one flat background layer in the page colour. */
 export function plainStyle(palette: Palette): StyleSpecification {
   return {
@@ -36,7 +38,8 @@ export interface BasemapStyle {
 
 export async function loadStyle(palette: Palette): Promise<BasemapStyle> {
   try {
-    const res = await fetch(CARTO[palette.mode]);
+    // A hanging CDN would otherwise hold the map on the plain style for minutes.
+    const res = await fetch(CARTO[palette.mode], { signal: AbortSignal.timeout(STYLE_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`${res.status}`);
     return { style: (await res.json()) as StyleSpecification, basemap: true };
   } catch {
