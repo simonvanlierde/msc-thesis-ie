@@ -47,6 +47,7 @@ BACKUP_WEATHER_YEARS = (2018, 2022)
 REAL_BAG_GPKG = Path(os.environ.get("CDM_REAL_BAG_GPKG", "results/geodata/BAG_buildings_with_residence_data_full.gpkg"))
 REAL_BAG_LAYER = "BAG_buildings_full"
 BAG_FIXTURE = Path(__file__).parent / "fixtures" / "bag_2000.gpkg"
+BAG_FIXTURE_ROWS = 1978  # 2,000 sampled, minus 22 with height_m <= 0 (tests/fixtures/README.md)
 
 SAMPLE_SIZE = 2000
 SAMPLE_SEED = 42
@@ -61,7 +62,7 @@ REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-onl
 # carries the raster-sampled Habib UHI_max_C. The real-stock reference predates the per-building UHI.
 REFERENCE_SYNTHETIC_KWH = {"office": 33_859_333.93, "residential": 42_138_512.02}
 REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 12_289_401.45
-REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 5_721_098.96, "residential": 6_252_428.79}
+REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_719_476.21, "residential": 6_229_555.47}
 
 # Skip cleanly if the real parameter / weather inputs are not checked out.
 REQUIRED_INPUTS = [
@@ -315,7 +316,8 @@ def test_full_pipeline_sq_real_bag_sample(monkeypatch: pytest.MonkeyPatch) -> No
 
 def test_bag_fixture_contains_only_open_inputs() -> None:
     buildings = gpd.read_file(BAG_FIXTURE, layer="buildings")
-    assert len(buildings) == SAMPLE_SIZE
+    assert len(buildings) == BAG_FIXTURE_ROWS
+    assert (buildings["height_m"] > 0).all()
     assert buildings["id_BAG"].notna().all()
     assert buildings.crs.to_epsg() == 28992
     assert set(buildings.columns) == {
@@ -345,11 +347,5 @@ def test_full_pipeline_sq_bag_with_synthetic_labels(monkeypatch: pytest.MonkeyPa
     )
     # Cycle through labels in sorted BAG-id order without reading any EP-Online data.
     buildings["energy_label_int"] = np.arange(len(buildings)) % 12 + 1
-    if (buildings["height_m"] <= 0).any():
-        # NOTE: bag_2000.gpkg predates the stock prep fix and still has rows with height_m <= 0. Once it is
-        # rebuilt, the golden check below runs again and needs a re-pin.
-        with pytest.raises(ValueError, match="Building height should be positive"):
-            _run_sq_total_cooling_demand(monkeypatch, buildings)
-        return
     totals = _run_sq_total_cooling_demand(monkeypatch, buildings)
     _assert_end_uses_within_tolerance(totals, REFERENCE_BAG_SYNTHETIC_LABELS_KWH)

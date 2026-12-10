@@ -4,5 +4,6 @@
   "sample_rows": 2000,
   "random_state": 42,
   "label_source": "independent synthetic cycle in test; no EP-Online columns read",
-  "fixture_sha256": "ca7dca148f9f82c3a1d2b2375c15c9e6f4e723e9211a928152081ec9057a9754"
+  "fixture_sha256": "32840834d3516784f3b4353ae713be06e156c643215ae6757d1c83d929cb86c0",
+  "repair": "22 rows with height_m <= 0 dropped; see README.md"
 }
