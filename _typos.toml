@@ -5,6 +5,8 @@ writeable = "writeable"
 WRITEABLE = "WRITEABLE"
 # KNMI station De Bilt.
 Bilt = "Bilt"
+# The in-toto provenance bundle suffix, `<asset>.intoto.jsonl`, in the release workflow.
+intoto = "intoto"
 
 # Generated data: place names such as "Lage Veld" are not typos.
 [files]
