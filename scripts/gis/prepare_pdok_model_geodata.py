@@ -250,8 +250,12 @@ def _join_buildings_residences(buildings: gpd.GeoDataFrame, residences: gpd.GeoD
     # .round() breaks exact ties half-to-even: a mean of 2.5 becomes label 2, 3.5 becomes 4. The
     # committed results use this rule; no source specifies a tie rule for mixed-label buildings.
     mean_label = (weighted_label_sum / floor_area_sum).round().rename("energy_label_int")
+    # A mixed-use residence lists its uses comma-separated; split its floor area evenly over them.
+    uses = joined["end_use"].str.split(",")
     end_use = (
-        joined.groupby(["index_right", "end_use"])["floor_area_m2"]
+        joined.assign(end_use=uses, floor_area_m2=joined["floor_area_m2"] / uses.str.len())
+        .explode("end_use")
+        .groupby(["index_right", "end_use"])["floor_area_m2"]
         .sum()
         .reset_index()
         .loc[lambda df: df.groupby("index_right")["floor_area_m2"].idxmax()]
