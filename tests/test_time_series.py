@@ -45,27 +45,41 @@ def test_add_multidirectional_solar_radiation(tmp_path: Path) -> None:
     assert result["P_sol_N_W_m2"].tolist() == pytest.approx([1000.0 * 0.1, 2000.0 * 0.2])
 
 
-def test_add_presence_load_factors_joins_repeated_daily_profile(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("day", "ut_hour", "local_hour"),
+    [
+        ("2022-07-15", 6, 8),  # CEST, UT+2
+        ("2022-01-15", 6, 7),  # CET, UT+1
+        ("2022-03-27", 0, 1),  # spring forward: UT 00 is the last CET hour
+        ("2022-03-27", 1, 3),  # local 02:00 never happens
+        ("2022-10-30", 0, 2),  # fall back: local 02:00 occurs twice
+        ("2022-10-30", 1, 2),
+        ("2022-10-30", 2, 3),
+    ],
+)
+def test_add_presence_load_factors_maps_ut_rows_to_local_clock(
+    tmp_path: Path,
+    day: str,
+    ut_hour: int,
+    local_hour: int,
+) -> None:
+    """The schedule is wall-clock time (thesis Table 16); KNMI rows are UT hour-starting."""
     factors_path = tmp_path / "presence.csv"
+    # Row r of the file covers local [r, r+1); give each row its own start hour as the factor.
     pd.DataFrame({"presence_people_office": list(range(24))}).to_csv(factors_path, index=False)
 
-    # A two-day hourly time series; the one-day profile is repeated to match its length.
-    time_series_df = pd.DataFrame({"T_outdoor_C": list(range(48))})
+    time_series_df = pd.DataFrame({"date": pd.date_range(day, periods=24, freq="h")})
     result = ts.add_presence_load_factors(time_series_df, str(factors_path))
 
-    assert "presence_people_office" in result.columns
-    assert result["presence_people_office"].tolist() == list(range(24)) * 2
+    assert result["presence_people_office"].iloc[ut_hour] == local_hour
 
 
-def test_add_presence_load_factors_rejects_a_partial_day(tmp_path: Path) -> None:
-    """A series that isn't a whole number of days must fail loud, not silently NaN the tail hours."""
+def test_add_presence_load_factors_rejects_a_schedule_that_is_not_24_hours(tmp_path: Path) -> None:
     factors_path = tmp_path / "presence.csv"
-    pd.DataFrame({"presence_people_office": list(range(24))}).to_csv(factors_path, index=False)
+    pd.DataFrame({"presence_people_office": list(range(23))}).to_csv(factors_path, index=False)
 
-    # 30 hours: one full day plus a partial one. int(30/24)=1 tile would leave hours 24-29 unmatched.
-    time_series_df = pd.DataFrame({"T_outdoor_C": list(range(30))})
-
-    with pytest.raises(ValueError, match="whole number of 24-hour days"):
+    time_series_df = pd.DataFrame({"date": pd.date_range("2022-07-15", periods=24, freq="h")})
+    with pytest.raises(ValueError, match="24 hourly rows"):
         ts.add_presence_load_factors(time_series_df, str(factors_path))
 
 

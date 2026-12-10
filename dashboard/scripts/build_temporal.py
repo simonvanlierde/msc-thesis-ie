@@ -226,8 +226,10 @@ def main(
 
         if scen == "SQ":
             # Diurnal-by-season shapes, kept top-level for the OG-image heat band.
-            hour = dates.hour.to_numpy()
-            season = np.array([SEASON_OF_MONTH[m] for m in month])
+            # Bin by local clock hour and month, like the heatwave labels (KNMI dates are UT)
+            local = dates.tz_localize("UTC").tz_convert("Europe/Amsterdam")
+            hour = local.hour.to_numpy()
+            season = np.array([SEASON_OF_MONTH[m] for m in local.month])
             seasons = ["Summer", "Spring", "Autumn", "Winter"]
             diurnal = {}
             for se in seasons:
