@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import scenarios from "../public/data/scenarios.json";
 import temporal from "../public/data/temporal.json";
@@ -79,4 +80,45 @@ it("shows a page-level fallback with links when the story fails to render", asyn
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not show the page");
   expect(screen.getByRole("link", { name: /thesis/i })).toBeVisible();
   expect(screen.getByRole("link", { name: /github/i })).toBeVisible();
+});
+
+/** Fetch stub over a name→body map; anything else 404s. */
+const serve = (files: Record<string, unknown>) => (url: string) => {
+  const name = url.split("/").pop() as string;
+  return Promise.resolve(
+    name in files
+      ? ({ ok: true, status: 200, json: () => Promise.resolve(files[name]) } as Response)
+      : ({ ok: false, status: 404 } as Response),
+  );
+};
+
+it("ignores a stale failed load once a later load succeeds", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  // StrictMode runs the load effect twice: the first scenarios.json request fails late.
+  let first = true;
+  const ok = serve(bodies);
+  vi.stubGlobal("fetch", (url: string) => {
+    if (url.endsWith("scenarios.json") && first) {
+      first = false;
+      return new Promise((_, reject) => setTimeout(() => reject(new TypeError("late")), 50));
+    }
+    return ok(url);
+  });
+  render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+  expect(await screen.findByRole("heading", { name: /choose the path/i })).toBeVisible();
+  await new Promise((r) => setTimeout(r, 100));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps the page up when the chosen scenario is missing from scenarios.json", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const { "2050_M": _, ...rest } = scenarios.scenarios;
+  vi.stubGlobal("fetch", serve({ ...bodies, "scenarios.json": { ...scenarios, scenarios: rest } }));
+  render(<App />);
+  // Either the story or the page fallback, never a blank page.
+  expect(await screen.findByText(/choose the path to 2050|could not show the page/i)).toBeVisible();
 });

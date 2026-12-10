@@ -17,16 +17,35 @@ test("a failed map download leaves the story up and retries only the map", async
   page.on("request", (r) => {
     if (r.url().endsWith("/scenarios.json")) scenarioRequests++;
   });
-  await retry.click();
+  await retry.focus();
+  await page.keyboard.press("Enter");
   await expect(map.locator(".map")).toBeVisible();
   await expect(page.getByRole("heading", { name: FORK_HEADING })).toBeVisible();
   expect(scenarioRequests).toBe(0);
+  // The retry button is gone; keyboard focus moves to the map's heading, not to <body>.
+  await expect(map.getByRole("heading", { level: 3 })).toBeFocused();
 });
 
-test("a failed profiles download leaves the story up", async ({ page }) => {
+test("a failed profiles download leaves the story up and retries the profiles", async ({
+  page,
+}) => {
   await page.route("**/temporal.json", (route) => route.abort());
   await page.goto("/");
   await expect(page.getByRole("heading", { name: FORK_HEADING })).toBeVisible();
+  const note = page.getByText("Could not load the profiles.");
+  await expect(async () => {
+    await page.evaluate(() =>
+      document
+        .querySelector("#detail .loading")
+        ?.scrollIntoView({ block: "center", behavior: "instant" }),
+    );
+    await expect(note).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+
+  await page.unroute("**/temporal.json");
+  await note.locator("..").getByRole("button", { name: "Try again" }).click();
+  await expect(page.locator("#when")).toBeVisible();
+  await expect(page.locator("#when h3")).toBeFocused();
 });
 
 type State = "ready" | "loading" | "error";

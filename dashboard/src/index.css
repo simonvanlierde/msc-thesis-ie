@@ -96,6 +96,10 @@ section > h2,
   outline-offset: 2px;
   border-radius: 3px;
 }
+/* Focus targets, not controls (skip link, focus handed on after a retry): no ring. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
 
 .skip-link {
   position: absolute;

@@ -15,14 +15,15 @@ import { HowItWorks } from "./components/HowItWorks";
 import { NearTerm } from "./components/NearTerm";
 import { PathSwitch } from "./components/PathSwitch";
 import { Payoff } from "./components/Payoff";
+import { RetryButton, RetryNote } from "./components/RetryNote";
 import { TodayHero, Wordmark } from "./components/TodayHero";
 import { ViewBoundary } from "./components/ViewBoundary";
 import { loadBuurten, loadScenarios, loadTemporal } from "./lib/data";
-import { getPalette } from "./lib/palette";
+import { getPalette, type Palette } from "./lib/palette";
 import { scenarioLabel } from "./lib/scenarioMeta";
 import { parseScenarioParam, withScenarioParam } from "./lib/scenarioParam";
 import { elecFactors } from "./lib/transform";
-import type { ScenarioKey } from "./lib/types";
+import type { ScenarioKey, ScenariosData, TemporalData } from "./lib/types";
 import { useInView } from "./lib/useInView";
 import { useScrollSpy } from "./lib/useScrollSpy";
 import { useTheme } from "./lib/useTheme";
@@ -46,21 +47,39 @@ function ViewFallback({ label }: { label: string }) {
 
 /** A dataset loaded on its own, with its own failure and retry. Only scenarios gate the
  *  first render; a failed map or profile download stays inside that view. */
-function useDataset<T>(load: () => Promise<T>) {
-  const [data, setData] = useState<T | null>(null);
-  const [failed, setFailed] = useState(false);
-  const retry = useCallback(() => {
-    setFailed(false);
+interface Dataset<T> {
+  data: T | null;
+  failed: boolean;
+  /** A load is in flight: the first one, or a retry. */
+  loading: boolean;
+  retry: () => void;
+}
+
+function useDataset<T>(load: () => Promise<T>): Dataset<T> {
+  const [state, setState] = useState<{ data: T | null; failed: boolean; loading: boolean }>({
+    data: null,
+    failed: false,
+    loading: true,
+  });
+  const [attempt, setAttempt] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the retry trigger
+  useEffect(() => {
+    let current = true; // a superseded load (a retry, StrictMode's second run) is ignored
+    setState((s) => ({ ...s, loading: true }));
     load()
-      .then(setData)
+      .then((data) => current && setState({ data, failed: false, loading: false }))
       .catch((e: unknown) => {
+        if (!current) return;
         // biome-ignore lint/suspicious/noConsole: the only place a load failure surfaces for debugging
         console.error("Could not load the thesis data", e);
-        setFailed(true);
+        setState((s) => ({ ...s, failed: true, loading: false }));
       });
-  }, [load]);
-  useEffect(retry, [retry]);
-  return { data, failed, retry };
+    return () => {
+      current = false;
+    };
+  }, [load, attempt]);
+  const retry = useCallback(() => setAttempt((a) => a + 1), []);
+  return { ...state, retry };
 }
 
 const THESIS_URL = "https://repository.tudelft.nl/record/uuid:32222863-536f-464a-b8c6-6c2283a7249a";
@@ -79,6 +98,37 @@ function PageError({ message, action }: { message: string; action: ReactNode }) 
         <a href={REPO_URL}>model code on GitHub</a>.
       </p>
     </div>
+  );
+}
+
+/** The profiles view. Derives its electricity factors here, under the view's boundary, so a
+ *  scenario missing from scenarios.json breaks this view, not the page. */
+function Profiles({
+  data,
+  temporal,
+  scenario,
+  palette,
+}: {
+  data: ScenariosData;
+  temporal: Dataset<TemporalData>;
+  scenario: ScenarioKey;
+  palette: Palette;
+}) {
+  // Per-scenario: SEER and market penetration both move between the paths.
+  const elec = useMemo(() => elecFactors(data.scenarios[scenario].archetypes), [data, scenario]);
+  if (!temporal.data)
+    return (
+      <RetryNote
+        loadingText="Loading the profiles…"
+        failed={temporal.failed}
+        retrying={temporal.loading}
+        message="Could not load the profiles."
+        onRetry={temporal.retry}
+        focusTarget="#when-h"
+      />
+    );
+  return (
+    <TemporalView temporal={temporal.data} scenario={scenario} elec={elec} palette={palette} />
   );
 }
 
@@ -146,6 +196,7 @@ export function App() {
   const temporal = useDataset(loadTemporal);
   const buurten = useDataset(loadBuurten);
   const data = scenarios.data;
+  const failed = scenarios.failed && !data;
   // Opens on the middle 2050 path so the payoff and detail land on a future, not the present —
   // the fork is pre-set, and choosing another path is the page's central interaction.
   // A shared link's ?scenario= wins over that default, so the sender's chosen path survives.
@@ -168,11 +219,6 @@ export function App() {
   const activeSection = useScrollSpy(NAV_IDS, ready);
   const heroPassed = useHeroPassed(ready);
   const mastRef = useMastheadHeight();
-  // Per-scenario: SEER and market penetration both move between the paths.
-  const elec = useMemo(
-    () => (data ? elecFactors(data.scenarios[scenario].archetypes) : null),
-    [data, scenario],
-  );
 
   // The sections mount only after the data arrives, so the browser's own jump to a
   // #fragment has already found nothing. Redo it once, on the first load.
@@ -246,19 +292,21 @@ export function App() {
         {announcement}
       </div>
 
-      <main id="main">
+      <main id="main" tabIndex={-1}>
         <h1 className="visually-hidden">Cooling for Comfort, Warming the World</h1>
-        {scenarios.failed && (
+        {failed && (
           <PageError
             message="The model results did not load."
             action={
-              <button type="button" className="iconbtn" onClick={scenarios.retry}>
-                Try again
-              </button>
+              <RetryButton
+                retrying={scenarios.loading}
+                onRetry={scenarios.retry}
+                focusTarget="#main"
+              />
             }
           />
         )}
-        {!(data || scenarios.failed) && (
+        {!(data || failed) && (
           <div className="loading wrap">
             <Wordmark />
             <p role="status">Loading model results…</p>
@@ -307,29 +355,14 @@ export function App() {
                 <MapView
                   buurten={buurten.data}
                   failed={buurten.failed}
+                  retrying={buurten.loading}
                   scenario={scenario}
                   palette={palette}
                   onRetry={buurten.retry}
                 />
               </LazyView>
               <LazyView label="the profiles">
-                {temporal.data && elec ? (
-                  <TemporalView
-                    temporal={temporal.data}
-                    scenario={scenario}
-                    elec={elec}
-                    palette={palette}
-                  />
-                ) : temporal.failed ? (
-                  <div className="note">
-                    <p role="status">Could not load the profiles.</p>
-                    <button type="button" className="iconbtn" onClick={temporal.retry}>
-                      Try again
-                    </button>
-                  </div>
-                ) : (
-                  <ViewFallback label="the profiles" />
-                )}
+                <Profiles data={data} temporal={temporal} scenario={scenario} palette={palette} />
               </LazyView>
               <LazyView label="the impact charts">
                 <LcaView data={data} scenario={scenario} palette={palette} />
