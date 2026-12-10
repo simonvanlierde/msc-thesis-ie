@@ -66,8 +66,7 @@ repos:
         # pnpm writes its own version into the lockfile as a second YAML document.
         exclude: (^|/)pnpm-lock\.yaml$
       - id: end-of-file-fixer
-        # dashboard/public/data/ is pipeline output: a rerun would strip a fixed newline.
-        exclude: ^(data|tests/fixtures|LICENSES|dashboard/public/data)/
+        exclude: ^(data|tests/fixtures|LICENSES)/
       - id: mixed-line-ending
         exclude: ^(data|tests/fixtures|LICENSES)/
       - id: trailing-whitespace

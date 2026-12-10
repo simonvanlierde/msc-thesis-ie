@@ -42,7 +42,8 @@ jobs:
           key: prek-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
           restore-keys: prek-${{ runner.os }}-
 
-      # prek is the action author's own binary, so the digest pin is the trust anchor.
+      # NOTE: the action fetches prek's download manifest from its own main branch and skips
+      # checksum verification; the pinned prek release is immutable, so this is accepted.
       # Hook revs are pinned in .pre-commit-config.yaml.
       - uses: j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3 # v3.1.1
         with:
