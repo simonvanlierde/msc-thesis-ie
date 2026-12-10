@@ -296,8 +296,9 @@ def add_presence_load_factors(time_series_df: pd.DataFrame, presence_load_factor
         raise ValueError(msg)
 
     local_hour = time_series_df["date"].dt.tz_localize("UTC").dt.tz_convert("Europe/Amsterdam").dt.hour
-    presence_by_row = presence_load_factors.iloc[local_hour.to_numpy()].set_index(time_series_df.index)
-    return time_series_df.join(presence_by_row)
+    # By position, not a join: a duplicated index label would otherwise go many-to-many.
+    time_series_df[presence_load_factors.columns] = presence_load_factors.to_numpy()[local_hour.to_numpy()]
+    return time_series_df
 
 
 def create_time_series(

@@ -74,6 +74,17 @@ def test_add_presence_load_factors_maps_ut_rows_to_local_clock(
     assert result["presence_people_office"].iloc[ut_hour] == local_hour
 
 
+def test_add_presence_load_factors_keeps_rows_with_a_duplicated_index(tmp_path: Path) -> None:
+    factors_path = tmp_path / "presence.csv"
+    pd.DataFrame({"presence_people_office": list(range(24))}).to_csv(factors_path, index=False)
+
+    dates = pd.date_range("2022-07-15", periods=4, freq="h")
+    time_series_df = pd.DataFrame({"date": dates}, index=[0, 0, 1, 1])
+    result = ts.add_presence_load_factors(time_series_df, str(factors_path))
+
+    assert result["presence_people_office"].tolist() == [2, 3, 4, 5]
+
+
 def test_add_presence_load_factors_rejects_a_schedule_that_is_not_24_hours(tmp_path: Path) -> None:
     factors_path = tmp_path / "presence.csv"
     pd.DataFrame({"presence_people_office": list(range(23))}).to_csv(factors_path, index=False)

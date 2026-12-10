@@ -58,7 +58,8 @@ REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-onl
 # Updated for the per-building condition-scaled UHI (replacing the citywide day/night uplift):
 # neither stock's buildings carry a raster-sampled UHI_max_C, so both fall back to the citywide
 # uhi_fallback_C = 1 K, a large drop from the old 8.3 degC daytime uplift (~52-59% lower demand).
-REFERENCE_SYNTHETIC_KWH = {"office": 33_859_333.93, "residential": 42_138_512.02}
+# Synthetic stock updated for the presence schedule on the local clock (residential +1.2%, office +0.3%).
+REFERENCE_SYNTHETIC_KWH = {"office": 33_955_527.08, "residential": 42_639_321.74}
 REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 12_289_401.45
 REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 5_721_098.96, "residential": 6_252_428.79}
 
@@ -180,8 +181,6 @@ def _assert_end_uses_within_tolerance(totals: pd.Series, reference: dict[str, fl
     not all(path.exists() for path in REQUIRED_INPUTS),
     reason="real SQ parameter / weather inputs are not checked out",
 )
-# The presence schedule on the local clock moves residential demand +1.2%, past the 1% pin.
-@pytest.mark.xfail(strict=True, reason="re-pinned in the model rerun")
 def test_full_pipeline_sq_synthetic_stock(monkeypatch: pytest.MonkeyPatch) -> None:
     totals = _run_sq_total_cooling_demand(monkeypatch, make_synthetic_stock())
     _assert_end_uses_within_tolerance(totals, REFERENCE_SYNTHETIC_KWH)
