@@ -139,15 +139,14 @@ function checkTemporal(data: unknown) {
 function checkBuurten(data: unknown) {
   const fc = data as BuurtCollection;
   sameKeys(fc.metadata?.scenarios, SCENARIO_KEYS, "metadata.scenarios");
+  // The map reads both metrics for every scenario (choropleth.ts); a missing one shows "no data".
+  const props = Object.fromEntries(
+    SCENARIO_KEYS.flatMap((k) =>
+      [`${k}__E_cooling_kWh`, `${k}__floor_area_m2`].map((m) => [m, "number"]),
+    ),
+  );
   for (const [i, f] of fc.features.entries()) {
-    const p = shape(f.properties, { buurtcode: "string", buurtnaam: "string" }, `features[${i}]`);
-    for (const k of SCENARIO_KEYS) {
-      for (const metric of ["E_cooling_kWh", "floor_area_m2"]) {
-        const v = p[`${k}__${metric}`];
-        if (v !== undefined && typeof v !== "number")
-          throw new Error(`features[${i}].${k}__${metric}`);
-      }
-    }
+    shape(f.properties, { buurtcode: "string", buurtnaam: "string", ...props }, `features[${i}]`);
   }
 }
 
@@ -169,6 +168,7 @@ describe("committed dashboard data matches types.ts", () => {
     ["scenarios.json", "electricity_kWh", checkScenarios],
     ["temporal.json", "by_scenario", checkTemporal],
     ["cooling_by_buurt.geojson", "buurtnaam", checkBuurten],
+    ["cooling_by_buurt.geojson", "SQ__E_cooling_kWh", checkBuurten],
   ] as const)("%s fails when a builder renames %s", (name, key, check) => {
     const text = readFileSync(`public/data/${name}`, "utf8");
     expect(text).toContain(`"${key}"`);
