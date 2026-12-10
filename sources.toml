@@ -33,18 +33,6 @@ sha256 = "befd12787746b35033711825e985ccddbf7eaaf468ac4ab40d8fdb5289bd2cf6"  # m
 max_bytes = 6442450944
 timeout_s = 7200
 
-[[source]]
-id = "knmi-soil"
-name = "KNMI soil temperatures, De Bilt (station 260)"
-status = "implemented"
-url = "https://cdn.knmi.nl/knmi/map/page/klimatologie/gegevens/bodemtemps/bodemtemps_260.zip"
-vintage = "rolling, updated daily"
-terms = "CC BY 4.0 (KNMI open data)"
-terms_url = "https://www.knmi.nl/over-het-knmi/open-data"
-license = "CC-BY-4.0"
-redistribute = true
-format = "file"
-
 # PDOK serves the 3D height statistics as one zip per map sheet, found per city by bbox. The
 # discover and download scripts fetch them; `sourceledger record` logs the local manifest, which
 # lists every tile's URL, size and sha256. Tiles are versioned per year, so no pin is set here.

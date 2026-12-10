@@ -143,7 +143,6 @@ data/raw/
 | `cooling_mix_sensitivity` (opt-in) | cooling-technology-mix sensitivity cells in `main.ipynb`, extracted to `scripts/run_cooling_mix_sensitivity.py` | processed BAG geodata, SQ parameters, weather CSV | `results/cooling_mix_elasticities_table.csv` |
 | `fetch_rivm_uhi_zip` (opt-in) | Download the RIVM national UHI zip with `sourceledger fetch --only rivm-uhi` (sha256-pinned, ~1.95 GB) | RIVM / Atlas Natuurlijk Kapitaal | `data/raw/rivm-uhi.zip` |
 | `fetch_uhi_raster` (opt-in) | Clip the RIVM urban-heat-island raster to the city | the national UHI ZIP, city bbox | `data/input/geodata/UHI_effect_TheHague.tif` (clipped) |
-| `fetch_knmi_soil_zip` (opt-in) | Download the De Bilt soil-temperature zip with `sourceledger fetch --only knmi-soil` (no pin: KNMI rewrites it daily) | KNMI | `data/raw/knmi-soil.zip` |
 | `run_main_notebook` / `run_gis_notebook` (opt-in) | execute the analysis notebooks headless; keep the executed copy | pipeline outputs the notebook reads, `cdm/`, the notebook | `results/notebooks/{main,gis}.executed.ipynb` |
 
 Changing a source's URL or SHA-256 pin schedules that fetch again. `data/fetches.jsonl` is the

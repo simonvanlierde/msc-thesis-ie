@@ -66,7 +66,7 @@ cbs_wijken_en_buurten:
   license: CC BY 4.0
   source_url: https://api.pdok.nl/cbs/wijken-en-buurten-2025/ogc/v1/api
 
-# The RIVM, Habib (4TU) and KNMI soil downloads are pinned in sources.toml and fetched by
+# The RIVM and Habib (4TU) downloads are pinned in sources.toml and fetched by
 # `sourceledger fetch`. Only the archive member to extract is per-city configuration.
 habib_uhi:
   uhimax_zip_member: "UHI_NL/0_primary_dataset/UHImax/UHImax_'s-Gravenhage.tif"

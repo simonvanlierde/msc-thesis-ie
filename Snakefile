@@ -67,7 +67,6 @@ CBS_BUURTEN = f"{RAW_DIR}/cbs/buurten_{CITY_SLUG}.gpkg"
 SOURCES_MANIFEST = "sources.toml"
 RIVM_UHI_ZIP = "data/raw/rivm-uhi.zip"
 HABIB_UHI_ARCHIVE = "data/raw/habib-uhi"
-KNMI_SOIL_ZIP = "data/raw/knmi-soil.zip"
 # gis.ipynb reads this exact path (a clip of the national raster). The rule
 # materialises it, so the notebook's one external raster becomes reproducible.
 UHI_RASTER = config.get("rivm_uhi_raster", "data/input/geodata/UHI_effect_TheHague.tif")
@@ -382,23 +381,6 @@ rule fetch_habib_archive:
         f"{LOG_DIR}/fetch_habib_archive.log",
     shell:
         "sourceledger fetch --only habib-uhi > {log} 2>&1 && touch {output}"
-
-
-rule fetch_knmi_soil_zip:
-    # De Bilt soil temperatures for main.ipynb. KNMI rewrites this file daily, so it has no pin.
-    resources:
-        sourceledger=1,
-    input:
-        environment="uv.lock",
-        manifest=ancient(SOURCES_MANIFEST),
-    output:
-        update(KNMI_SOIL_ZIP),
-    params:
-        source=lambda wildcards: archive_fetch_params("knmi-soil"),
-    log:
-        f"{LOG_DIR}/fetch_knmi_soil_zip.log",
-    shell:
-        "sourceledger fetch --only knmi-soil > {log} 2>&1 && touch {output}"
 
 
 rule fetch_uhi_raster:
