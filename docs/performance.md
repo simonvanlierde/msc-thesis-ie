@@ -105,7 +105,9 @@ Use the existing CodSpeed benchmarks for regression detection; shared-machine ti
 
 ## Thread cap and partitioned percentile cap
 
-Two changes leave every result bitwise equal and cut CPU time. Both were measured on a shared
+Two changes cut CPU time. On the committed fixture every result stays bitwise equal. Elsewhere
+the peaks stay bitwise equal, and the capped energy can differ by about 4e-16 relative, because
+the kept and capped hours are summed apart. Both were measured on a shared
 12-core host with a load average of 90-112, so the table gives process CPU time, not wall time.
 Each row uses the 2,000-building fixture with synthetic labels and the five backup weather years
 (2018-2022), as `tests/test_percentile_sweep.py` builds it.
@@ -121,5 +123,5 @@ runs `{threads}` chunk threads, and each calls OpenBLAS, so the rule now sets on
 like the sensitivity rules. The scalar cap now partitions each year once in place, sums the hours
 up to the percentile's lower rank, and adds the cap for every later hour. The old path also
 allocated a capped copy of the whole block. The 12 cooling columns of the demand stage hashed the
-same before and after both changes. Run-to-run spread on this host is wide: use the CodSpeed
-benchmarks to confirm the change.
+same before and after both changes. Run-to-run spread on this host is wide. The CodSpeed benchmarks cover the partitioned cap, since
+they run in-process; the BLAS cap needs the rule's Snakemake benchmark file from a quiet host.

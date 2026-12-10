@@ -200,7 +200,12 @@ def test_multithreaded_rules_cap_blas_threads() -> None:
     """Snakemake exports BLAS thread counts of {threads}; with as many chunk threads that oversubscribes the cores."""
     snakefile = (ROOT / "Snakefile").read_text()
     rules = dict(re.findall(r"^rule (\w+):\n([\s\S]*?)(?=^\S|\Z)", snakefile, flags=re.MULTILINE))
-    threaded = {name for name, body in rules.items() if any(int(n) > 1 for n in re.findall(r"threads: (\d+)", body))}
+    # Any value but a literal 1 counts, so `threads: workflow.cores` or a config lookup cannot slip through.
+    threaded = {
+        name
+        for name, body in rules.items()
+        if any(n.strip() != "1" for n in re.findall(r"^ +threads:(.*)", body, flags=re.MULTILINE))
+    }
     uncapped = {
         name
         for name in threaded

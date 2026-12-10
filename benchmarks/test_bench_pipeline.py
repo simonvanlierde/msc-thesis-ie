@@ -117,12 +117,13 @@ def test_iter_lighting_sweep_demand(
     assert len(result) == SWEEP_POINTS
 
 
-def test_iter_cooling_demand_by_cap(
+def test_iter_cooling_demand_by_cap_sorted(
     benchmark: BenchmarkFixture,
     buildings: pd.DataFrame,
     time_series: dict[str, np.ndarray],
     inputs: dict,
 ) -> None:
+    # The cap sweep sorts each year once and shares it across caps; it does not run the partitioned cap.
     caps = (90, 95, 98)
     result = benchmark(
         lambda: list(iter_cooling_demand_by_cap(buildings, time_series, inputs["global_parameters"], caps)),

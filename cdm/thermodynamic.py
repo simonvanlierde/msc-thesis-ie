@@ -372,6 +372,7 @@ def calc_cooling_demand_percentile(
         Q_cooling_demand_Wh (np.ndarray): The hourly cooling demand time series (Wh), for any number of years.
         n_percentile (float, optional): The percentile that the peak cooling power demand (kW) should be capped at. Defaults to 98.
         include_time_series: (bool, optional): Whether to include the time series of the cooling demand metrics in the return values. Defaults to False.
+            When False, the hours of each year in a contiguous ``Q_cooling_demand_Wh`` are reordered in place.
 
     Returns:
         Q_cooling_sorted_Wh (np.ndarray | None): The hourly cooling demand series (Wh), sorted by size within each year.
