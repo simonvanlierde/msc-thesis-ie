@@ -236,6 +236,9 @@ def _join_buildings_residences(buildings: gpd.GeoDataFrame, residences: gpd.GeoD
     # (EPSG:28992). Reproject before the spatial join so "within" is meaningful.
     residences = residences.to_crs(buildings.crs)
     joined = gpd.sjoin(residences, buildings, predicate="within")
+    # Overlapping pands can both contain a residence; count it once, in the smallest pand.
+    joined = joined.sort_values("floor_area_ground_m2", kind="stable")
+    joined = joined[~joined.index.duplicated()]
     joined["energy_label_int"] = joined["energy_label_int"].astype("float")
 
     # Floor-area-weighted mean energy label per building. Vectorised group sums
