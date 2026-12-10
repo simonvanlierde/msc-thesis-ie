@@ -102,3 +102,24 @@ variable, the production multi-year weather window, hourly-result retention, or 
 [sensitivity-workload.md](sensitivity-workload.md) profiles the full 15-analysis workload and the 5-year window.
 Measure on a quiet host before choosing process counts or a new sensitivity method.
 Use the existing CodSpeed benchmarks for regression detection; shared-machine timings cannot establish a speedup.
+
+## Thread cap and partitioned percentile cap
+
+Two changes leave every result bitwise equal and cut CPU time. Both were measured on a shared
+12-core host with a load average of 90-112, so the table gives process CPU time, not wall time.
+Each row uses the 2,000-building fixture with synthetic labels and the five backup weather years
+(2018-2022), as `tests/test_percentile_sweep.py` builds it.
+
+| Change | Workload | Before (CPU s) | After (CPU s) |
+| --- | --- | --- | --- |
+| BLAS threads 4 -> 1 in `thermodynamic_model` | Demand stage, 4 chunk threads, pinned to 4 CPUs, 5 runs each | median 4.15 (3.71-4.39) | median 1.94 (1.27-2.40) |
+| Same | Same, not pinned, 3 runs each | median 4.26 (3.66-7.01) | median 1.33 (1.33-3.21) |
+| Partitioned cap | `calc_cooling_demand_percentile`, 400 buildings x 43,800 h, 1 thread, median of 7, 2 processes | 0.096 / 0.102 | 0.067 / 0.068 |
+
+Snakemake exports `OPENBLAS_NUM_THREADS={threads}` to each shell job. The demand stage already
+runs `{threads}` chunk threads, and each calls OpenBLAS, so the rule now sets one BLAS thread,
+like the sensitivity rules. The scalar cap now partitions each year once in place, sums the hours
+up to the percentile's lower rank, and adds the cap for every later hour. The old path also
+allocated a capped copy of the whole block. The 12 cooling columns of the demand stage hashed the
+same before and after both changes. Run-to-run spread on this host is wide: use the CodSpeed
+benchmarks to confirm the change.
