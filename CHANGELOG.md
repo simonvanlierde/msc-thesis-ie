@@ -7,14 +7,21 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - The v1.1.0 software DOI, [10.5281/zenodo.24728676](https://doi.org/10.5281/zenodo.24728676), in `CITATION.cff`, `codemeta.json` and the README, and release steps in the [development guide](docs/development.md#releasing).
+- `paper_numbers.json` reports `coverage_floor_area_share`: the modelled floor area (labelled, in-use pands) over the floor area of every home and office pand in the prepared stock. The `paper_numbers` rule now also reads the full stock GeoPackage.
+- `cdm.hourly.coincident_peak_kW` gives the city's coincident cooling peak from `summarize_hourly_flows`. The pipeline does not write the hourly totals yet, so `paper_numbers.json` does not report it.
+- `add_uhi_to_buildings` prints how many buildings got the fallback UHImax.
 - `workflow/cities.smk` runs every municipality listed in `config/cities.yaml`, now Oegstgeest, Voorschoten and Lisse, and a Slurm profile (`profiles/slurm`, account and partition from `CITIES_SLURM_ACCOUNT` and `CITIES_SLURM_PARTITION`). CI checks the three-city plan with `snakemake --profile profiles/slurm --dry-run`. The `downloads` target runs only the network jobs, for compute nodes without internet access. See [the multi-city guide](docs/cities.md).
 
 ### Changed
 
+- `paper_numbers.json` renames `peak_power_kW` and `peak_power_capped_kW` to `sum_of_building_peaks_kW` and `sum_of_building_peaks_capped_kW`. They add each building's own peak, so they size equipment but overstate the city's peak.
+- `paper_numbers.py` reads the percentile cap from `parameters.toml` (and stores it as `peak_cooling_percentile_cap`), so results built with another cap no longer fail with a `KeyError` on the `_98th_percentile_` columns.
+- `add_uhi_to_buildings` raises a `ValueError` when the buildings' CRS differs from the UHI raster's, instead of sampling the wrong cells.
 - The multi-city workflow replaces `workflow/two_cities.smk` and `config/cities/*.yaml`, and writes under `results/cities/` and `data/raw/cities/`. To reuse inputs fetched by the two-city prototype, move `data/raw/two-cities/` to `data/raw/cities/`.
 
 ### Fixed
 
+- The sensitivity analysis intensities (kWh/m2, W/m2, kg/m2) are now floor-area weighted, as in `paper_numbers.json`. They were unweighted means over buildings, which let small buildings dominate: 16.4 instead of 17.5 kWh/m2 on the 200-building synthetic test stock.
 - The occupancy, lighting and appliance schedule now follows the Dutch clock. It is wall-clock time, but it was applied to the KNMI hours (UT) as they were, so it ran 1 hour late in winter and 2 hours late in summer. The morning block of homes landed at 09:00-11:00 in summer, which put the residential summer peak at 10:00. The dashboard's hour-of-day profiles by season now also use the local hour.
 
 ## [1.1.0] - 2026-12-01

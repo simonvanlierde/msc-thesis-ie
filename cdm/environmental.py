@@ -169,8 +169,15 @@ def create_impact_summary(
         cap_percentile (int, optional): The percentile at which the peak power is capped. Defaults to 98.
 
     Returns:
-        dict[str, dict[str, float]]: A summary of the environmental impacts of the total building stock, grouped into "total_impacts" and "impacts_per_floor_area". The per-floor-area intensities are unweighted means over buildings (every building counts equally, regardless of size).
+        dict[str, dict[str, float]]: A summary of the environmental impacts of the total building stock, grouped into "total_impacts" and "impacts_per_floor_area". The per-floor-area intensities are floor-area weighted (summed quantity over summed floor area, both scaled by ``stock_weight`` on a sample), the basis paper_numbers.py reports.
     """
+    # A sample's stock_weight scales each row as aggregate_results does; the full stock has none.
+    weights = buildings.get("stock_weight", 1.0)
+    floor_area = float((buildings["floor_area_total_m2"] * weights).sum())
+
+    def per_floor_area(column: str) -> float:
+        return float((buildings[column] * weights).sum()) / floor_area
+
     # Create a brief dictionary with the total environmental impacts of the total building stock
     return {
         "total_impacts": {
@@ -196,26 +203,13 @@ def create_impact_summary(
             ),  # Total material use in tonne
         },
         "impacts_per_floor_area": {
-            "E_cooling_capped_at_percentile_kWh_m2": round(
-                buildings[f"E_cooling_capped_at_{cap_percentile}th_percentile_Wh_m2"].mean() / 1000,
-                5,
-            ),  # Cooling energy demand intensity in kWh/m2
-            "P_cooling_peak_percentile_W_m2": round(
-                buildings[f"P_cooling_peak_{cap_percentile}th_percentile_W_m2"].mean(),
-                5,
-            ),  # Peak cooling power demand intensity in W/m2
-            "electricity_use_intensity_kWh_m2": round(
-                buildings["electricity_use_intensity_kWh_m2"].mean(),
-                5,
-            ),  # Electricity use intensity in kWh/m2
-            "GHG_emissions_intensity_kgCO2eq_m2": round(
-                buildings["GHG_emissions_intensity_kgCO2eq_m2"].mean(),
-                5,
-            ),  # GHG emissions intensity in kg CO2eq/m2
-            "material_use_intensity_kg_m2": round(
-                buildings["material_use_intensity_kg_m2"].mean(),
-                5,
-            ),  # Material use intensity in kg/m2
+            "E_cooling_capped_at_percentile_kWh_m2": per_floor_area(
+                f"E_cooling_capped_at_{cap_percentile}th_percentile_kWh",
+            ),
+            "P_cooling_peak_percentile_W_m2": 1000 * per_floor_area(f"P_cooling_peak_{cap_percentile}th_percentile_kW"),
+            "electricity_use_intensity_kWh_m2": per_floor_area("electricity_use_kWh"),
+            "GHG_emissions_intensity_kgCO2eq_m2": per_floor_area("GHG_emissions_total_kgCO2eq"),
+            "material_use_intensity_kg_m2": per_floor_area("mass_cooling_equipment_kg"),
         },
     }
 

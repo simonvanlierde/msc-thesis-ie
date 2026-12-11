@@ -15,7 +15,8 @@ weather:
   end_year: 2025
 
 # Fallback UHImax (K) for buildings outside the Habib raster's coverage (e.g. the smoke
-# municipality). The RIVM air-UHI raster's Hague mean (paper_project.md D7).
+# municipality). The RIVM air-UHI raster's Hague mean (paper_project.md D7); not the mean of the
+# Habib raster that add_uhi_to_buildings samples (Hague median about 2.8 K).
 uhi_fallback_c: 1.0
 
 # Radius (m) of the square window averaged around each building for UHImax sampling. The

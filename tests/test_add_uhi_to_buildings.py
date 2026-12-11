@@ -171,3 +171,17 @@ def test_sample_uhi_max_ignores_uniform_filter_float_residuals(tmp_path: Path) -
 
     out = sample_uhi_max(gdf, raster_path, fallback_c=FALLBACK, buffer_m=BUFFER_M)
     assert np.all(out["UHI_max_C"].to_numpy() == FALLBACK)
+
+
+@pytest.mark.parametrize("crs", ["EPSG:4326", None])
+def test_sample_rejects_buildings_in_another_crs(crs: str | None) -> None:
+    """Lon/lat (or unknown) coordinates would index the RD New raster's cells wrongly, so they must fail."""
+    gdf = gpd.GeoDataFrame(geometry=[Point(4.3, 52.08)], crs=crs)
+    with pytest.raises(ValueError, match="CRS"):
+        sample_uhi_max(gdf, RASTER, fallback_c=FALLBACK, buffer_m=BUFFER_M)
+
+
+def test_sample_logs_the_fallback_count(capsys: pytest.CaptureFixture[str]) -> None:
+    gdf = gpd.GeoDataFrame(geometry=[Point(81400, 455200), Point(221000, 609500)], crs="EPSG:28992")
+    sample_uhi_max(gdf, RASTER, fallback_c=FALLBACK, buffer_m=BUFFER_M)
+    assert "1 of 2 buildings" in capsys.readouterr().err

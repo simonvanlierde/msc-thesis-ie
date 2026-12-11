@@ -133,6 +133,9 @@ rule paper_numbers:
     input:
         environment="uv.lock",
         csvs=expand(f"{RESULTS_DIR}/CDM_results_{{scenario}}_{SUBSET}.csv", scenario=SCENARIOS),
+        # The coverage share is a property of the whole stock, so a sample run reads the full one too.
+        buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_full.gpkg",
+        parameters=PARAMETERS_TOML,
         script="scripts/paper_numbers.py",
     output:
         json=f"{PAPER_NUMBERS}.json",
@@ -147,6 +150,7 @@ rule paper_numbers:
         python scripts/paper_numbers.py \
           --results-dir {params.results_dir} \
           --subset {params.subset} \
+          --buildings {input.buildings} \
           --json-output {output.json} > {output.txt} 2> {log}
         """
 

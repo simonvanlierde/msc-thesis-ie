@@ -5,9 +5,16 @@ parameter dictionary and a short hourly time series) that mirror the structure o
 the real model data without depending on the large Zenodo geospatial datasets.
 """
 
+from typing import TYPE_CHECKING
+
+import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
+from shapely.geometry import Point
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 # The eight compass directions, in the order the model expects them.
 DIRECTIONS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
@@ -101,3 +108,32 @@ def time_series_full_year(time_series: dict[str, np.ndarray]) -> dict[str, np.nd
     """The four-hour pattern tiled into a full 8760-hour year for end-to-end demand tests."""
     repeats = 8760 // 4
     return {key: np.tile(value, repeats) for key, value in time_series.items()}
+
+
+@pytest.fixture
+def stock_gpkg(tmp_path: Path) -> Path:
+    """A six-pand prepared stock, at the path the Snakefile reads under results_dir=tmp_path.
+
+    In scope for the coverage share: the four home and office pands (200 m2); modelled: the
+    two labelled, in-use ones (120 m2).
+    """
+    path = tmp_path / "geodata" / "BAG_buildings_with_residence_data_full.gpkg"
+    path.parent.mkdir()
+    gpd.GeoDataFrame(
+        {
+            "status": [
+                "Pand in gebruik",
+                "Pand in gebruik",
+                "Bouw gestart",
+                "Pand in gebruik",
+                "Pand in gebruik",
+                "Pand in gebruik",
+            ],
+            "end_use": ["woonfunctie", "woonfunctie", "kantoorfunctie", "kantoorfunctie", "winkelfunctie", None],
+            "energy_label": ["A", None, "B", "C", "A", None],
+            "floor_area_total_m2": [100.0, 50.0, 30.0, 20.0, 1000.0, np.nan],
+        },
+        geometry=[Point(81400 + 10 * i, 455200) for i in range(6)],
+        crs="EPSG:28992",
+    ).to_file(path, layer="BAG_buildings_full", driver="GPKG")
+    return path
