@@ -74,6 +74,22 @@ repos:
       # Not gated to python: .rumdl.toml ships to every stack.
       - id: check-toml
 
+  # A copier update that cannot merge a file leaves conflict markers or a .rej file: neither may reach main.
+  - repo: local
+    hooks:
+      - id: copier-update-conflict
+        name: a copier update left conflict markers
+        # \r? for a CRLF file, where Copier writes CRLF markers. A .rej file is the other hook's.
+        entry: '^(<<<<<<< before updating|>>>>>>> after updating)\r?$'
+        language: pygrep
+        types: [text]
+        exclude: '\.rej$'
+      - id: copier-update-rej
+        name: a copier update left a .rej file (resolve its hunks in the file next to it, then delete it)
+        entry: delete this file once its hunks are resolved
+        language: fail
+        files: '\.rej$'
+
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
     rev: c92afdf2c6ca336aaa8f39e2bd8d48f62dbd8e1f # frozen: v1.31.1
     hooks:
@@ -85,13 +101,14 @@ repos:
       - id: rumdl
         args: [--fix]
 
-  # Misspelt words in code, comments and docs. It fixes the ones it is sure of and
-  # fails, so you review the fix. List a word it must leave alone in _typos.toml.
-
+  # Misspelt words in code, comments and docs. It reports and fails; it never writes a
+  # fix, because its fixes changed place names, URLs, data and short flag bundles.
+  # Fix the word, or list one it must leave alone in _typos.toml.
   - repo: https://github.com/crate-ci/typos
     rev: 7f9d0819ca1c008ade73f4b41fa9d258d48f605b # frozen: v1.51.1
     hooks:
       - id: typos
+        args: [--force-exclude]
         # Copier writes the template's commit id here, and a hex id can spell a word
         # typos rejects. typos knows English only, so it would rewrite valid words in
         # translation catalogs: gettext .po files and anything in a locales/ directory.

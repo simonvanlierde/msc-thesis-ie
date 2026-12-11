@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 for (const [license, succeeds] of [
   ["MIT", true],
+  ["MIT-CMU", true],
   ["MIT OR GPL-2.0-only", true],
   ["MIT AND GPL-2.0-only", false],
   ["(MIT OR ISC) AND Apache-2.0", true],
