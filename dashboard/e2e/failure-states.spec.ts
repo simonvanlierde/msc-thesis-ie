@@ -88,7 +88,8 @@ for (const state of ["ready", "loading", "error"] as const) {
         page.locator(".masthead .iconbtn").boundingBox(),
         page.locator(".masthead__row").boundingBox(),
       ]);
-      expect(row!.x + row!.width - (btn!.x + btn!.width)).toBeLessThanOrEqual(24);
+      if (!(btn && row)) throw new Error("masthead row or theme button is not rendered");
+      expect(row.x + row.width - (btn.x + btn.width)).toBeLessThanOrEqual(24);
 
       // A value such as "+3.7 °C" or "15 %" never wraps onto a second line.
       const broken = await page

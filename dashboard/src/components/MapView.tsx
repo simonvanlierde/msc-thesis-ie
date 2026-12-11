@@ -14,7 +14,7 @@ import {
   quantileBreaks,
 } from "../lib/choropleth";
 import { num } from "../lib/format";
-import { bbox } from "../lib/geo";
+import { bbox, findBuurt } from "../lib/geo";
 import type { Palette } from "../lib/palette";
 import { scenarioLabel } from "../lib/scenarioMeta";
 import type { BuurtCollection, ScenarioKey } from "../lib/types";
@@ -99,22 +99,18 @@ export function MapView({ buurten, failed, retrying, scenario, palette, onRetry 
   const handleQueryChange = (value: string) => {
     setQuery(value);
     setNoMatch(false);
-    const norm = value.trim().toLowerCase();
-    if (!norm) {
+    if (!value.trim()) {
       selectBuurt(null);
       return;
     }
-    const exact = sortedBuurten.find((f) => f.properties.buurtnaam.toLowerCase() === norm);
+    const exact = findBuurt(sortedBuurten, value);
     if (exact) selectBuurt(exact.properties.buurtcode);
   };
 
   const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter") return;
-    const norm = query.trim().toLowerCase();
-    if (!norm) return;
-    const match =
-      sortedBuurten.find((f) => f.properties.buurtnaam.toLowerCase() === norm) ??
-      sortedBuurten.find((f) => f.properties.buurtnaam.toLowerCase().includes(norm));
+    if (!query.trim()) return;
+    const match = findBuurt(sortedBuurten, query, true);
     if (match) {
       setQuery(match.properties.buurtnaam);
       selectBuurt(match.properties.buurtcode);

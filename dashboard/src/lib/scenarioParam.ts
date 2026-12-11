@@ -2,11 +2,12 @@
 // Written as "?scenario=2050-h" (hyphen, lower-case — friendlier in a link than the
 // internal "2050_H"); parsing accepts either separator and any case.
 
+import { SCENARIO_META } from "./scenarioMeta";
 import type { ScenarioKey } from "./types";
 
 const SCENARIO_PARAM = "scenario";
 
-const KEYS: ScenarioKey[] = ["SQ", "2030", "2050_L", "2050_M", "2050_H"];
+const KEYS = Object.keys(SCENARIO_META) as ScenarioKey[];
 
 /** Parse ?scenario= from a search string; null on absent or unrecognised values. */
 export function parseScenarioParam(search: string): ScenarioKey | null {

@@ -20,3 +20,18 @@ export function bbox(fc: BuurtCollection): [number, number, number, number] {
   for (const f of fc.features) scan((f.geometry as { coordinates: unknown }).coordinates);
   return [minX, minY, maxX, maxY];
 }
+
+type Buurt = BuurtCollection["features"][number];
+
+/** The buurt whose name equals `query` (trimmed, any case); with `partial`, else the first
+ *  whose name contains it. Null for an empty query or no match. */
+export function findBuurt(buurten: readonly Buurt[], query: string, partial = false): Buurt | null {
+  const norm = query.trim().toLowerCase();
+  if (!norm) return null;
+  const name = (f: Buurt) => f.properties.buurtnaam.toLowerCase();
+  return (
+    buurten.find((f) => name(f) === norm) ??
+    (partial ? buurten.find((f) => name(f).includes(norm)) : undefined) ??
+    null
+  );
+}

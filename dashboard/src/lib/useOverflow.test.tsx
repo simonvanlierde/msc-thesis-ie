@@ -5,7 +5,7 @@ import { TableScroll } from "../components/TableScroll";
 afterEach(() => vi.unstubAllGlobals());
 
 it("makes the table box a focusable region only while its table overflows", () => {
-  let fire = () => {};
+  let fire: () => void = vi.fn();
   vi.stubGlobal(
     "ResizeObserver",
     class {
