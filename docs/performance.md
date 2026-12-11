@@ -132,9 +132,11 @@ The net hourly heat is linear in a few coefficients per building. The scalar pat
 (n × k) and an hourly basis (k × hours) in float64, then multiplies the two once in float32. The
 basis rows are the air temperature difference, the UHI fraction, a constant, the 8 solar
 directions, and per end use the people profile times the temperature difference and times the UHI
-fraction, plus the three presence profiles. With two end uses, k is 21. A NumPy float64 among the
-global parameters (sweep and Morris points) makes the product float64, as it did for the
-flow-by-flow sum. The flow-by-flow path (`_calculate_heat_flows`) stays for hourly outputs.
+fraction, plus the three presence profiles. With two end uses, k is 21. A NumPy float64 value of a
+parameter that promoted the old transmission, infiltration or UHI term (the threshold and UHI scale
+sweeps, and Morris) makes the product float64, as it made the flow-by-flow sum. The
+internal-gain parameters never promoted, so the lighting sweep stays float32. The flow-by-flow path
+(`_calculate_heat_flows`) stays for hourly outputs.
 
 Results are not bitwise equal. Against a float64 run of the flow-by-flow path, on the 1,978-building
 fixture and the 2,000-building synthetic stock, with the five 2018-2022 backup weather years:
@@ -145,7 +147,9 @@ fixture and the 2,000-building synthetic stock, with the five 2018-2022 backup w
 | Matrix product, float32 (after) | 2.9e-6 | 5.8e-9 |
 | After against before | 6.7e-6 | 1.5e-8 |
 
-The worst cases are the capped metrics; the uncapped energy moves by at most 4.6e-7. The product is
+The worst cases are the capped metrics; the uncapped energy moves by at most 4.6e-7. The lighting
+sweep (3 points, fixture) is within 7.4e-6 per building and 7.7e-9 on stock sums of float64, against
+1.4e-5 and 2.0e-8 for the old float32 path. The product is
 closer to float64 because the coefficients are rounded once, not the building inputs before each flow.
 
 The table below gives process CPU time (user plus system) and peak RSS, median of 3 fresh processes,

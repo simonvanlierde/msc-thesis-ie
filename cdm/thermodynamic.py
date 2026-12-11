@@ -470,19 +470,11 @@ def _calculate_heat_flows(
     }
 
 
-# The global parameters the heat balance reads. A NumPy float64 among them (a sweep or Morris point)
-# promoted the flow-by-flow path to float64, so the matrix product keeps that precision too.
-_HEAT_BALANCE_PARAMETERS = (
-    "T_thresh_C",
-    "T_sub_C",
-    "alfa_i",
-    "alfa_o",
-    "air_density",
-    "air_heat_capacity",
-    "uhi_scale",
-    "int_heat_gain_pp_W",
-    "int_heat_gain_light_W_m2",
-)
+# The parameters whose NumPy float64 value (a sweep or Morris point) promoted the flow-by-flow
+# transmission, infiltration or UHI term to float64. The product promotes on exactly these, so those
+# points keep their precision. Internal and ventilation gains were written into FLOW_DTYPE buffers and
+# never promoted, so the lighting sweep stays float32.
+_PROMOTING_PARAMETERS = ("T_thresh_C", "T_sub_C", "alfa_i", "alfa_o", "air_density", "air_heat_capacity", "uhi_scale")
 _PRESENCE_LOADS = ("people", "lighting", "appliances")
 
 
@@ -499,11 +491,11 @@ def _net_heat(
     people profile times the temperature difference and times the UHI fraction (ventilation) and the
     three presence profiles (internal gains). A building's coefficients for other end uses are zero.
     Both factors are built in float64 and rounded once to the product's dtype: FLOW_DTYPE, or float64
-    when a global parameter is a NumPy float64. Results match the flow-by-flow sum
+    when a parameter in ``_PROMOTING_PARAMETERS`` is a NumPy float64. Results match the flow-by-flow sum
     (``_calculate_heat_flows``) to float32 rounding, not bitwise.
     """
     p = global_parameters
-    dtype = np.result_type(FLOW_DTYPE, *(p[name] for name in _HEAT_BALANCE_PARAMETERS))
+    dtype = np.result_type(FLOW_DTYPE, *(p[name] for name in _PROMOTING_PARAMETERS))
 
     def column(name: str) -> np.ndarray:
         return buildings[name].to_numpy(dtype=np.float64)

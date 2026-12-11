@@ -352,8 +352,13 @@ def test_calc_cooling_demand_metrics_for_df_is_thread_invariant(
 
 @pytest.mark.parametrize(
     ("promoted", "expected_dtype"),
-    [({}, np.float32), ({"uhi_scale": np.float64(0.7)}, np.float64), ({"T_thresh_C": np.float64(24.0)}, np.float64)],
-    ids=["python-floats", "numpy-uhi-scale", "numpy-threshold"],
+    [
+        ({}, np.float32),
+        ({"uhi_scale": np.float64(0.7)}, np.float64),
+        ({"T_thresh_C": np.float64(24.0)}, np.float64),
+        ({"int_heat_gain_light_W_m2": np.float64(7.5), "int_heat_gain_pp_W": np.float64(90.0)}, np.float32),
+    ],
+    ids=["python-floats", "numpy-uhi-scale", "numpy-threshold", "numpy-internal-gains"],
 )
 @pytest.mark.parametrize("fraction_hours", [8760, 1])
 def test_net_heat_product_matches_flow_sum(
