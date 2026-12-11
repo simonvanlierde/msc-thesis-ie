@@ -304,19 +304,35 @@ def iter_heat_balance_sweep(
     points: list[dict[str, float]],
     static_parameters: dict,
 ) -> Iterator[pd.DataFrame]:
-    """Yield the demand frame per point of global parameters that differ only in HEAT_BALANCE_SWEEP_PARAMETERS.
+    """Yield the demand frame per point of global parameters, in input order.
 
-    Building parameters and time series are prepared once, from the first point.
+    Building parameters and time series are prepared once per group of points that agree on every
+    parameter outside HEAT_BALANCE_SWEEP_PARAMETERS; within a group only the heat balance runs per point.
     """
-    buildings, time_series = _prepare_static_cooling_demand(static_parameters, points[0])
-    metrics_by_point = iter_sweep_demand(
-        buildings,
-        time_series,
-        [(parameters, _temperature_delta(parameters, time_series)) for parameters in points],
-        static_parameters.get("workers"),
-    )
-    for metrics in metrics_by_point:
-        yield _sweep_demand_frame(buildings, metrics)
+    groups: list[tuple[dict, list[int]]] = []
+    for index, point in enumerate(points):
+        others = {key: value for key, value in point.items() if key not in HEAT_BALANCE_SWEEP_PARAMETERS}
+        # A list scan, not a dict: parameter values include lists, which do not hash.
+        group = next((members for key, members in groups if key == others), None)
+        if group is None:
+            groups.append((others, [index]))
+        else:
+            group.append(index)
+
+    frames: dict[int, pd.DataFrame] = {}
+    for _, members in groups:
+        group_points = [points[index] for index in members]
+        buildings, time_series = _prepare_static_cooling_demand(static_parameters, group_points[0])
+        metrics_by_point = iter_sweep_demand(
+            buildings,
+            time_series,
+            [(parameters, _temperature_delta(parameters, time_series)) for parameters in group_points],
+            static_parameters.get("workers"),
+        )
+        for index, metrics in zip(members, metrics_by_point, strict=True):
+            frames[index] = _sweep_demand_frame(buildings, metrics)
+    for index in range(len(points)):
+        yield frames[index]
 
 
 def _run_heat_flow_sweep(

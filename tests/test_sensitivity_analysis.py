@@ -169,6 +169,33 @@ def test_heat_balance_sweeps_prepare_inputs_once(
     pd.testing.assert_frame_equal(actual, reference, check_exact=True)
 
 
+def test_heat_balance_sweep_prepares_inputs_per_group_of_other_parameters(
+    two_building_static_parameters: dict,
+) -> None:
+    """Points that also differ outside the sweep set (here a solar boost) get their own time series."""
+    static = two_building_static_parameters
+    static["workers"] = 1
+    base = static["global_parameters"]
+    points = [{**base, "T_thresh_C": np.float64(22.0), "delta_P_solar_summer": solar} for solar in (1.0, 0.5, 1.0, 0.5)]
+    points[2]["T_thresh_C"] = np.float64(25.0)
+    expected = [
+        sensitivity_analysis.cooling_demand_from_static_parameters(static, point, static["building_type_parameters"])
+        for point in points
+    ]
+    with patch.object(
+        sensitivity_analysis,
+        "create_time_series",
+        wraps=sensitivity_analysis.create_time_series,
+    ) as prep:
+        actual = list(sensitivity_analysis.iter_heat_balance_sweep(points, static))
+
+    assert prep.call_count == 2
+    assert actual[0]["E_cooling_kWh"].ne(actual[1]["E_cooling_kWh"]).all()
+    for frame, reference in zip(actual, expected, strict=True):
+        columns = frame.columns.intersection(reference.columns)
+        pd.testing.assert_frame_equal(frame[columns], reference[columns], check_exact=True)
+
+
 def test_office_density_sweep_recomputes_only_offices(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     stock = gpd.read_file("tests/fixtures/bag_2000.gpkg", layer="buildings")
     residential = stock[stock["end_use"] == "woonfunctie"].head(3)

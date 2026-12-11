@@ -7,7 +7,6 @@ import pandas as pd
 import pytest
 
 from cdm.sensitivity_analysis import (
-    HEAT_BALANCE_SWEEP_PARAMETERS,
     cooling_demand_from_static_parameters,
     global_sensitivity_step,
 )
@@ -52,7 +51,6 @@ def test_morris_rejects_nonfinite_responses(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_morris_runs_one_heat_balance_sweep_over_unique_thermal_inputs(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert set(morris.THERMAL_BOUNDS) <= HEAT_BALANCE_SWEEP_PARAMETERS
     sweeps = []
 
     def sweep(points: list[dict], _static: dict) -> list[float]:
