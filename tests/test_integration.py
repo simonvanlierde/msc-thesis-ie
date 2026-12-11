@@ -58,7 +58,8 @@ REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-onl
 # Updated for the per-building condition-scaled UHI (replacing the citywide day/night uplift):
 # neither stock's buildings carry a raster-sampled UHI_max_C, so both fall back to the citywide
 # uhi_fallback_C = 1 K, a large drop from the old 8.3 degC daytime uplift (~52-59% lower demand).
-REFERENCE_SYNTHETIC_KWH = {"office": 33_859_333.93, "residential": 42_138_512.02}
+# Synthetic stock updated for the presence schedule on the local clock (residential +1.2%, office +0.3%).
+REFERENCE_SYNTHETIC_KWH = {"office": 33_955_527.08, "residential": 42_639_321.74}
 REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 12_289_401.45
 REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 5_721_098.96, "residential": 6_252_428.79}
 

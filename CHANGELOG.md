@@ -13,6 +13,10 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The multi-city workflow replaces `workflow/two_cities.smk` and `config/cities/*.yaml`, and writes under `results/cities/` and `data/raw/cities/`. To reuse inputs fetched by the two-city prototype, move `data/raw/two-cities/` to `data/raw/cities/`.
 
+### Fixed
+
+- The occupancy, lighting and appliance schedule now follows the Dutch clock. It is wall-clock time, but it was applied to the KNMI hours (UT) as they were, so it ran 1 hour late in winter and 2 hours late in summer. The morning block of homes landed at 09:00-11:00 in summer, which put the residential summer peak at 10:00. The dashboard's hour-of-day profiles by season now also use the local hour.
+
 ## [1.1.0] - 2026-12-01
 
 To reuse raw data from an older checkout, see the archive note under Changed. The EP-Online label rule no longer depends on `uv.lock`. On an existing checkout, run `uv run snakemake --cleanup-metadata data/raw/ep_online/current/energy_labels.csv` once after the upgrade; otherwise Snakemake deletes the export, downloads it again and re-runs the model.
