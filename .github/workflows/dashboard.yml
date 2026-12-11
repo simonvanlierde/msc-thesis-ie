@@ -30,20 +30,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - &setup-pnpm
-        uses: pnpm/setup@a0881977cd8ea73b1ed212236c99ca10dcc80cf4 # v3.1.1
+      - uses: pnpm/setup@a0881977cd8ea73b1ed212236c99ca10dcc80cf4 # v3.1.1
         with:
           working-directory: dashboard
           runtime: node@26
           cache: false
           install: false
-      - &pnpm-store
-        id: pnpm-store
+      - id: pnpm-store
         run: |
           store=$(pnpm store path --silent)
           echo "path=$store" >>"$GITHUB_OUTPUT"
-      - &restore-pnpm
-        id: pnpm-cache
+      - id: pnpm-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
