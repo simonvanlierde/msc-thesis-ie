@@ -11,10 +11,16 @@
   keywords = [
     "industrial ecology",
     "cooling demand",
-    "urban heat",
+    "urban heat island",
+    "building energy",
     "energy modelling",
     "life cycle assessment",
     "geospatial analysis",
+    "GIS",
+    "sustainability",
+    "Snakemake",
+    "The Hague",
+    "Netherlands",
   ]
   license = "GPL-3.0-or-later"
   license-files = ["LICENSE"]
