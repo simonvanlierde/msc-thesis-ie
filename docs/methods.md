@@ -10,12 +10,6 @@ The headline numbers in the README and on the dashboard come from the v1.1.0 mod
 fixes listed under [Changes since the 2024 thesis](#changes-since-the-2024-thesis) that landed
 after v1.1.0 are not in those numbers yet; a full-stock rerun will update them.
 
-> [!NOTE]
-> **Pending model change.** [#131](https://github.com/simonvanlierde/msc-thesis-ie/pull/131)
-> replaces the solar direction fractions with a transposition of global radiation onto vertical
-> facades (`docs/decisions/solar-facade-irradiance.md` on that branch). This page changes when it
-> merges.
-
 ## Model chain
 
 1. **Building stock.** BAG buildings (pands) with 2025 3D heights, joined to their BAG residences
@@ -24,7 +18,7 @@ after v1.1.0 are not in those numbers yet; a full-stock rerun will update them.
 2. **Archetypes.** Each building gets one of eight building types (end use × high/low-rise ×
    old/new) and one of four energy classes ([archetypes](#archetypes)).
 3. **Hourly series.** KNMI hourly temperature and radiation, scenario climate shifts, solar
-   radiation per compass direction, presence schedules and the hourly UHI fraction
+   irradiance on facades in eight compass directions, presence schedules and the hourly UHI fraction
    (`cdm/time_series.py`, `cdm/uhi.py`).
 4. **Heat balance.** Five heat flows per building and hour, summed and clipped at zero
    (`cdm/thermodynamic.py`).
@@ -121,16 +115,31 @@ for offices. The model has no heat recovery.
 
 ```text
 Q_sol(b,h) = g_window · Σ_d A_window(d) · P_sol_d(h)
-P_sol_d(h) = Q(h) · 10000 / 3600 · (1 + ΔP_season(h)) · fraction_d(hour of year)
+P_sol_d(h) = solar_incidence_factor · window_frame_factor · solar_shading_factor · S_d(h)
+GHI(h)     = Q(h) · 10000 / 3600 · (1 + ΔP_season(h))
 ```
 
-`Q` is the KNMI hourly global radiation on a horizontal plane in J/cm², so the first factor gives
-W/m². `ΔP_season` is `delta_P_solar_summer` in June to August and `delta_P_solar_RoY` otherwise.
-`fraction_d` comes from `multidirectional_solar_radiation_fractions.csv`, one row per hour of a
-year. In the daylight hours of the source year the eight fractions sum to 0.97–1.04, so the eight
-facades share the horizontal radiation between them. In its night hours they are 0, so the
-radiation KNMI records in those hours (about 1% of the annual total) is dropped. [#131](https://github.com/simonvanlierde/msc-thesis-ie/pull/131) replaces
-this split. `g_window` (–) comes from the energy class.
+`Q` is the KNMI hourly global radiation on a horizontal plane in J/cm², so `GHI` is in W/m².
+`ΔP_season` is `delta_P_solar_summer` in June to August and `delta_P_solar_RoY` otherwise.
+`S_d` (W/m²) is the irradiance on a vertical facade facing `d`, which `cdm/solar.py` transposes from
+`GHI` each hour. It places the sun at the centre of the hour (NOAA solar position), splits `GHI`
+into beam and diffuse light with Erbs et al. (1982), and takes the sky diffuse light from the
+Perez et al. (1990) model. Ground-reflected light uses `ground_albedo` = 0.2. The site is the
+weather station; `KNMI_STATION_COORDINATES` in `cdm/time_series.py` has coordinates for station
+330 only, and any other station raises an error. At station 330 in 2021–2025, an unshaded south
+facade gets 991 kWh/m² a year.
+
+The three factors come from SAP 2012 equation 6 (`0.9 · FF · Z`; Building Research
+Establishment, version 9.92). `window_frame_factor` = 0.7 is the glazed share of the opening (SAP
+Table 6c, wood and PVC-U frames); it applies because `f_window` is the whole window opening.
+`solar_incidence_factor` = 0.9 corrects `g_window` for light that does not hit the glass at right
+angles. `solar_shading_factor` = 0.9 is SAP's summer factor for "average or unknown" overshading by
+nearby buildings (Table 6d). It applies to every direction and hour, and its range runs from 0.5
+(heavy) to 1.0 (none). Both sensitivity analyses vary it over that range: the one-at-a-time sweep
+in `scripts/run_sensitivity.py` and the Morris screening (`THERMAL_BOUNDS` in
+`scripts/run_morris_sensitivity.py`). `g_window` (–) comes from the energy
+class. The [decision record](decisions/solar-facade-irradiance.md) gives the sources, the check
+against pvlib and PVGIS, and the choice of shading factor.
 
 ### Internal gains
 
@@ -257,7 +266,6 @@ source in `parameters.toml`. Full references are at the [end of this page](#refe
 | `parameters_cooling_technology.csv` | `average_lifetime_yr`, `refrigerant_leakage_rate_relative`, SQ | Penman et al. (2000), thesis Table 20 |
 | `parameters_cooling_technology.csv` | `material_density_kg_kW`, `refrigerant_density_kg_kW` | One proxy device per technology: mass and capacity in thesis Table 59, refrigerant charge in Table 21 |
 | `presence_load_factors.csv` | all | Itard (2015) energy balance model, thesis Table 16 |
-| `multidirectional_solar_radiation_fractions.csv` | all | Itard (2015) energy balance model: directional radiation for De Bilt, 1964–1965, normalised to fractions (thesis §3.2.2.3) |
 
 ## Inputs
 
@@ -292,7 +300,8 @@ have no pin, so a later run can get newer data than an earlier one.
 | Building data | BAG, 3D BAG and EP-Online, 2023 | PDOK BAG and the EP-Online export at run time, PDOK 3D Basisvoorziening 2025 tiles | `scripts/gis/prepare_pdok_model_geodata.py` |
 | Stock preparation (after v1.1.0) | One building per 3D roof part; a residence in two overlapping pands counted twice; every residence counted as a dwelling; heights at or below 0 kept | One building per BAG pand; overlaps counted once; mixed use split by floor area; only `woonfunctie` residences count as dwellings; non-positive heights take the LoD2.2 volume or drop out | [#127](https://github.com/simonvanlierde/msc-thesis-ie/pull/127) |
 | Presence schedule clock (after v1.1.0) | Local-clock schedule applied to UT hours, 1 h late in winter and 2 h late in summer | Mapped to the Europe/Amsterdam hour | [#126](https://github.com/simonvanlierde/msc-thesis-ie/pull/126) |
-| Solar gain (pending) | Direction fractions of horizontal radiation | Transposition onto vertical facades | [#131](https://github.com/simonvanlierde/msc-thesis-ie/pull/131), open |
+| Solar gain (after v1.1.0) | Fixed direction fractions (De Bilt, 1964–1965) split horizontal radiation, so a south window got about 200 kWh/m² a year | Transposition onto vertical facades (Erbs, Perez 1990), times the SAP 2012 shading, frame and incidence factors; cooling demand rises sharply, most of all for homes | [#131](https://github.com/simonvanlierde/msc-thesis-ie/pull/131), [decision record](decisions/solar-facade-irradiance.md) |
+| Heat-balance numerics (after v1.1.0) | Five flows summed hour by hour in float32 | One float32 matrix product for the annual metrics; per building within 2.9e-6 of a float64 run. The cooling-demand intermediate is GeoParquet. Not a model change | [#132](https://github.com/simonvanlierde/msc-thesis-ie/pull/132) |
 | ADP intensity and SQ office density (after v1.1.0) | Table 53 gives 2.6e-5 kg Sb-eq/kg and 0.067 people/m², but the code ran 0.00026 (10 times) and 0.07 for SQ offices | The Table 53 values: every ADP result drops tenfold, and SQ office demand drops 1.3% on the test stocks | [#136](https://github.com/simonvanlierde/msc-thesis-ie/pull/136) |
 | Unused inputs (after v1.1.0) | `ventilation_efficiency`, `pressure_drop_Pa`, KNMI soil-temperature download | Deleted; no change to results | [#133](https://github.com/simonvanlierde/msc-thesis-ie/pull/133) |
 
@@ -312,9 +321,9 @@ table.
   heating. Hours with a heat surplus do not carry heat into the next hour.
 - **Archetypes.** Eight building types and four energy classes set every envelope and use
   parameter. The label stands in for insulation and glazing.
-- **Solar gain on `main`.** The direction fractions share horizontal radiation among the facades, so
-  a facade gets far less than its real irradiance. [#131](https://github.com/simonvanlierde/msc-thesis-ie/pull/131)
-  fixes this, and residential demand on the test fixture more than doubles.
+- **Solar gain.** One shading factor stands in for the overshading of every window; the model has
+  no street geometry per window. Windows sit on all four sides of the bounding rectangle, so
+  terraced houses get windows, and solar gain, on their party walls. There are no blinds or screens.
 - **UHI.** A building without raster cells within 30 m gets a fixed 1.0 °C, below the raster's
   Hague median of about 2.8 °C. `add_uhi_to_buildings` prints how many buildings got it, but the
   output does not mark which. `uhi_scale` is 1.0 in every scenario, so future UHI change is not
@@ -334,10 +343,12 @@ table.
 
 - Arvidsson, R., et al. (2020). A crustal scarcity indicator for long-term global elemental resource assessment in LCA. *Int. J. Life Cycle Assess.* [10.1007/s11367-020-01781-1](https://doi.org/10.1007/s11367-020-01781-1)
 - Attema, J., et al. (2014). *KNMI'14: Climate change scenarios for the 21st century, a Netherlands perspective.* KNMI.
+- Building Research Establishment. *SAP 2012: The Government's Standard Assessment Procedure for Energy Rating of Dwellings*, version 9.92.
 - CBS (2022b). Cited in thesis §3.2.3.1 for heat pumps in utility buildings; source not traced.
 - CBS (2022c). StatLine: Warmtepompen; aantallen, thermisch vermogen en energiestromen.
 - Dittmann, F., Rivière, P., and Stabat, P. (2016). *Heat Roadmap Europe: Space cooling technology in Europe.* Centre for Energy efficient Systems.
 - Electricity Maps (2026). *Electricity Grid Review 2025: The Netherlands.* <https://www.electricitymaps.com/grid-in-review-2025/the-netherlands>
+- Erbs, D. G., Klein, S. A., and Duffie, J. A. (1982). Estimation of the diffuse radiation fraction for hourly, daily and monthly-average global radiation. *Solar Energy* 28(4):293–302.
 - Habib, M., van Esch, M., van Ham, M., and Timmermans, W. (2025). *High-resolution datasets for heat vulnerability assessment in high-density urban areas of the Netherlands*, v1. 4TU.ResearchData. [10.4121/0159bc0e-3ab9-42b6-8b12-ad3b2294face.v1](https://doi.org/10.4121/0159bc0e-3ab9-42b6-8b12-ad3b2294face.v1)
 - Hammingh, P., et al. (2021). *Klimaat- en Energieverkenning 2021.* PBL.
 - Hodnebrog, Ø., et al. (2020). Updated global warming potentials and radiative efficiencies of halocarbons. *Rev. Geophys.* [10.1029/2019RG000691](https://doi.org/10.1029/2019RG000691)
@@ -347,6 +358,7 @@ table.
 - Manders, T., and Kool, C. (2015). *Nederland in 2030 en 2050: twee referentiescenario's.* PBL.
 - den Ouden, B., et al. (2020). *Klimaatneutrale energiescenario's 2050.* Berenschot.
 - Penman, J., et al. (2000). *Good practice guidance and uncertainty management in national greenhouse gas inventories.* IPCC.
+- Perez, R., Ineichen, P., Seals, R., Michalsky, J., and Stewart, R. (1990). Modeling daylight availability and irradiance components from direct and global irradiance. *Solar Energy* 44(5):271–289.
 - Rovers, V., et al. (2021). *Energievraag van ruimtekoeling in woningen.* TNO.
 - te Riele, S., et al. (2019). *Regionale bevolkings- en huishoudensprognose 2019–2050.* CBS and PBL.
 - The Engineering Toolbox (2004). Air: density, specific weight and thermal expansion coefficient; Air: specific heat at constant pressure.
