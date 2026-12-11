@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use this software, please cite both the thesis and the dataset below."
+message: "If you use this software, please cite the version you ran. Cite the 2024 thesis below for the method, and the 2024 thesis dataset only if you use the thesis results."
 title: "Cooling for Comfort, Warming the World: cooling demand and environmental impact model for The Hague"
 abstract: >-
   Models residential and office cooling demand in The Hague, the Netherlands.

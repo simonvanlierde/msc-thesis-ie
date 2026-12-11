@@ -23,8 +23,8 @@ must be writable by that user. If your non-root host account uses different IDs,
 
 Scenario outputs, figures and logs go under `results/`. Change `results_dir` in
 `config/sources.yaml` to use another directory. The [stage table](#stages) lists the
-paths for source files and other inputs. The committed `data/output/` results are the
-2023 thesis output, before the urban heat island correction. Pipeline runs leave them
+paths for source files and other inputs. The committed `data/output/` files are the
+2024 thesis results, from before the urban heat island correction. Pipeline runs leave them
 in place and produce different results.
 
 Git ignores `results/` and the fetched inputs in `data/raw/`. Each rule writes a log under
@@ -66,7 +66,7 @@ Interactive notebook runs use `results/` unless you set the `RESULTS_DIR` enviro
 It rejects other windows before modelling; use the scripted model stages for profiles such as the 2020 smoke run.
 
 Set `sa_steps=N` in the Snakemake config for a coarser one-at-a-time sweep. The
-[workload notes](sensitivity-workload.md) describe the worker budget and Morris bounds.
+[workload notes](reports/sensitivity-workload.md) describe the worker budget and Morris bounds.
 
 ## City and weather window
 

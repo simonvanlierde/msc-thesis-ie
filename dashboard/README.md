@@ -50,7 +50,7 @@ uv run snakemake --cores 4 dashboard_data
 `build_scenarios.py` uses only the Python standard library; the other two scripts need the model
 environment and stop with an error when a scenario's GPKG in `results/geodata/` is missing. Each
 script accepts `--help` for custom input and output paths. The
-archived 2024 thesis outputs in `data/output/` and inputs on Zenodo
+2024 thesis results in `data/output/` and the 2024 thesis dataset on Zenodo
 ([10.5281/zenodo.8344580](https://doi.org/10.5281/zenodo.8344580)) are separate from the current
 pipeline outputs.
 
