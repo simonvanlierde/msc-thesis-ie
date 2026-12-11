@@ -11,13 +11,10 @@ fixes listed under [Changes since the 2024 thesis](#changes-since-the-2024-thesi
 after v1.1.0 are not in those numbers yet; a full-stock rerun will update them.
 
 > [!NOTE]
-> **Pending model changes.** Two pull requests change this page when they merge.
-> [#131](https://github.com/simonvanlierde/msc-thesis-ie/pull/131) replaces the solar direction
-> fractions with a transposition of global radiation onto vertical facades
-> (`docs/decisions/solar-facade-irradiance.md` on that branch).
-> [#133](https://github.com/simonvanlierde/msc-thesis-ie/pull/133) deletes the unused
-> `ventilation_efficiency` and `pressure_drop_Pa` parameters and the unused KNMI soil-temperature
-> download. It does not change any result.
+> **Pending model change.** [#131](https://github.com/simonvanlierde/msc-thesis-ie/pull/131)
+> replaces the solar direction fractions with a transposition of global radiation onto vertical
+> facades (`docs/decisions/solar-facade-irradiance.md` on that branch). This page changes when it
+> merges.
 
 ## Model chain
 
@@ -75,6 +72,16 @@ U = 1 / (1/alfa_i + Rc + 1/alfa_o)
 from the energy class. `alfa_i` and `alfa_o` (W/m²K) are the inside and outside surface
 coefficients. The roof area equals the ground floor area `floor_area_ground_m2` (m²). The floor
 term is constant: it uses the fixed subsurface temperature `T_sub_C` (°C) per scenario.
+
+The ground under the floor is one temperature per scenario, `T_sub_C`, from 11.8 °C in SQ to
+13.1 °C in 2050 High, and it is the same in every hour (`cdm/thermodynamic.py`, lines 96 and 111).
+Since `T_sub_C` is below every `T_thresh_C`, the floor always takes heat out of the building. The
+SQ value is the 2018–2022 mean of the KNMI De Bilt soil temperature at 1 m. The model does not
+use the measured shallow soil series: they are taken under grass, and the ground under a slab
+follows the annual mean more than the season. EN ISO 52016-1 and ISO 13370 instead take the
+annual mean plus a seasonal sine wave with a time lag, which would make the ground a few kelvin
+warmer in summer and the floor loss smaller. `T_sub_C` is not one of the inputs the Morris
+screening varies (`scripts/run_morris_sensitivity.py`).
 
 ### Envelope geometry
 
@@ -211,8 +218,7 @@ active cooling, so it adds no impact.
 of equipment come from four ecoinvent ventilation-system processes, used as a proxy for cooling
 equipment (thesis §3.2.3.2). The impact methods are ReCiPe Midpoint (H) for climate change
 (Huijbregts et al., 2017), CML for abiotic depletion (van Oers et al., 2002; van Oers and Guinée,
-2016) and the crustal scarcity indicator (Arvidsson et al., 2020). The ADP intensity on `main` is
-10 times the thesis value; see the note in `parameters.toml`.
+2016) and the crustal scarcity indicator (Arvidsson et al., 2020).
 
 The unmet share that the README reports is `1 − Σ E_cooling · total_MPR / Σ E_cooling`
 (`scripts/paper_numbers.py`).
@@ -235,7 +241,6 @@ source in `parameters.toml`. Full references are at the [end of this page](#refe
 | --- | --- | --- |
 | `parameters_building_type.csv` | `f_window`, `f_wall` | Assumption: 15% glazing for homes, 25% for offices (thesis Table 54) |
 | `parameters_building_type.csv` | `ventilation_rate_pp_m3_h`, `infiltration_ACH`, `int_heat_gain_appliances_W_m2` | van Bueren et al. (2012), thesis Tables 13 and 54 |
-| `parameters_building_type.csv` | `pressure_drop_Pa` | Not read by the model; [#133](https://github.com/simonvanlierde/msc-thesis-ie/pull/133) deletes it |
 | `parameters_building_type.csv` | `cooling_technology_share_*`, SQ | Rovers et al. (2021) survey of Dutch homes; office shares scaled with CBS heat-pump statistics (CBS, 2022b, 2022c), thesis §3.2.3.1 |
 | `parameters_energy_class.csv` | `Rc_*`, `U_window_W_m2K`, `g_window` | van Bueren et al. (2012), thesis Tables 11, 12, 14 and 15 |
 | `parameters_energy_class.csv` | `energy_labels_included_*` per scenario | Assumption: label shifts as a proxy for renovation (thesis §3.3.2.5) |
@@ -255,7 +260,6 @@ SHA-256 pin. The [stage table](pipeline.md#stages) lists the output path of each
 | --- | --- | --- | --- | --- |
 | Habib et al. (2025) UHImax rasters, 4TU [10.4121/0159bc0e-3ab9-42b6-8b12-ad3b2294face.v1](https://doi.org/10.4121/0159bc0e-3ab9-42b6-8b12-ad3b2294face.v1) | `habib-uhi` | `UHI_max_C` per building | CC BY-SA 4.0 | `fetch_habib_archive` (~4.5 GB zip, pinned), then `fetch_uhi_habib` extracts the city |
 | RIVM UHI raster, 2022 v2 (Atlas Natuurlijk Kapitaal) | `rivm-uhi` | `gis.ipynb` maps only; the model does not read it | CC BY 4.0 | `fetch_rivm_uhi_zip` (pinned), then `fetch_uhi_raster` clips it; opt-in |
-| KNMI soil temperatures, De Bilt (260) | `knmi-soil` | Nothing: the model uses the constant `T_sub_C` | CC BY 4.0 | `fetch_knmi_soil_zip`, opt-in, no pin (KNMI rewrites the file daily) |
 | PDOK 3D Basisvoorziening height statistics, 2025 tiles | `pdok-3d-tiles-s-gravenhage`, `pdok-3d-tiles-oegstgeest`, `pdok-3d-tiles-voorschoten`, `pdok-3d-tiles-lisse`, `pdok-3d-tiles-schiermonnikoog` | Footprints, heights and volumes, one row per BAG pand | CC BY 4.0 (Kadaster) | `discover_pdok_3d_height_tiles` lists the tiles in the city bbox; `download_pdok_3d_height_tiles` downloads them and logs each tile's sha256 with `sourceledger record` |
 | BAG residences (`verblijfsobject`), PDOK BAG OGC API v2 | none | Use, residence count, floor area, construction year | Public Domain Mark 1.0 (Kadaster) | `fetch_bag_residences`, at run time, no pin |
 | Municipal boundary (`gemeentegebied`), PDOK Bestuurlijke gebieden | none | City clip and bbox | Public Domain Mark 1.0 (Kadaster) | `fetch_city_boundary`, at run time, no pin |
@@ -280,7 +284,8 @@ have no pin, so a later run can get newer data than an earlier one.
 | Stock preparation (after v1.1.0) | One building per 3D roof part; a residence in two overlapping pands counted twice; every residence counted as a dwelling; heights at or below 0 kept | One building per BAG pand; overlaps counted once; mixed use split by floor area; only `woonfunctie` residences count as dwellings; non-positive heights take the LoD2.2 volume or drop out | [#127](https://github.com/simonvanlierde/msc-thesis-ie/pull/127) |
 | Presence schedule clock (after v1.1.0) | Local-clock schedule applied to UT hours, 1 h late in winter and 2 h late in summer | Mapped to the Europe/Amsterdam hour | [#126](https://github.com/simonvanlierde/msc-thesis-ie/pull/126) |
 | Solar gain (pending) | Direction fractions of horizontal radiation | Transposition onto vertical facades | [#131](https://github.com/simonvanlierde/msc-thesis-ie/pull/131), open |
-| Unused parameters (pending) | `ventilation_efficiency`, `pressure_drop_Pa`, soil-temperature series | Deleted; no change to results | [#133](https://github.com/simonvanlierde/msc-thesis-ie/pull/133), open |
+| ADP intensity and SQ office density (after v1.1.0) | Table 53 gives 2.6e-5 kg Sb-eq/kg and 0.067 people/m², but the code ran 0.00026 (10 times) and 0.07 for SQ offices | The Table 53 values: every ADP result drops tenfold, and SQ office demand drops 1.3% on the test stocks | [#136](https://github.com/simonvanlierde/msc-thesis-ie/pull/136) |
+| Unused inputs (after v1.1.0) | `ventilation_efficiency`, `pressure_drop_Pa`, KNMI soil-temperature download | Deleted; no change to results | [#133](https://github.com/simonvanlierde/msc-thesis-ie/pull/133) |
 
 The thesis results in `data/output/` and the 2024 thesis dataset on Zenodo
 ([10.5281/zenodo.8344580](https://doi.org/10.5281/zenodo.8344580)) predate every row of this
@@ -292,6 +297,8 @@ table.
   show the model's assumptions at work; they are not measurements.
 - **Stock coverage.** Only in-use residential and office pands with an energy label are modelled.
   Unlabelled buildings are left out and not scaled up, so the city totals undercount.
+  `paper_numbers.json` gives the share they cover as `coverage_floor_area_share`: the modelled
+  floor area over that of every home and office pand in the prepared stock.
 - **Static balance.** No thermal mass, one zone per building, no humidity (latent) load and no
   heating. Hours with a heat surplus do not carry heat into the next hour.
 - **Archetypes.** Eight building types and four energy classes set every envelope and use
@@ -299,16 +306,18 @@ table.
 - **Solar gain on `main`.** The direction fractions share horizontal radiation among the facades, so
   a facade gets far less than its real irradiance. [#131](https://github.com/simonvanlierde/msc-thesis-ie/pull/131)
   fixes this, and residential demand on the test fixture more than doubles.
-- **UHI.** A building without raster cells within 30 m gets a fixed 1.0 °C, and the output does not
-  mark which buildings got it. `uhi_scale` is 1.0 in every scenario, so future UHI change is not
+- **UHI.** A building without raster cells within 30 m gets a fixed 1.0 °C, below the raster's
+  Hague median of about 2.8 °C. `add_uhi_to_buildings` prints how many buildings got it, but the
+  output does not mark which. `uhi_scale` is 1.0 in every scenario, so future UHI change is not
   modelled. The kernel uses calendar days, not the paper's 08:00 window.
 - **Weather.** One coastal station (Hoek van Holland, 330) for the whole city, and five years.
   Voorschoten (215) is nearer the city centre (about 11 km against 16 km) and has complete
   temperature and radiation for 2021–2025; the model keeps 330 as the thesis did.
   Scenario climate is a seasonal step on those years, so heatwaves do not get longer or more
   frequent.
-- **Peaks.** `P_cooling_peak_*` sums each building's own peak. That sizes equipment; it is not the
-  city's simultaneous peak load.
+- **Peaks.** `P_cooling_peak_*` is each building's own peak, and `paper_numbers.json` adds them up
+  as `sum_of_building_peaks_kW`. That sizes equipment; it is not the city's simultaneous peak
+  load. `cdm.hourly.coincident_peak_kW` computes that peak, but the pipeline does not report it yet.
 - **Cooling equipment.** The technology shares come from one survey of Dutch homes, scaled to
   offices. The equipment impacts use ventilation systems as a proxy.
 
