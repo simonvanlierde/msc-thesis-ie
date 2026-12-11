@@ -65,6 +65,8 @@ dataset = [
 # so a hijacked release has time to be yanked before any relock picks it up.
 [tool.uv]
   exclude-newer = "7 days"
+  # The oldest uv that builds this project: the Dockerfile's base image ships 0.13.8, CI pins 0.13.9.
+  required-version = ">=0.13.8"
 
 [tool.ruff]
   line-length    = 120

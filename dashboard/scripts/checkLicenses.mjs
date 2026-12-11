@@ -18,6 +18,7 @@ const ALLOWED = new Set(
     "ISC",
     "MIT",
     "MIT-0",
+    "MIT-CMU",
     "MPL-2.0",
     "PSF-2.0",
     "Python-2.0",
@@ -36,11 +37,14 @@ const ALLOWED = new Set(
 // Whether an SPDX expression is allowed: an OR needs one side allowed, an AND both. AND
 // binds tighter than OR, and parentheses group. An exception (`WITH`) only adds
 // permissions, so the license it qualifies decides. A malformed expression is refused.
+const OPERATORS = new Set(["AND", "OR", "WITH"]);
 const allowed = (expression) => {
   const tokens = expression.match(/[()]|[^\s()]+/g) ?? [];
   let at = 0;
   const peek = () => tokens[at]?.toUpperCase();
-  const malformed = () => new Error("Malformed SPDX expression");
+  const malformed = () => new Error("malformed SPDX expression");
+  // A license id or exception: not missing, not a parenthesis and not an operator.
+  const operand = (t) => t !== undefined && !"()".includes(t) && !OPERATORS.has(t.toUpperCase());
   const term = () => {
     const token = tokens[at++];
     if (token === "(") {
@@ -48,24 +52,10 @@ const allowed = (expression) => {
       if (tokens[at++] !== ")") throw malformed();
       return ok;
     }
-    if (
-      token === undefined ||
-      token === ")" ||
-      ["AND", "OR", "WITH"].includes(token.toUpperCase())
-    ) {
-      throw malformed();
-    }
+    if (!operand(token)) throw malformed();
     if (peek() === "WITH") {
       at++;
-      const exception = tokens[at++];
-      if (
-        exception === undefined ||
-        exception === "(" ||
-        exception === ")" ||
-        ["AND", "OR", "WITH"].includes(exception.toUpperCase())
-      ) {
-        throw malformed();
-      }
+      if (!operand(tokens[at++])) throw malformed();
     }
     return ALLOWED.has(token.toLowerCase());
   };

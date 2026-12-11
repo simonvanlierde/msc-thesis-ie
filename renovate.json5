@@ -15,6 +15,9 @@
 
   // A week gives a hijacked release time to be yanked.
   minimumReleaseAge: "7 days",
+  // A group PR can carry a release younger than the week above, and would then sit open
+  // with renovate/stability-days pending. Open it only once that and CI have passed.
+  prCreation: "not-pending",
 
   // Renovate only bumps packages named in pyproject.toml, and its security PRs
   // skip indirect pip packages. Most alerts here hit the Jupyter stack that
@@ -46,8 +49,8 @@
     },
     // Template releases, from .copier-answers.yml. Their tags carry no release
     // date, so the week's wait would hold them back for good. They stay manual:
-    // this repo has no common base with the template since #77, so `copier update`
-    // needs a hand port (it would replace pyproject.toml).
+    // this repo keeps its own pyproject.toml, justfile, CI workflows and docs, so
+    // read each update's diff and .rej files before merging.
     {
       matchManagers: ["copier"],
       minimumReleaseAge: null,
@@ -61,5 +64,8 @@
       matchPackageNames: ["gh:simonvanlierde/project-templates"],
       overridePackageName: "https://github.com/simonvanlierde/project-templates",
     },
+    // The author's own hooks and packages (citesync) skip the week: whoever can
+    // publish them can push to the repos directly.
+    { matchPackageNames: ["simonvanlierde/**"], minimumReleaseAge: null },
   ],
 }
