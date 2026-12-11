@@ -275,6 +275,7 @@ def page_figures(data: dict, params_dir: Path) -> list[tuple[Place, str]]:
         *(((META, k), f'warming: "+{warming(k)} °C summer') for k in scen if k != "SQ"),
         *(((META, k), f'grid: "{grid(k)} g CO₂-eq/kWh') for k in scen),
         *(((META, k), f'comfort: "Cools at {by_scen[k]["T_thresh_C"]:g} °C"') for k in scen),
+        *(((META, k), f' · GWP {by_scen[k]["gwp_refrigerant_kgCO2eq_kg"]:g}"') for k in scen),
         *(((META, k), f'stock: "{stock(k)}"') for k in paths),
     ]
 

@@ -73,7 +73,7 @@ export const SCENARIO_META: Record<ScenarioKey, ScenarioMeta> = {
       warming: "+0.9 °C summer (KNMI mid)",
       comfort: "Cools at 25 °C",
       grid: "42 g CO₂-eq/kWh",
-      refrigerant: "Low-GWP · GWP ~1",
+      refrigerant: "Low-GWP · GWP 1",
       stock: "+97% new homes, −23% old offices",
     },
   },

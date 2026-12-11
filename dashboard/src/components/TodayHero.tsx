@@ -94,8 +94,7 @@ export function TodayHero({ data }: Props) {
       </p>
       <p className="hero__cue">
         <a href="#fork">
-          By 2050 it depends on the grid, the refrigerant and the thermostat: choose a path{" "}
-          <span aria-hidden="true">↓</span>
+          Choose a path to 2050 <span aria-hidden="true">↓</span>
         </a>
       </p>
       <p className="note hero__now">

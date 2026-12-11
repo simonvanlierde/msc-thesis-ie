@@ -66,6 +66,7 @@ def test_page_figures_match_committed_scenarios() -> None:
         ("dashboard/src/lib/scenarioMeta.ts", "average 0.3 °C warmer", "average 0.4 °C warmer"),
         ("dashboard/src/lib/scenarioMeta.ts", 'grid: "159 g CO₂-eq/kWh (stalls)"', 'grid: "160 g CO₂-eq/kWh (stalls)"'),
         ("dashboard/src/lib/scenarioMeta.ts", "+182% new homes", "+180% new homes"),
+        ("dashboard/src/lib/scenarioMeta.ts", "GWP 809", "GWP 810"),
     ],
 )
 def test_page_check_fails_when_one_figure_drifts(tmp_path: Path, source: str, old: str, new: str) -> None:

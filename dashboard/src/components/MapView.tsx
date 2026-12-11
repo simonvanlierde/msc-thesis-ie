@@ -349,8 +349,8 @@ export function MapView({ buurten, failed, retrying, scenario, palette, onRetry 
             scenario={scenarioLabel(scenario)}
           />
           <figcaption>
-            {palette.mode === "dark" ? "Lighter" : "Darker"} is higher, on one scale for all
-            scenarios. Each tick is a neighbourhood; taller ticks mark colour breaks.
+            {palette.mode === "dark" ? "Lighter" : "Darker"} shades show higher values, on one scale
+            for all scenarios. Each tick is a neighbourhood; taller ticks mark colour breaks.
           </figcaption>
         </figure>
       ) : (

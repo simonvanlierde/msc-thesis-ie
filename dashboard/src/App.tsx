@@ -379,7 +379,8 @@ export function App() {
               <p>
                 Built from my MSc Industrial Ecology model of The Hague's building stock (Leiden
                 University &amp; TU Delft): Dutch building register (BAG), hourly heat-balance
-                model, and life-cycle assessment. <a href={THESIS_URL}>2024 thesis</a> ·{" "}
+                model, and life-cycle assessment. The results cover The Hague only; the pipeline can
+                also run for other Dutch municipalities. <a href={THESIS_URL}>2024 thesis</a> ·{" "}
                 <a href="https://doi.org/10.5281/zenodo.8344580">2024 dataset (Zenodo)</a> ·{" "}
                 <a href={REPO_URL}>Model code (GitHub)</a>.
               </p>

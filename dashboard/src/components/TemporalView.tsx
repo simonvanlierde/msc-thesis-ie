@@ -245,7 +245,9 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
       <h3 id="when-h" tabIndex={-1}>
         When cooling is needed <span className="h-scenario">· {rowLabel(scenario)}</span>
       </h3>
-      <p className="lede">A typical year of {temporal.meta.weather_years} weather.</p>
+      <p className="lede">
+        Hourly profiles for a typical year built from {temporal.meta.weather_years} weather.
+      </p>
 
       <div className="viewctl">
         <Segmented
@@ -336,6 +338,8 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         <figcaption>
           The {coolingWeek} · {hwWeek}. {USE_LABEL[peak.use] ?? peak.use} peak: {num(peak.y, 3)} GW
           at {peak.x}.
+          {isElec &&
+            " Hourly electricity is approximate and slightly overstates the peak hours that installed equipment cannot cover."}
         </figcaption>
       </figure>
 
@@ -344,9 +348,8 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         <p className="scope-note">
           The model scales profiles from a stratified sample of buildings to the selected scenario's
           annual totals. Cooling demand measures heat to remove; electricity use measures what
-          cooling equipment draws. Hourly electricity is approximate: it scales cooling demand by
-          each building use's annual ratio, so it slightly overstates the peak hours that installed
-          equipment cannot cover.
+          cooling equipment draws. Hourly electricity scales cooling demand by each building use's
+          annual ratio.
         </p>
       </details>
       <details className="datatable">

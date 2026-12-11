@@ -43,8 +43,11 @@ test("all plotted data has a table that follows the selected quantity", async ({
   const text = (n: number) => n.toLocaleString("en-GB", { maximumFractionDigits: 3 });
   await expect(firstValue).toHaveText(text(cooling));
   // Click the visible label: the radio itself is a 1px transparent box under it.
+  await expect(caption).not.toContainText("overstates");
   await page.locator("#when label", { hasText: "Electricity use" }).click();
   await expect(caption).toBeVisible();
+  // The caveat sits beside the peak it qualifies, not in a closed disclosure.
+  await expect(caption).toContainText("slightly overstates the peak hours");
   await expect(
     profiles.getByRole("img", {
       name: /hourly electric power.*week with the highest modelled cooling demand/i,

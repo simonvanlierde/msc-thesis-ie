@@ -16,6 +16,12 @@ const SPEC_ORDER: { key: keyof ScenarioMetaAssumptions; label: string }[] = [
 ];
 type ScenarioMetaAssumptions = (typeof SCENARIO_META)[ScenarioKey]["assumptions"];
 
+/** "Cools at 26 °C · 29 g/kWh · GWP 0": the comfort, grid and refrigerant levers, short. */
+function summary(a: ScenarioMetaAssumptions): string {
+  const gwp = a.refrigerant.split(" · ").at(-1);
+  return [a.comfort, a.grid.replace(" CO₂-eq", "").replace(" (stalls)", ""), gwp].join(" · ");
+}
+
 /** Act 3: three 2050 scenarios as radio cards sharing the page's scenario state. */
 export function Fork({ scenario, onChange }: Props) {
   return (
@@ -23,6 +29,7 @@ export function Fork({ scenario, onChange }: Props) {
       <h2 id="fork-h">Choose the path to 2050</h2>
       <p className="lede">
         Cooling emissions vary 12-fold across these three paths: possible futures, not forecasts.
+        Your choice updates the charts and map below.
       </p>
 
       <fieldset className="fork">
@@ -50,6 +57,9 @@ export function Fork({ scenario, onChange }: Props) {
                     <span className="fork__radio" aria-hidden="true" />
                     <span className="fork__short">{m.short}</span>
                     <span className="fork__tag">{m.tagline}</span>
+                    {/* Phone: a closed card shows its three levers in place of the tagline,
+                        so the paths compare without opening each one. */}
+                    <span className="fork__summary">{summary(m.assumptions)}</span>
                   </span>
                   <span className="fork__blurb">{m.blurb}</span>
                   <dl className="fork__specs">

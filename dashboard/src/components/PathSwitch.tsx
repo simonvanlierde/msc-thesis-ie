@@ -6,8 +6,8 @@ interface Props {
   name: string;
   scenario: ScenarioKey;
   onChange: (k: ScenarioKey) => void;
-  /** Scenarios offered. Defaults to the three 2050 paths — in the impact act, Today and
-   *  2030 stay visible as reference rows in every chart, so re-selecting them only muddied
+  /** Scenarios offered. Defaults to the three 2050 paths — in the impact act, Today stays
+   *  visible as a reference row and 2030 has its own act, so re-selecting them only muddied
    *  the "which future?" question. The detail act passes all five: its map and LCA views
    *  show one scenario at a time, so the present must be selectable there. */
   keys?: ScenarioKey[];

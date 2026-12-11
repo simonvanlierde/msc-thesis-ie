@@ -24,6 +24,17 @@ test("phone layout reaches the 2050 choice early and stays short", async ({ page
     .soft(page.locator("#today").getByRole("link", { name: HERO_CUE }))
     .toHaveAttribute("href", "#fork");
 
+  // Closed fork cards keep their levers on one line; the chosen card lists them in full.
+  const cards = page.locator("#fork .fork__card");
+  await expect.soft(cards.locator(".fork__summary:visible")).toHaveCount(2);
+  await expect
+    .soft(cards.and(page.locator("[data-path='2050_L']")).locator(".fork__summary"))
+    .toHaveText("Cools at 26 °C · 29 g/kWh · GWP 0");
+  // The detail switcher hides "2050" on phones visually only.
+  await expect
+    .soft(page.locator("#detail").getByRole("radio", { name: "2050 Low" }))
+    .toHaveCount(1);
+
   await mountDetailViews(page);
   await expect(page.locator("#map .map")).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("#when")).toBeVisible();
@@ -43,5 +54,17 @@ test("phone layout reaches the 2050 choice early and stays short", async ({ page
   expect.soft(first.masthead).toBeGreaterThan(0);
   expect.soft(first.masthead).toBeLessThanOrEqual(56);
   expect.soft(heights.fork).toBeLessThanOrEqual(700);
-  expect.soft(heights.page).toBeLessThanOrEqual(7500);
+  expect.soft(heights.page).toBeLessThanOrEqual(7600);
+});
+
+test("with JavaScript off, the page still links the thesis, dataset and code", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/");
+  for (const name of ["2024 thesis", "2024 dataset on Zenodo", "model code on GitHub"]) {
+    await expect(page.getByRole("link", { name })).toBeVisible();
+  }
+  await context.close();
 });

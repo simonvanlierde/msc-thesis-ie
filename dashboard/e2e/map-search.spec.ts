@@ -9,7 +9,8 @@ test("neighbourhood search shows the selected area's value and resets", async ({
   const status = page.locator("#map .mapsearch__result");
   await expect(status).toContainText("Schildersbuurt-Noord:");
   await expect(status).toContainText("kWh/m²");
-  await page.locator("#map").getByRole("radio", { name: "Total (GWh)" }).check();
+  // Click the visible label: the radio itself is a 1px transparent box under it.
+  await page.locator("#map label", { hasText: "Total (GWh)" }).click();
   await expect(status).toContainText("GWh");
   await page.locator("#map").getByRole("button", { name: "Reset view" }).press("Enter");
   await expect(status).toHaveCount(0);
