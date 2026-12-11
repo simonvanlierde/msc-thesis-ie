@@ -111,8 +111,9 @@ P_sol_d(h) = Q(h) · 10000 / 3600 · (1 + ΔP_season(h)) · fraction_d(hour of y
 `Q` is the KNMI hourly global radiation on a horizontal plane in J/cm², so the first factor gives
 W/m². `ΔP_season` is `delta_P_solar_summer` in June to August and `delta_P_solar_RoY` otherwise.
 `fraction_d` comes from `multidirectional_solar_radiation_fractions.csv`, one row per hour of a
-year. The eight fractions sum to about 1 in each hour, so the eight facades share the horizontal
-radiation between them. [#131](https://github.com/simonvanlierde/msc-thesis-ie/pull/131) replaces
+year. In the daylight hours of the source year the eight fractions sum to 0.97–1.04, so the eight
+facades share the horizontal radiation between them. In its night hours they are 0, so the
+radiation KNMI records in those hours (about 1% of the annual total) is dropped. [#131](https://github.com/simonvanlierde/msc-thesis-ie/pull/131) replaces
 this split. `g_window` (–) comes from the energy class.
 
 ### Internal gains
@@ -151,9 +152,11 @@ The 98th-percentile cap stands in for the size of the cooling equipment: a syste
 
 `UHI_max_C` is the mean of the valid cells of the Habib et al. (2025) UHImax raster (5 m cells,
 air temperature) in a square of ±`uhi_buffer_m` = 30 m around the building's representative point
-(`scripts/gis/add_uhi_to_buildings.py`). The raster has values only on outdoor cells, so a point
-sample on the roof would almost always miss. A building with no valid cell in its square gets
-`uhi_fallback_C` = 1.0 °C.
+(`scripts/gis/add_uhi_to_buildings.py`; `uhi_buffer_m` and `uhi_fallback_c` are set in
+`config/sources.yaml`). The raster has values only on outdoor cells, so a point sample on the roof
+would almost always miss. A building with no valid cell in its square gets `uhi_fallback_c` =
+1.0 °C. The model fills any building still without a value with `uhi_fallback_C` = 1.0 °C from
+`parameters.toml`.
 
 `UHI_fraction` (`cdm/uhi.py`) turns the ceiling into an hourly value. Per calendar day, it computes
 the weather term of the Theeuwes et al. (2017) diagnostic equation:
@@ -174,7 +177,7 @@ module docstring lists two departures from the paper: it groups by calendar day,
 
 `determine_building_type` in `cdm/parameters.py` sets the type from three cutoffs:
 
-| Type | End use | Height (`building_type_height_cutoff_m` = 17.5 m) | Built (`building_type_age_cutoff_yr` = 2003) |
+| Type | End use | Height (`building_type_height_cutoff_m` = 17.5 m) | Built (`building_type_age_cutoff_yr` = 2003; old = in or before 2003) |
 | --- | --- | --- | --- |
 | 1, 2 | residential | high-rise (> 17.5 m) | new, old |
 | 3, 4 | residential | low-rise | new, old |
@@ -189,7 +192,7 @@ to a better class in `parameters_energy_class.csv`, which stands in for renovati
 For each cooling technology `i` (ASHP, GSHP, WSHP, chiller, split AC, mobile AC),
 `calculate_environmental_parameters_for_cooling_technologies` derives per-kW factors. Each
 building then takes the share-weighted sum over its building type's technology shares `MPR_i`
-(`cooling_technology_share_*`). The shares sum to less than 1, and the rest of the stock has no
+(`cooling_technology_share_*`). The shares sum to at most 1, and the rest of the stock has no
 active cooling, so it adds no impact.
 
 | Output | Equation | Unit |
@@ -206,8 +209,10 @@ active cooling, so it adds no impact.
 `E_capped` is `E_cooling_capped_at_98th_percentile_kWh` and `P98` is
 `P_cooling_peak_98th_percentile_kW`. The production, end-of-life, ADP and CSI intensities per kg
 of equipment come from four ecoinvent ventilation-system processes, used as a proxy for cooling
-equipment (thesis §3.2.3.2). The impact methods are ReCiPe Midpoint (H) for climate change, CML
-for abiotic depletion and the crustal scarcity indicator (Arvidsson et al., 2020).
+equipment (thesis §3.2.3.2). The impact methods are ReCiPe Midpoint (H) for climate change
+(Huijbregts et al., 2017), CML for abiotic depletion (van Oers et al., 2002; van Oers and Guinée,
+2016) and the crustal scarcity indicator (Arvidsson et al., 2020). The ADP intensity on `main` is
+10 times the thesis value; see the note in `parameters.toml`.
 
 The unmet share that the README reports is `1 − Σ E_cooling · total_MPR / Σ E_cooling`
 (`scripts/paper_numbers.py`).
@@ -231,14 +236,14 @@ source in `parameters.toml`. Full references are at the [end of this page](#refe
 | `parameters_building_type.csv` | `f_window`, `f_wall` | Assumption: 15% glazing for homes, 25% for offices (thesis Table 54) |
 | `parameters_building_type.csv` | `ventilation_rate_pp_m3_h`, `infiltration_ACH`, `int_heat_gain_appliances_W_m2` | van Bueren et al. (2012), thesis Tables 13 and 54 |
 | `parameters_building_type.csv` | `pressure_drop_Pa` | Not read by the model; [#133](https://github.com/simonvanlierde/msc-thesis-ie/pull/133) deletes it |
-| `parameters_building_type.csv` | `cooling_technology_share_*`, SQ | Rovers et al. (2021) survey of Dutch homes; office shares scaled with CBS heat-pump statistics (CBS, 2022), thesis §3.2.3.1 |
+| `parameters_building_type.csv` | `cooling_technology_share_*`, SQ | Rovers et al. (2021) survey of Dutch homes; office shares scaled with CBS heat-pump statistics (CBS, 2022b, 2022c), thesis §3.2.3.1 |
 | `parameters_energy_class.csv` | `Rc_*`, `U_window_W_m2K`, `g_window` | van Bueren et al. (2012), thesis Tables 11, 12, 14 and 15 |
 | `parameters_energy_class.csv` | `energy_labels_included_*` per scenario | Assumption: label shifts as a proxy for renovation (thesis §3.3.2.5) |
 | `parameters_cooling_technology.csv` | `SEER`, SQ | Dittmann et al. (2016), thesis Table 17 |
 | `parameters_cooling_technology.csv` | `average_lifetime_yr`, `refrigerant_leakage_rate_relative`, SQ | Penman et al. (2000), thesis Table 20 |
-| `parameters_cooling_technology.csv` | `material_density_kg_kW`, `refrigerant_density_kg_kW` | Representative devices per technology, thesis Table 21 |
-| `presence_load_factors.csv` | all | Itard (2015), thesis Table 16 |
-| `multidirectional_solar_radiation_fractions.csv` | all | The 2024 thesis: directional radiation for De Bilt, 1964–1965, normalised to fractions |
+| `parameters_cooling_technology.csv` | `material_density_kg_kW`, `refrigerant_density_kg_kW` | One proxy device per technology: mass and capacity in thesis Table 59, refrigerant charge in Table 21 |
+| `presence_load_factors.csv` | all | Itard (2015) energy balance model, thesis Table 16 |
+| `multidirectional_solar_radiation_fractions.csv` | all | Itard (2015) energy balance model: directional radiation for De Bilt, 1964–1965, normalised to fractions (thesis §3.2.2.3) |
 
 ## Inputs
 
@@ -255,7 +260,7 @@ SHA-256 pin. The [stage table](pipeline.md#stages) lists the output path of each
 | BAG residences (`verblijfsobject`), PDOK BAG OGC API v2 | none | Use, residence count, floor area, construction year | Public Domain Mark 1.0 (Kadaster) | `fetch_bag_residences`, at run time, no pin |
 | Municipal boundary (`gemeentegebied`), PDOK Bestuurlijke gebieden | none | City clip and bbox | Public Domain Mark 1.0 (Kadaster) | `fetch_city_boundary`, at run time, no pin |
 | EP-Online energy labels, full public export (RVO) | none | Energy label per residence | No open licence; not redistributed | `provide_ep_online_energy_labels`, needs `EP_ONLINE_API_KEY` (~1.5 GB) |
-| KNMI hourly weather (`T`, `Q`, `FH`), station 330 Hoek van Holland | none | Temperature, radiation, wind | CC BY 4.0 (KNMI open data) | `fetch_weather` (KNMI hourly API); falls back to the committed 2018–2022 file for station 330 |
+| KNMI hourly weather (`T`, `Q`, `FH`), station 330 Hoek van Holland | none | Temperature, radiation, wind | CC BY 4.0 (KNMI open data) | `fetch_weather` (KNMI hourly API); falls back to the committed 2018–2022 file for station 330, but only for weather windows inside 2018–2022 |
 | CBS postcode-4 areas with statistics, PDOK | none | `gis.ipynb` UHI-against-income analysis | CC BY 4.0 (CBS) | `fetch_cbs_postcode4` |
 | CBS wijken en buurten 2025, PDOK | none | Dashboard neighbourhood map | CC BY 4.0 (CBS) | `fetch_cbs_buurten` |
 | Model parameters and schedules | none | All parameters in [Parameter tables](#parameter-tables-and-their-sources) and `parameters.toml` | GPL-3.0-or-later (this repository) | Committed in `data/input/parameters/` |
@@ -297,7 +302,9 @@ table.
 - **UHI.** A building without raster cells within 30 m gets a fixed 1.0 °C, and the output does not
   mark which buildings got it. `uhi_scale` is 1.0 in every scenario, so future UHI change is not
   modelled. The kernel uses calendar days, not the paper's 08:00 window.
-- **Weather.** One coastal station (Hoek van Holland) for the whole city, and five years.
+- **Weather.** One coastal station (Hoek van Holland, 330) for the whole city, and five years.
+  Voorschoten (215) is nearer the city centre (about 11 km against 16 km) and has complete
+  temperature and radiation for 2021–2025; the model keeps 330 as the thesis did.
   Scenario climate is a seasonal step on those years, so heatwaves do not get longer or more
   frequent.
 - **Peaks.** `P_cooling_peak_*` sums each building's own peak. That sizes equipment; it is not the
@@ -309,13 +316,15 @@ table.
 
 - Arvidsson, R., et al. (2020). A crustal scarcity indicator for long-term global elemental resource assessment in LCA. *Int. J. Life Cycle Assess.* [10.1007/s11367-020-01781-1](https://doi.org/10.1007/s11367-020-01781-1)
 - Attema, J., et al. (2014). *KNMI'14: Climate change scenarios for the 21st century, a Netherlands perspective.* KNMI.
-- CBS (2022). StatLine: Warmtepompen; aantallen, thermisch vermogen en energiestromen.
+- CBS (2022b). Cited in thesis §3.2.3.1 for heat pumps in utility buildings; source not traced.
+- CBS (2022c). StatLine: Warmtepompen; aantallen, thermisch vermogen en energiestromen.
 - Dittmann, F., Rivière, P., and Stabat, P. (2016). *Heat Roadmap Europe: Space cooling technology in Europe.* Centre for Energy efficient Systems.
 - Electricity Maps (2026). *Electricity Grid Review 2025: The Netherlands.* <https://www.electricitymaps.com/grid-in-review-2025/the-netherlands>
 - Habib, M., van Esch, M., van Ham, M., and Timmermans, W. (2025). *High-resolution datasets for heat vulnerability assessment in high-density urban areas of the Netherlands*, v1. 4TU.ResearchData. [10.4121/0159bc0e-3ab9-42b6-8b12-ad3b2294face.v1](https://doi.org/10.4121/0159bc0e-3ab9-42b6-8b12-ad3b2294face.v1)
 - Hammingh, P., et al. (2021). *Klimaat- en Energieverkenning 2021.* PBL.
 - Hodnebrog, Ø., et al. (2020). Updated global warming potentials and radiative efficiencies of halocarbons. *Rev. Geophys.* [10.1029/2019RG000691](https://doi.org/10.1029/2019RG000691)
-- Itard, L. (2015). *Energy balance model.* Unpublished course material, TU Delft.
+- Huijbregts, M. A. J., et al. (2017). ReCiPe2016: a harmonised life cycle impact assessment method at midpoint and endpoint level. *Int. J. Life Cycle Assess.* [10.1007/s11367-016-1246-y](https://doi.org/10.1007/s11367-016-1246-y)
+- Itard, L. (2015). *Energy balance model.* Unpublished Excel model.
 - Klok, E. J., Schaminée, S., Duyzer, J., and Steeneveld, G. J. (2012). *De stedelijke hitte-eilanden van Nederland in kaart gebracht met satellietbeelden.* TNO.
 - Manders, T., and Kool, C. (2015). *Nederland in 2030 en 2050: twee referentiescenario's.* PBL.
 - den Ouden, B., et al. (2020). *Klimaatneutrale energiescenario's 2050.* Berenschot.
@@ -327,3 +336,5 @@ table.
 - Theeuwes, N. E., Steeneveld, G.-J., Ronda, R. J., and Holtslag, A. A. M. (2017). A diagnostic equation for the daily maximum urban heat island effect for cities in northwestern Europe. *Int. J. Climatol.* 37:443–454. [10.1002/joc.4717](https://doi.org/10.1002/joc.4717)
 - van Bueren, E., van Bohemen, H., Itard, L., and Visscher, H. (eds.) (2012). *Sustainable Urban Environments.* Springer. [10.1007/978-94-007-1294-2](https://doi.org/10.1007/978-94-007-1294-2)
 - van der Niet, S., and Bruinsma, M. (2022). *Ketenemissies elektriciteit.* CE Delft.
+- van Oers, L., Koning, A., Guinée, J. B., and Huppes, G. (2002). *Abiotic resource depletion in LCA.* Rijkswaterstaat.
+- van Oers, L., and Guinée, J. (2016). The abiotic depletion potential: background, updates, and future. *Resources* 5(1):16. [10.3390/resources5010016](https://doi.org/10.3390/resources5010016)
