@@ -7,7 +7,7 @@ Read the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities as [SECUR
 ## Development
 
 Follow the [development guide](../docs/development.md) for setup, checks and hooks.
-`just check` runs lint, formatting, tests and the dashboard build. `just types` runs the type checker.
+`just check` runs lint, formatting, type checks, tests, the Snakemake dry run and the dashboard build.
 A behaviour change needs a test; a bug fix needs a test that fails before the fix.
 Use Ruff for Python and Biome for TypeScript. `just fmt` applies their fixes.
 

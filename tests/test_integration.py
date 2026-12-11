@@ -338,4 +338,7 @@ def test_full_pipeline_sq_bag_with_synthetic_labels(monkeypatch: pytest.MonkeyPa
     # Cycle through labels in sorted BAG-id order without reading any EP-Online data.
     buildings["energy_label_int"] = np.arange(len(buildings)) % 12 + 1
     totals = _run_sq_total_cooling_demand(monkeypatch, buildings)
+    # `just smoke` runs this test with -s, so a contributor sees the model's result.
+    lines = [f"  {end_use:<12}{kwh / 1e6:8.2f} GWh/yr" for end_use, kwh in [*totals.items(), ("total", totals.sum())]]
+    print(f"\nSQ cooling demand, {len(buildings):,}-building fixture, synthetic labels:", *lines, sep="\n")  # noqa: T201
     _assert_end_uses_within_tolerance(totals, REFERENCE_BAG_SYNTHETIC_LABELS_KWH)

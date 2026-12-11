@@ -16,7 +16,7 @@ cooling demand, and stacked bars split life-cycle climate emissions by stage.
 
 ```bash
 cd dashboard
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev          # http://localhost:5183
 pnpm check        # typecheck + lint + coverage + build
 pnpm test         # unit tests (data transforms)
@@ -47,7 +47,7 @@ repository root (which also fetches neighbourhood boundaries from CBS, Statistic
 uv run snakemake --cores 4 dashboard_data
 ```
 
-Or run the scripts directly from `dashboard/` in the repo's Python environment:
+Or run the scripts from `dashboard/`. `pnpm data` runs them through `uv`, so no virtualenv needs to be active:
 
 ```bash
 cd dashboard

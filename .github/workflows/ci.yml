@@ -63,7 +63,7 @@ jobs:
           flags: python
 
       - name: Validate Snakemake workflow (dry-run)
-        run: uv run --locked --with snakemake snakemake --dry-run --forceall
+        run: uv run --locked snakemake --dry-run --forceall
 
       - name: Type check (ty)
         run: uv run --locked ty check
