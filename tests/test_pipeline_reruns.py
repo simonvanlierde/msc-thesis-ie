@@ -44,7 +44,6 @@ def workflow(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
         "config",
         "cdm",
         "scripts",
-        "docs",
         "data/input/parameters",
         "main.ipynb",
         "gis.ipynb",
@@ -88,6 +87,8 @@ def workflow(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
         ),
         ("cdm/thermodynamic.py", {"thermodynamic_model", "lca", "scenario_overview_figure", "all"}),
         ("cdm/geometric.py", MODEL_JOBS),
+        # No rule in `all` imports the sensitivity plots, so editing them schedules no model job.
+        ("cdm/figures_sensitivity.py", set()),
         (
             "data/input/parameters/raw_weather_data_2018_2022_HvH.csv",
             {"fetch_weather", "thermodynamic_model", "lca", "scenario_overview_figure", "all"},

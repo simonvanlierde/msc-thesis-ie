@@ -60,7 +60,9 @@ adapters out of the entry point shortens that file but increases the total glue.
 The candidate therefore fails the simplification criterion.
 
 `MODEL_SRC` in the Snakefile already discovers every `cdm/*.py` source file with
-a glob. There is no hand-maintained module list to replace. Hamilton's function
+a glob. There is no hand-maintained module list to replace. (Since December 2026 each rule
+derives its list from its script's imports with `scripts/local_imports.py`, which is still not
+hand-maintained.) Hamilton's function
 graph describes node dependencies, not every source file imported by nested
 helpers. Its [cache documentation](https://hamilton.apache.org/concepts/caching/)
 explicitly excludes nested calls from code versioning. The outer Snakemake rule
