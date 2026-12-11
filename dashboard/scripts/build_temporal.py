@@ -147,7 +147,6 @@ def main(
         ts = create_time_series(
             gp,
             raw,
-            "data/input/parameters/multidirectional_solar_radiation_fractions.csv",
             "data/input/parameters/presence_load_factors.csv",
         )
         n_hours = len(ts["T_outdoor_C"])

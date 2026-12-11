@@ -25,6 +25,16 @@ uhi_day_fraction = 0.25
 # (e.g. a GeoPackage prepared before the per-building UHI join). Should not fire for a
 # stock built with the current pipeline; see cdm/parameters.py.
 uhi_fallback_C = 1.0
+# Ground reflectance for the ground-reflected irradiance on facades. 0.2 is the customary default
+# for mixed ground without snow (pvlib's default; Duffie and Beckman, Solar Engineering of
+# Thermal Processes). Fresh snow would be 0.7, but snow cover is rare and irrelevant for cooling.
+ground_albedo = 0.2
+# Share of the unobstructed facade irradiance that reaches the windows, for the overshading by
+# neighbouring buildings and trees. SAP 2012 (Building Research Establishment, version 9.92,
+# Table 6d), summer solar access factor for "more than average" overshading (60-80% of the sky
+# blocked), chosen here for the dense street canyons of The Hague. Range: 0.5 (heavy, >80%
+# blocked) to 0.9 (average or unknown, 20-60%). See docs/decisions/solar-facade-irradiance.md.
+solar_shading_factor = 0.7
 
 [units]
 weather_data_start_year = "yr"
@@ -33,6 +43,8 @@ weather_station = "-"
 uhi_scale = "-"
 uhi_day_fraction = "-"
 uhi_fallback_C = "deg C"
+ground_albedo = "-"
+solar_shading_factor = "-"
 delta_T_winter_C = "°C"
 delta_T_spring_C = "°C"
 delta_T_summer_C = "°C"

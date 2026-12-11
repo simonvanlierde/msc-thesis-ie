@@ -1,19 +1,11 @@
 """End-to-end wiring: per-building UHImax x hourly fraction reaches the heat balance."""
 
-from typing import TYPE_CHECKING
-
 import numpy as np
 import pandas as pd
 
 from cdm.parameters import add_derived_parameters_to_buildings
 from cdm.thermodynamic import calc_cooling_demand_metrics_for_chunk
 from cdm.time_series import create_time_series
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-# The eight window/facade compass directions, in the order create_time_series expects.
-DIRECTIONS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 
 PRESENCE_LOAD_FACTORS_PATH = "data/input/parameters/presence_load_factors.csv"
 
@@ -35,14 +27,7 @@ def _raw_weather() -> pd.DataFrame:
     )
 
 
-def _write_solar_fractions(tmp_path: Path) -> str:
-    """A one-day multidirectional solar radiation fractions file matching the raw weather fixture's length."""
-    path = tmp_path / "fractions.csv"
-    pd.DataFrame({direction: [0.1] * 24 for direction in DIRECTIONS}).to_csv(path, index=False)
-    return str(path)
-
-
-def test_create_time_series_emits_fraction_not_uplift(tmp_path: Path, global_parameters: dict) -> None:
+def test_create_time_series_emits_fraction_not_uplift(global_parameters: dict) -> None:
     """T_outdoor_C no longer contains any UHI term; UHI_fraction is exported instead."""
     weather = _raw_weather()
     params = {
@@ -55,9 +40,7 @@ def test_create_time_series_emits_fraction_not_uplift(tmp_path: Path, global_par
         "delta_P_solar_summer": 0.0,
         "delta_P_solar_RoY": 0.0,
     }
-    solar_fractions_path = _write_solar_fractions(tmp_path)
-
-    ts = create_time_series(params, weather, solar_fractions_path, PRESENCE_LOAD_FACTORS_PATH)
+    ts = create_time_series(params, weather, PRESENCE_LOAD_FACTORS_PATH)
 
     assert "UHI_fraction" in ts
     assert float(np.max(ts["UHI_fraction"])) <= 1.0

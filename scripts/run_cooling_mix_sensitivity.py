@@ -77,7 +77,6 @@ def main() -> None:
     parser.add_argument("--scenario", choices=SCENARIOS, default="SQ")
     parser.add_argument("--buildings", required=True)
     parser.add_argument("--buildings-layer", required=True)
-    parser.add_argument("--solar-fractions", required=True)
     parser.add_argument("--presence-load-factors", required=True)
     parser.add_argument("--weather-csv", required=True)
     parser.add_argument("--output", required=True)
@@ -95,7 +94,6 @@ def main() -> None:
         "global_parameters": parameters["global"],
         "energy_class_parameters": parameters["energy_class"],
         "cooling_technology_parameters": parameters["cooling_technology"],
-        "multi_directional_solar_radiation_fractions_path": args.solar_fractions,
         "presence_load_factors_path": args.presence_load_factors,
     }
     table = build_elasticities_table(

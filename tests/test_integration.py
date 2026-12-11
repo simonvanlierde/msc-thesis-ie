@@ -60,13 +60,16 @@ REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-onl
 # Golden references: total annual cooling energy demand (kWh) under SQ, captured from
 # the pipeline. A refactor should not move either by more than TOLERANCE.
 # The synthetic stock carries no UHI_max_C, so it takes the citywide uhi_fallback_C = 1 K. The BAG fixture
-# carries the raster-sampled Habib UHI_max_C. The real-stock reference predates the per-building UHI.
+# carries the raster-sampled Habib UHI_max_C. The real-stock reference predates the per-building UHI
+# and the facade solar gain.
 # Synthetic stock updated for the presence schedule on the local clock (residential +1.2%, office +0.3%).
 # Office goldens re-pinned for SQ office density 0.07 -> 0.067 people/m2 (office -1.3%).
 # Both stocks re-pinned for the heat balance as one float32 matrix product (every end use within 2.1e-8).
-REFERENCE_SYNTHETIC_KWH = {"office": 33_521_106.40, "residential": 42_639_322.61}
+# Both stocks re-pinned for the solar gain on vertical facades with the 0.7 shading factor
+# (synthetic: residential +100%, office +42%; BAG fixture: residential +187%, office +20%).
+REFERENCE_SYNTHETIC_KWH = {"office": 47_623_301.54, "residential": 85_201_876.77}
 REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 12_289_401.45
-REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_624_045.01, "residential": 6_289_879.14}
+REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 7_954_194.92, "residential": 18_051_480.87}
 
 # Skip cleanly if the real parameter / weather inputs are not checked out.
 REQUIRED_INPUTS = [
@@ -74,7 +77,6 @@ REQUIRED_INPUTS = [
     PARAMETER_DIR / "parameters_building_type.csv",
     PARAMETER_DIR / "parameters_energy_class.csv",
     PARAMETER_DIR / "parameters_cooling_technology.csv",
-    PARAMETER_DIR / "multidirectional_solar_radiation_fractions.csv",
     PARAMETER_DIR / "presence_load_factors.csv",
     PARAMETER_DIR / "raw_weather_data_2018_2022_HvH.csv",
 ]
@@ -142,9 +144,6 @@ def _load_sq_inputs(monkeypatch: pytest.MonkeyPatch) -> dict:
             SCENARIO,
         ),
         "raw_weather_data": raw_weather_data,
-        "multi_directional_solar_radiation_fractions_path": str(
-            PARAMETER_DIR / "multidirectional_solar_radiation_fractions.csv",
-        ),
         "presence_load_factors_path": str(PARAMETER_DIR / "presence_load_factors.csv"),
     }
 
@@ -160,7 +159,6 @@ def _run_sq_total_cooling_demand(monkeypatch: pytest.MonkeyPatch, buildings: pd.
         inputs["building_type_parameters"],
         inputs["energy_class_parameters"],
         inputs["cooling_technology_parameters"],
-        inputs["multi_directional_solar_radiation_fractions_path"],
         inputs["presence_load_factors_path"],
     )
     return result.groupby("end_use")["E_cooling_kWh"].sum()
@@ -212,7 +210,6 @@ def test_hoisted_demand_stage_matches_monolithic_run(monkeypatch: pytest.MonkeyP
         inputs["building_type_parameters"],
         inputs["energy_class_parameters"],
         inputs["cooling_technology_parameters"],
-        inputs["multi_directional_solar_radiation_fractions_path"],
         inputs["presence_load_factors_path"],
     )
 
@@ -222,7 +219,6 @@ def test_hoisted_demand_stage_matches_monolithic_run(monkeypatch: pytest.MonkeyP
         inputs["global_parameters"],
         inputs["building_type_parameters"],
         inputs["energy_class_parameters"],
-        inputs["multi_directional_solar_radiation_fractions_path"],
         inputs["presence_load_factors_path"],
     )
     split, split_summary = run_impact_stage(
@@ -255,7 +251,6 @@ def test_hourly_summary_matches_building_array_aggregation(monkeypatch: pytest.M
     time_series = create_time_series(
         parameters,
         inputs["raw_weather_data"],
-        inputs["multi_directional_solar_radiation_fractions_path"],
         inputs["presence_load_factors_path"],
     )
     monkeypatch.setattr("cdm.thermodynamic.MAX_CHUNK_CELLS", 2 * len(time_series["date"]))
@@ -315,7 +310,6 @@ def test_sa_intensities_equal_paper_numbers_intensities(monkeypatch: pytest.Monk
         inputs["building_type_parameters"],
         inputs["energy_class_parameters"],
         inputs["cooling_technology_parameters"],
-        inputs["multi_directional_solar_radiation_fractions_path"],
         inputs["presence_load_factors_path"],
     )
     # The per-scenario CSV that paper_numbers.py reads is this aggregate.
@@ -345,7 +339,6 @@ def test_coincident_peak_is_at_most_the_sum_of_building_peaks(monkeypatch: pytes
     time_series = create_time_series(
         parameters,
         inputs["raw_weather_data"],
-        inputs["multi_directional_solar_radiation_fractions_path"],
         inputs["presence_load_factors_path"],
     )
     scalar, hourly = summarize_hourly_flows(stock, time_series, parameters)

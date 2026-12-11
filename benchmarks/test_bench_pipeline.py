@@ -54,7 +54,6 @@ def test_create_time_series(benchmark: BenchmarkFixture, inputs: dict) -> None:
         create_time_series,
         inputs["global_parameters"],
         inputs["raw_weather_data"],
-        inputs["solar_fractions_path"],
         inputs["presence_load_factors_path"],
     )
     assert len(result["UHI_fraction"]) == 8760

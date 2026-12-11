@@ -24,7 +24,7 @@ import requests  # noqa: E402
 from shapely.geometry import Point  # noqa: E402
 
 from cdm.parameters import add_parameters_to_buildings  # noqa: E402
-from cdm.readers import PRESENCE_LOAD_FACTORS_CSV, SOLAR_FRACTIONS_CSV, load_parameters  # noqa: E402
+from cdm.readers import PRESENCE_LOAD_FACTORS_CSV, load_parameters  # noqa: E402
 from cdm.sensitivity_analysis import run_impact_stage  # noqa: E402
 from cdm.thermodynamic import calc_cooling_demand_metrics_for_df  # noqa: E402
 from cdm.time_series import create_time_series, get_raw_weather_data  # noqa: E402
@@ -62,7 +62,6 @@ def inputs() -> dict:
         "energy_class_parameters": parameters["energy_class"],
         "cooling_technology_parameters": parameters["cooling_technology"],
         "raw_weather_data": raw_weather_data,
-        "solar_fractions_path": str(SOLAR_FRACTIONS_CSV),
         "presence_load_factors_path": str(PRESENCE_LOAD_FACTORS_CSV),
     }
 
@@ -106,7 +105,6 @@ def time_series(inputs: dict) -> dict[str, np.ndarray]:
     return create_time_series(
         inputs["global_parameters"],
         inputs["raw_weather_data"],
-        inputs["solar_fractions_path"],
         inputs["presence_load_factors_path"],
     )
 

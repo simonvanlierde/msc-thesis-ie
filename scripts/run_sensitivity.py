@@ -109,7 +109,6 @@ def build_static_parameters(
     buildings: pd.DataFrame,
     raw_weather_data: pd.DataFrame,
     params: dict,
-    solar: str,
     presence: str,
     *,
     workers: int | None = None,
@@ -122,7 +121,6 @@ def build_static_parameters(
         "building_type_parameters": params["building_type"],
         "energy_class_parameters": params["energy_class"],
         "cooling_technology_parameters": params["cooling_technology"],
-        "multi_directional_solar_radiation_fractions_path": solar,
         "presence_load_factors_path": presence,
         "workers": workers,
     }
@@ -175,7 +173,6 @@ def main() -> None:
     parser.add_argument("--scenario", choices=SCENARIOS, default="SQ")
     parser.add_argument("--buildings", required=True)
     parser.add_argument("--buildings-layer", required=True)
-    parser.add_argument("--solar-fractions", required=True)
     parser.add_argument("--presence-load-factors", required=True)
     parser.add_argument("--weather-csv", required=True)
     parser.add_argument("--image-dir", required=True, help="Directory for the SA figures; declared as a rule output.")
@@ -215,7 +212,6 @@ def main() -> None:
         buildings,
         raw_weather_data,
         params,
-        args.solar_fractions,
         args.presence_load_factors,
         workers=workers,
     )

@@ -92,7 +92,6 @@ def main() -> int:
     parser.add_argument("--scenario", choices=SCENARIOS, default="SQ")
     parser.add_argument("--buildings", type=Path, required=True)
     parser.add_argument("--buildings-layer", required=True)
-    parser.add_argument("--solar-fractions", required=True)
     parser.add_argument("--presence-load-factors", required=True)
     parser.add_argument("--weather-csv", type=Path, required=True)
     parser.add_argument("--trajectories", type=int, default=16, help="Random Morris trajectories (default: 16).")
@@ -109,7 +108,6 @@ def main() -> int:
     inputs = (
         args.buildings,
         args.weather_csv,
-        Path(args.solar_fractions),
         Path(args.presence_load_factors),
         PARAMETERS_TOML,
         *PARAMETER_TABLES.values(),
@@ -126,7 +124,6 @@ def main() -> int:
             buildings,
             pd.read_csv(args.weather_csv, parse_dates=["date"]),
             load_parameters(args.scenario),
-            args.solar_fractions,
             args.presence_load_factors,
             workers=args.workers,
         )
