@@ -18,7 +18,9 @@ test("all plotted data has a table that follows the selected quantity", async ({
   await mountDetailViews(page);
   const profiles = page.locator("#when");
   const caption = profiles.locator("figcaption").filter({ hasText: COOLING_WEEK });
-  await expect(profiles.locator(".lede")).toContainText("a stratified sample of buildings");
+  await expect(profiles.locator("details", { hasText: "About these numbers" })).toContainText(
+    "a stratified sample of buildings",
+  );
   await expect(caption).toBeVisible();
   await expect(
     profiles.getByRole("img", {
@@ -26,11 +28,12 @@ test("all plotted data has a table that follows the selected quantity", async ({
     }),
   ).toBeVisible();
   await expect(page.locator("#map table tbody tr")).toHaveCount(buurten.features.length);
-  const hourly = page.locator("#when details").filter({ hasText: "Data table: hourly" });
+  const tables = page.locator("#when details").filter({ hasText: "Data tables" });
+  const hourly = tables.locator(".table-scroll").filter({ hasText: "by hour" });
   await expect(hourly.locator("tbody tr")).toHaveCount(
     temporal.by_scenario["2050_M"].heatwave.dates.length,
   );
-  await hourly.locator("summary").click();
+  await tables.locator("summary").click();
   const firstValue = hourly
     .locator("tbody tr")
     .first()

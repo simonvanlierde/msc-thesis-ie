@@ -22,8 +22,7 @@ export function Fork({ scenario, onChange }: Props) {
     <Act id="fork" variant="fork" labelledBy="fork-h">
       <h2 id="fork-h">Choose the path to 2050</h2>
       <p className="lede">
-        Cooling emissions vary 12-fold across these three scenarios. Choose one to update the charts
-        and map.
+        Cooling emissions vary 12-fold across these three paths: possible futures, not forecasts.
       </p>
 
       <fieldset className="fork">
@@ -72,11 +71,7 @@ export function Fork({ scenario, onChange }: Props) {
         </div>
       </fieldset>
 
-      <p className="scope-note">
-        These scenarios illustrate possible futures. Grid intensity is grams of CO₂-equivalent per
-        kWh of electricity. Global warming potential (GWP) compares a refrigerant's warming effect
-        with that of CO₂.
-      </p>
+      <p className="scope-note">GWP: a refrigerant's warming effect relative to CO₂.</p>
     </Act>
   );
 }

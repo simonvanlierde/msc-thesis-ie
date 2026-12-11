@@ -1,4 +1,5 @@
-import { num, pct } from "../lib/format";
+import { pct } from "../lib/format";
+import { THESIS_URL } from "../lib/links";
 import type { ScenariosData } from "../lib/types";
 import { Act } from "./Act";
 
@@ -55,17 +56,17 @@ function buildSteps(d: ScenariosData): Step[] {
   ];
 }
 
-/** The model chain from indoor heat to climate impact: six numbered steps ending in
- *  the baseline emissions total. */
+/** The model chain from indoor heat to climate impact: six numbered steps. The baseline
+ *  emissions total they end in is the hero's tile, so it is not repeated here. */
 export function HowItWorks({ data }: { data: ScenariosData }) {
   const steps = buildSteps(data);
-  const ghgTotal = data.scenarios.SQ.totals.GHG_emissions_total_kgCO2eq;
   return (
-    <Act id="model" variant="near" labelledBy="model-h">
-      <h2 id="model-h">From heat to impact, in six steps</h2>
+    <Act id="model" variant="detail" labelledBy="model-h">
+      <h2 id="model-h">How the model works</h2>
       <p className="lede">
         Every number on this page comes from one hourly calculation across ~64,000 buildings in The
-        Hague.
+        Hague. Full equations, validation and sensitivity analyses are in chapter 3 of the{" "}
+        <a href={THESIS_URL}>2024 thesis</a>.
       </p>
 
       <ol className="chain">
@@ -85,16 +86,6 @@ export function HowItWorks({ data }: { data: ScenariosData }) {
           </li>
         ))}
       </ol>
-
-      <p className="chain__result">
-        <strong>{num(ghgTotal / 1e6, 1)} kt CO₂-eq a year</strong>
-        today's life-cycle cooling emissions, the baseline for every chart below
-      </p>
-
-      <p className="note steps__note">
-        Full equations, validation, and sensitivity analyses: chapter 3 of the 2024 thesis (link in
-        the footer).
-      </p>
     </Act>
   );
 }

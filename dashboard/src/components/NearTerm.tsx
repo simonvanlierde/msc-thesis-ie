@@ -53,9 +53,6 @@ export function NearTerm({ data }: Props) {
               {delta(sq.GHG_emissions_total_kgCO2eq, y30.GHG_emissions_total_kgCO2eq)}
             </span>
           </div>
-          <div className="delta__note">
-            Grid emissions drop from 262 to 159 g CO₂-eq/kWh while cooling demand holds steady.
-          </div>
         </div>
       </div>
     </Act>

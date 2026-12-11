@@ -80,12 +80,14 @@ function CountUp({ value, digits, run }: { value: number; digits: number; run: b
 }
 
 /** Act 4 — the payoff. For the three metrics that diverge, the whole fan of futures on
- *  one axis with the chosen path lit in accent blue; today and 2030 sit as faint references.
+ *  one axis with the chosen path lit in accent blue; today sits as a faint reference. 2030
+ *  has its own act above, so its bars are left out here unless it is the chosen path.
  *  Length carries the story ("nearly doubles" / "a tenth of today"); the section's warm/cool
  *  tint commits to the chosen path. A sticky switcher keeps the choice in reach while the
  *  bars are on screen. */
 export function Payoff({ data, scenario, onChange, palette }: Props) {
   const order = data.meta.scenario_order;
+  const bars = order.filter((k) => k !== "2030" || k === scenario); // unless a link chose 2030
   const [chartsRef, grow] = useInView<HTMLDivElement>();
 
   return (
@@ -101,7 +103,7 @@ export function Payoff({ data, scenario, onChange, palette }: Props) {
           <PayoffBars
             key={m.id}
             metric={m}
-            order={order}
+            order={bars}
             data={data}
             active={scenario}
             grow={grow}

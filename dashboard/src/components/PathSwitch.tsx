@@ -24,6 +24,7 @@ export function PathSwitch({
 }: Props) {
   // With Today/2030 in the row the futures need their year ("2050 Low"); in a pure
   // 2050 group the label already says so and the short form keeps the pill compact.
+  // On a phone the year drops even in a mixed row, so the five pills fit one line.
   const mixed = keys.some((k) => SCENARIO_META[k].kind !== "future");
   return (
     <div className="payoff__switch">
@@ -39,7 +40,10 @@ export function PathSwitch({
               checked={scenario === k}
               onChange={() => onChange(k)}
             />
-            {mixed ? scenarioLabel(k) : SCENARIO_META[k].short}
+            {mixed && SCENARIO_META[k].kind === "future" && (
+              <span className="payoff__pill-year">2050 </span>
+            )}
+            {SCENARIO_META[k].short}
           </label>
         ))}
       </fieldset>

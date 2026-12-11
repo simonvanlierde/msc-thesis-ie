@@ -132,9 +132,7 @@ def build(src_dir: Path) -> dict:
 # data and the model parameters, so a text that no longer matches the data fails the check.
 README = REPO / "README.md"
 COMPONENTS = REPO / "dashboard" / "src" / "components"
-HERO, HOW, FORK, NEAR, LCA, CODA = (
-    COMPONENTS / f"{n}.tsx" for n in ("TodayHero", "HowItWorks", "Fork", "NearTerm", "LcaView", "Coda")
-)
+HERO, HOW, FORK, LCA, CODA = (COMPONENTS / f"{n}.tsx" for n in ("TodayHero", "HowItWorks", "Fork", "LcaView", "Coda"))
 META = REPO / "dashboard" / "src" / "lib" / "scenarioMeta.ts"
 
 # From CSV columns scenarios.json does not carry: a build checks them against the SQ result CSV,
@@ -256,9 +254,8 @@ def page_figures(data: dict, params_dir: Path) -> list[tuple[Place, str]]:
         (HOW, f"{'six' if len(seer) == 6 else len(seer)} active cooling technologies"),
         (HOW, f'fig: "{base["peak_cooling_percentile_cap"]:g}%"'),
         (HOW, f"cover {base['peak_cooling_percentile_cap']:g}% of cooling hours"),
-        # Fork.tsx, NearTerm.tsx, LcaView.tsx, Coda.tsx
+        # Fork.tsx, LcaView.tsx, Coda.tsx (NearTerm.tsx shows the 2030 blurb from scenarioMeta.ts)
         (FORK, f"Cooling emissions vary {round(fold)}-fold"),
-        (NEAR, grid_change),
         (LCA, depletion_phrase),
         (CODA, f"comfort set at {by_scen['2050_L']['T_thresh_C']:g} °C"),
         (CODA, f"still starts at {by_scen['2050_M']['T_thresh_C']:g} °C"),
@@ -266,10 +263,6 @@ def page_figures(data: dict, params_dir: Path) -> list[tuple[Place, str]]:
         # scenarioMeta.ts, each phrase inside its own scenario's block
         ((META, "2030"), f"Summers average {warming('2030')} °C warmer"),
         ((META, "2030"), grid_change),
-        (
-            (META, "2030"),
-            f"total emissions drop {_pct(-change('2030', ghg))}%, to {scen['2030']['totals'][ghg] / 1e6:.1f} kt",
-        ),
         (
             (META, "2050_L"),
             f"Citywide demand falls {_pct(-change('2050_L', demand))}% and emissions fall {_pct(-change('2050_L', ghg))}%",

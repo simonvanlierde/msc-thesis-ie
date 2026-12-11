@@ -19,6 +19,7 @@ import { RetryButton, RetryNote } from "./components/RetryNote";
 import { TodayHero, Wordmark } from "./components/TodayHero";
 import { ViewBoundary } from "./components/ViewBoundary";
 import { loadBuurten, loadScenarios, loadTemporal } from "./lib/data";
+import { REPO_URL, THESIS_URL } from "./lib/links";
 import { getPalette, type Palette } from "./lib/palette";
 import { scenarioLabel } from "./lib/scenarioMeta";
 import { parseScenarioParam, withScenarioParam } from "./lib/scenarioParam";
@@ -81,9 +82,6 @@ function useDataset<T>(load: () => Promise<T>): Dataset<T> {
   const retry = useCallback(() => setAttempt((a) => a + 1), []);
   return { ...state, retry };
 }
-
-const THESIS_URL = "https://repository.tudelft.nl/record/uuid:32222863-536f-464a-b8c6-6c2283a7249a";
-const REPO_URL = "https://github.com/simonvanlierde/msc-thesis-ie";
 
 /** The page-wide failure: the title, what went wrong, one action, and the way to the
  *  thesis and code, which do not depend on this page. */
@@ -153,6 +151,7 @@ const NAV = [
   { id: "fork", label: "2050" },
   { id: "payoff", label: "Impact" },
   { id: "detail", label: "Detail" },
+  { id: "model", label: "Model" },
 ];
 const NAV_IDS = NAV.map((n) => n.id);
 
@@ -282,7 +281,8 @@ export function App() {
               onClick={toggleTheme}
               aria-label={mode === "dark" ? "Switch to light theme" : "Switch to dark theme"}
             >
-              {mode === "dark" ? "☀ Light" : "☾ Dark"}
+              <span aria-hidden="true">{mode === "dark" ? "☀" : "☾"}</span>
+              <span className="iconbtn__label">{mode === "dark" ? " Light" : " Dark"}</span>
             </button>
           </div>
         </div>
@@ -332,7 +332,6 @@ export function App() {
             }
           >
             <TodayHero data={data} />
-            <HowItWorks data={data} />
             <NearTerm data={data} />
             <Fork scenario={scenario} onChange={chooseScenario} />
             <Payoff data={data} scenario={scenario} onChange={chooseScenario} palette={palette} />
@@ -369,7 +368,11 @@ export function App() {
               </LazyView>
             </Act>
 
-            <Coda data={data} scenario={scenario} />
+            {/* The method sits after the story: the phone reader reaches the 2050 choice first,
+                the researcher finds the model chain before the close. */}
+            <HowItWorks data={data} />
+
+            <Coda scenario={scenario} />
 
             <footer className="colophon wrap">
               <p>
