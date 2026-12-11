@@ -266,7 +266,9 @@ export function MapView({ buurten, failed, retrying, scenario, palette, onRetry 
       <h3 id="map-h" tabIndex={-1}>
         Where cooling is needed <span className="h-scenario">· {scenarioLabel(scenario)}</span>
       </h3>
-      <p className="lede">Cooling demand across The Hague's 112 neighbourhoods.</p>
+      <p className="lede">
+        Cooling demand across The Hague's {buurten && `${buurten.features.length} `}neighbourhoods.
+      </p>
 
       <div className="viewctl viewctl--map">
         <Segmented

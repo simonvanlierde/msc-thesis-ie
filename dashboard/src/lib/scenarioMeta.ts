@@ -55,8 +55,7 @@ export const SCENARIO_META: Record<ScenarioKey, ScenarioMeta> = {
     kind: "future",
     short: "Low",
     tagline: "Adaptive comfort and clean grid",
-    blurb:
-      "Home cooling demand rises. Citywide demand falls 7% and emissions fall to a seventh of today's.",
+    blurb: "Home cooling demand rises. Citywide demand falls 7% and emissions fall 86%.",
     assumptions: {
       warming: "+0.6 °C summer (KNMI low)",
       comfort: "Cools at 26 °C",
