@@ -81,7 +81,6 @@ a {
 /* Display face, used with restraint: the wordmark, section titles and the headline.
    Nothing else — and never a figure. A serif on a hero number reads as decoration, so the
    stat-tile values wear the body sans like every other number on the page. */
-.masthead h1,
 section > h2,
 .hero__headline,
 .wordmark {
@@ -522,6 +521,7 @@ fieldset.segmented > legend {
   color: var(--text-secondary);
   font-size: 0.75rem;
 }
+/* biome-ignore lint/style/noDescendingSpecificity: never matches the same link as .masthead nav a */
 .maplibregl-ctrl-attrib a {
   color: var(--text-secondary);
 }

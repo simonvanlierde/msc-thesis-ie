@@ -25,6 +25,33 @@
       "suspicious": "on"
     }
   },
+  "overrides": [
+    {
+      "includes": ["**/*.css"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "useBaseline": {
+              "level": "warn",
+              "options": {
+                "available": 2024,
+                "allowPropertyValues": { "display": ["contents"] }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["e2e/**", "**/*.test.*"],
+      "linter": {
+        "rules": {
+          "performance": { "useTopLevelRegex": "off", "noAwaitInLoops": "off" },
+          "security": { "noSecrets": "off" }
+        }
+      }
+    }
+  ],
   "assist": {
     "enabled": true,
     "actions": {

@@ -3,8 +3,8 @@ import { useInView } from "../lib/useInView";
 
 interface Props {
   id: string;
-  /** Act variant, drives the cool→warm tint: today | near | fork | payoff | detail. */
-  variant: string;
+  /** Drives the cool→warm tint; each value has an `.act--<variant>` rule in index.css. */
+  variant: "today" | "near" | "fork" | "payoff" | "detail" | "coda";
   /** For the payoff act: the active scenario key, so the tint commits to the chosen path. */
   path?: string;
   labelledBy?: string;
