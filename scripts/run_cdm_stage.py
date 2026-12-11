@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from cdm.aggregation import aggregate_results
-from cdm.constants import PARAMETER_COLUMNS_TO_DROP_AFTER_CALCULATIONS, SCENARIOS
+from cdm.constants import ENERGY_LABEL_LIST_COLUMNS, PARAMETER_COLUMNS_TO_DROP_AFTER_CALCULATIONS, SCENARIOS
 from cdm.environmental import (
     calculate_environmental_impacts_from_cooling_demand,
     calculate_environmental_parameters_for_cooling_technologies,
@@ -77,16 +77,22 @@ def run_cooling_demand(args: argparse.Namespace) -> None:
         workers=args.workers,
     )
 
-    output_path = Path(args.output)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    _drop_array_columns(buildings).to_file(output_path, layer=args.output_layer, driver="GPKG")
+    write_intermediate(buildings, Path(args.output))
+
+
+def write_intermediate(buildings: pd.DataFrame, path: Path) -> None:
+    """Write the cooling-demand stage output as GeoParquet, the only format the lca stage reads."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # The label lists only map labels to energy classes. GeoParquet would keep them as arrays, which the
+    # lca stage then drops with the hourly arrays, so leave them out here; the published file drops them too.
+    _drop_array_columns(buildings).drop(columns=list(ENERGY_LABEL_LIST_COLUMNS)).to_parquet(path, compression="zstd")
 
 
 def run_lca(args: argparse.Namespace) -> None:
     """Run the notebook's environmental-impact and aggregation steps."""
     global_parameters = read_global_parameters(PARAMETERS_TOML, args.scenario)
 
-    buildings = gpd.read_file(args.cooling_demand, layer=args.cooling_demand_layer)
+    buildings = gpd.read_parquet(args.cooling_demand)
     buildings, _impact_summary = calculate_environmental_impacts_from_cooling_demand(
         buildings,
         global_parameters,
@@ -119,8 +125,7 @@ def parse_args() -> argparse.Namespace:
     cooling.add_argument("--solar-fractions", required=True)
     cooling.add_argument("--presence-load-factors", required=True)
     cooling.add_argument("--weather-csv", required=True)
-    cooling.add_argument("--output", required=True)
-    cooling.add_argument("--output-layer", required=True)
+    cooling.add_argument("--output", required=True, help="GeoParquet file the lca stage reads")
     cooling.add_argument(
         "--workers",
         type=int,
@@ -130,8 +135,7 @@ def parse_args() -> argparse.Namespace:
 
     lca = subparsers.add_parser("lca")
     lca.add_argument("--scenario", choices=SCENARIOS, required=True)
-    lca.add_argument("--cooling-demand", required=True)
-    lca.add_argument("--cooling-demand-layer", required=True)
+    lca.add_argument("--cooling-demand", required=True, help="GeoParquet file from the cooling-demand stage")
     lca.add_argument("--geodata-output", required=True)
     lca.add_argument("--geodata-output-layer", required=True)
     lca.add_argument("--csv-output", required=True)

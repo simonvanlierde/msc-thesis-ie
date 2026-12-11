@@ -582,10 +582,9 @@ rule thermodynamic_model:
         script="scripts/run_cdm_stage.py",
         model_src=local_imports("scripts/run_cdm_stage.py"),
     output:
-        cooling_demand=f"{INTERMEDIATE_DIR}/buildings_with_cooling_demand_{{scenario}}_{SUBSET}.gpkg",
+        cooling_demand=f"{INTERMEDIATE_DIR}/buildings_with_cooling_demand_{{scenario}}_{SUBSET}.parquet",
     params:
         buildings_layer=f"BAG_buildings_{SUBSET}",
-        output_layer=lambda wildcards: f"buildings_with_cooling_demand_{wildcards.scenario}_{SUBSET}",
     log:
         f"{LOG_DIR}/thermodynamic_model_{{scenario}}.log",
     benchmark:
@@ -603,15 +602,14 @@ rule thermodynamic_model:
           --solar-fractions {input.solar_fractions} \
           --presence-load-factors {input.presence_load_factors} \
           --weather-csv {input.weather} \
-          --output {output.cooling_demand} \
-          --output-layer {params.output_layer} > {log} 2>&1
+          --output {output.cooling_demand} > {log} 2>&1
         """
 
 
 rule lca:
     input:
         environment="uv.lock",
-        cooling_demand=f"{INTERMEDIATE_DIR}/buildings_with_cooling_demand_{{scenario}}_{SUBSET}.gpkg",
+        cooling_demand=f"{INTERMEDIATE_DIR}/buildings_with_cooling_demand_{{scenario}}_{SUBSET}.parquet",
         parameters=PARAMETERS_TOML,
         script="scripts/run_cdm_stage.py",
         model_src=local_imports("scripts/run_cdm_stage.py"),
@@ -619,7 +617,6 @@ rule lca:
         geodata=f"{RESULTS_GEODATA_DIR}/buildings_with_CDM_results_{{scenario}}_{SUBSET}.gpkg",
         csv=f"{RESULTS_DIR}/CDM_results_{{scenario}}_{SUBSET}.csv",
     params:
-        cooling_demand_layer=lambda wildcards: f"buildings_with_cooling_demand_{wildcards.scenario}_{SUBSET}",
         geodata_output_layer=lambda wildcards: f"buildings_with_CDM_results_{wildcards.scenario}_{SUBSET}",
     log:
         f"{LOG_DIR}/lca_{{scenario}}.log",
@@ -631,7 +628,6 @@ rule lca:
         python -m scripts.run_cdm_stage lca \
           --scenario {wildcards.scenario} \
           --cooling-demand {input.cooling_demand} \
-          --cooling-demand-layer {params.cooling_demand_layer} \
           --geodata-output {output.geodata} \
           --geodata-output-layer {params.geodata_output_layer} \
           --csv-output {output.csv} > {log} 2>&1

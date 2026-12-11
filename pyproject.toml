@@ -37,6 +37,7 @@
     "matplotlib>=3.11.1",
     "numpy>=2.5.3",
     "pandas>=3.0.5",
+    "pyarrow>=23",
     "pyogrio>=0.13.0",
     "requests>=2.34.2",
     "rasterio>=1.5.1",
@@ -57,7 +58,6 @@
 [dependency-groups]
 dataset = [
     "frictionless>=5",
-    "pyarrow>=23",
 ]
   dev = ["pytest>=9.1.1", "pytest-cov>=7.1.0", "pytest-codspeed>=5.0.3", "ruff>=0.16.6", "ty>=0.0.79", "prek>=0.5.5", "nbstripout>=0.9.1"]
 
