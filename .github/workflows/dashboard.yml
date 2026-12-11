@@ -4,8 +4,9 @@ on:
   push:
     branches: [main]
     paths: ["dashboard/**", ".github/workflows/dashboard.yml"]
+  # Every PR runs this workflow, so `quality` always reports and can be a required check;
+  # the changes job skips it when the PR leaves the dashboard alone.
   pull_request:
-    paths: ["dashboard/**", ".github/workflows/dashboard.yml"]
   workflow_dispatch:
 
 permissions:
@@ -20,7 +21,32 @@ defaults:
     working-directory: dashboard
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      dashboard: ${{ steps.filter.outputs.dashboard }}
+    steps:
+      - id: filter
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')
+          if grep -qE '^(dashboard/|\.github/workflows/dashboard\.yml$)' <<<"$files"; then
+            echo "dashboard=true" >>"$GITHUB_OUTPUT"
+          fi
+
   quality:
+    needs: changes
+    # A skipped job counts as passed for a required check.
+    if: github.event_name != 'pull_request' || needs.changes.outputs.dashboard == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -67,7 +93,20 @@ jobs:
       # runner minute for a second checkout and pnpm install.
       # No --with-deps: the runner has Chromium's libraries, and apt would only add
       # fonts the site does not use, from a mirror that can take minutes for them.
+      - id: playwright
+        run: echo "version=$(pnpm exec playwright --version | cut -d" " -f2)" >>"$GITHUB_OUTPUT"
+      - id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
       - run: pnpm exec playwright install chromium
+      - if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.playwright-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
+      # Serves the dist that pnpm check built; see playwright.config.ts.
       - run: pnpm test:e2e
 
   deploy:
