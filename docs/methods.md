@@ -79,8 +79,8 @@ Since `T_sub_C` is below every `T_thresh_C`, the floor always takes heat out of 
 SQ value is the 2018–2022 mean of the KNMI De Bilt soil temperature at 1 m. The model does not
 use the measured shallow soil series: they are taken under grass, and the ground under a slab
 follows the annual mean more than the season. EN ISO 52016-1 and ISO 13370 instead take the
-annual mean plus a seasonal sine wave with a time lag, which would make the ground a few kelvin
-warmer in summer and the floor loss smaller. `T_sub_C` is not one of the inputs the Morris
+annual mean plus a seasonal sine wave with a time lag, which would make the ground warmer than
+the annual mean in summer and the floor loss smaller. `T_sub_C` is not one of the inputs the Morris
 screening varies (`scripts/run_morris_sensitivity.py`).
 
 ### Envelope geometry
