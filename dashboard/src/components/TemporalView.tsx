@@ -246,8 +246,7 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         When cooling is needed <span className="h-scenario">· {rowLabel(scenario)}</span>
       </h3>
       <p className="lede">
-        A typical year uses {temporal.meta.weather_years} weather. The model scales profiles from a
-        stratified sample of buildings to the selected scenario's annual totals.
+        Hourly profiles for a typical year built from {temporal.meta.weather_years} weather.
       </p>
 
       <div className="viewctl">
@@ -258,12 +257,6 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
           value={quantity}
           onChange={setQuantity}
         />
-        <p className="scope-note">
-          Cooling demand measures heat to remove. Electricity use measures what cooling equipment
-          draws. Hourly electricity here is approximate: it scales cooling demand by each building
-          use's annual ratio, so it slightly overstates the peak hours that installed equipment
-          cannot cover.
-        </p>
       </div>
 
       <figure className="figure">
@@ -345,11 +338,22 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         <figcaption>
           The {coolingWeek} · {hwWeek}. {USE_LABEL[peak.use] ?? peak.use} peak: {num(peak.y, 3)} GW
           at {peak.x}.
+          {isElec &&
+            " Hourly electricity is approximate and slightly overstates the peak hours that installed equipment cannot cover."}
         </figcaption>
       </figure>
 
       <details className="datatable">
-        <summary>Data table: monthly {isElec ? "electricity" : "cooling energy"} (GWh)</summary>
+        <summary>About these numbers</summary>
+        <p className="scope-note">
+          The model scales profiles from a stratified sample of buildings to the selected scenario's
+          annual totals. Cooling demand measures heat to remove; electricity use measures what
+          cooling equipment draws. Hourly electricity scales cooling demand by each building use's
+          annual ratio.
+        </p>
+      </details>
+      <details className="datatable">
+        <summary>Data tables: monthly and hourly {isElec ? "electricity" : "cooling"}</summary>
         <TableScroll label="Monthly data">
           <table>
             <caption>
@@ -378,9 +382,6 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
             </tbody>
           </table>
         </TableScroll>
-      </details>
-      <details className="datatable">
-        <summary>Data table: hourly {isElec ? "electric" : "cooling"} power (GW)</summary>
         <TableScroll label="Hourly data">
           <table>
             <caption>

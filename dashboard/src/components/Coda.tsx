@@ -1,11 +1,8 @@
-import { pct } from "../lib/format";
 import { SCENARIO_META, scenarioLabel } from "../lib/scenarioMeta";
-import { officeHeadline } from "../lib/transform";
-import type { ScenarioKey, ScenariosData } from "../lib/types";
+import type { ScenarioKey } from "../lib/types";
 import { Act } from "./Act";
 
 interface Props {
-  data: ScenariosData;
   scenario: ScenarioKey;
 }
 
@@ -19,19 +16,18 @@ const LEVERS: Partial<Record<ScenarioKey, string>> = {
     "grid cleanup stalling at 2030 levels, refrigerants at the EU F-gas ceiling, and cooling starting at 23 °C",
 };
 
-/** Closing section after the detail views: recaps the active scenario's levers and
- *  links to the thesis, dataset, and model code. */
-export function Coda({ data, scenario }: Props) {
-  const h = officeHeadline(data.scenarios.SQ.archetypes);
+/** Closing section: recaps the active scenario's levers. The thesis, dataset and code
+ *  links live in the footer just below. */
+export function Coda({ scenario }: Props) {
   const lever = LEVERS[scenario];
   return (
     <Act id="coda" variant="coda" path={scenario} labelledBy="coda-h">
       <h2 id="coda-h" className="visually-hidden">
-        Summary and links
+        Summary
       </h2>
       <p className="hero__headline">
-        Warmer summers are set. Cooling emissions depend on the <em>grid</em>, the{" "}
-        <em>refrigerant</em>, and the <em>thermostat</em>.
+        Cooling emissions depend on the <em>grid</em>, the <em>refrigerant</em>, and the{" "}
+        <em>thermostat</em>.
       </p>
       <p className="lede">
         {lever ? (
@@ -43,16 +39,7 @@ export function Coda({ data, scenario }: Props) {
             Selected: <strong>{scenarioLabel(scenario)}</strong> (
             {SCENARIO_META[scenario].tagline.toLowerCase()}).
           </>
-        )}{" "}
-        Cutting cooling demand or cleaning up systems in offices ({pct(h.areaShare, 1, 0)} of floor
-        area) reaches {pct(h.ghgShare, 1, 0)} of today's cooling emissions.
-      </p>
-      <p className="coda__links">
-        <a href="https://repository.tudelft.nl/record/uuid:32222863-536f-464a-b8c6-6c2283a7249a">
-          Read the 2024 thesis
-        </a>
-        <a href="https://doi.org/10.5281/zenodo.8344580">Explore the 2024 dataset on Zenodo</a>
-        <a href="https://github.com/simonvanlierde/msc-thesis-ie">View the model code on GitHub</a>
+        )}
       </p>
     </Act>
   );

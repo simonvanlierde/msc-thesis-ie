@@ -22,7 +22,13 @@ figures. Public Sans for everything else, including stat values. Both are self-h
 - Scroll acts (`Act.tsx`): tinted bands, cool to neutral to the chosen path's colour. The
   scenario echo in a section title (`.h-scenario`) says which path a detail view shows; captions
   do not repeat it.
-- Phone (below 700 px): the model chain drops its spine and runs prose at full width.
+- Section order: Now, 2030, the 2050 fork, impact, detail, then the model chain and the coda. The
+  method comes after the story so a phone reader reaches the fork within two screens; the hero
+  links to it.
+- Phone (below 700 px): the masthead is one row of section links and an icon-only theme button
+  (no title); only the chosen fork card lists its assumptions; the model chain drops its spine
+  and runs prose at full width. `e2e/layout.spec.ts` holds the budget at 390 x 844: fork top
+  under two screens, masthead <= 56 px, fork <= 700 px, page <= 7,500 px.
 
 ## Components
 

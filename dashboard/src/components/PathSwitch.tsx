@@ -6,8 +6,8 @@ interface Props {
   name: string;
   scenario: ScenarioKey;
   onChange: (k: ScenarioKey) => void;
-  /** Scenarios offered. Defaults to the three 2050 paths — in the impact act, Today and
-   *  2030 stay visible as reference rows in every chart, so re-selecting them only muddied
+  /** Scenarios offered. Defaults to the three 2050 paths — in the impact act, Today stays
+   *  visible as a reference row and 2030 has its own act, so re-selecting them only muddied
    *  the "which future?" question. The detail act passes all five: its map and LCA views
    *  show one scenario at a time, so the present must be selectable there. */
   keys?: ScenarioKey[];
@@ -24,6 +24,7 @@ export function PathSwitch({
 }: Props) {
   // With Today/2030 in the row the futures need their year ("2050 Low"); in a pure
   // 2050 group the label already says so and the short form keeps the pill compact.
+  // On a phone the year drops even in a mixed row, so the five pills fit one line.
   const mixed = keys.some((k) => SCENARIO_META[k].kind !== "future");
   return (
     <div className="payoff__switch">
@@ -39,7 +40,10 @@ export function PathSwitch({
               checked={scenario === k}
               onChange={() => onChange(k)}
             />
-            {mixed ? scenarioLabel(k) : SCENARIO_META[k].short}
+            {mixed && SCENARIO_META[k].kind === "future" && (
+              <span className="payoff__pill-year">2050 </span>
+            )}
+            {SCENARIO_META[k].short}
           </label>
         ))}
       </fieldset>

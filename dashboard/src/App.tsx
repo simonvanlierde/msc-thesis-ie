@@ -19,6 +19,7 @@ import { RetryButton, RetryNote } from "./components/RetryNote";
 import { TodayHero, Wordmark } from "./components/TodayHero";
 import { ViewBoundary } from "./components/ViewBoundary";
 import { loadBuurten, loadScenarios, loadTemporal } from "./lib/data";
+import { REPO_URL, THESIS_URL } from "./lib/links";
 import { getPalette, type Palette } from "./lib/palette";
 import { scenarioLabel } from "./lib/scenarioMeta";
 import { parseScenarioParam, withScenarioParam } from "./lib/scenarioParam";
@@ -82,9 +83,6 @@ function useDataset<T>(load: () => Promise<T>): Dataset<T> {
   return { ...state, retry };
 }
 
-const THESIS_URL = "https://repository.tudelft.nl/record/uuid:32222863-536f-464a-b8c6-6c2283a7249a";
-const REPO_URL = "https://github.com/simonvanlierde/msc-thesis-ie";
-
 /** The page-wide failure: the title, what went wrong, one action, and the way to the
  *  thesis and code, which do not depend on this page. */
 function PageError({ message, action }: { message: string; action: ReactNode }) {
@@ -134,12 +132,13 @@ function Profiles({
 
 /** A lazy view, fetched and mounted only once it is within about a screen of the viewport,
  *  so the page does not download MapLibre or open a WebGL context for readers who never
- *  scroll that far. */
-function LazyView({ label, children }: { label: string; children: ReactNode }) {
+ *  scroll that far. While it loads, CSS holds its final height (`.lazyview--<name>`), so a
+ *  link to #model or #coda below it does not slide away as the views mount. */
+function LazyView({ name, label, children }: { name: string; label: string; children: ReactNode }) {
   const [ref, near] = useInView<HTMLDivElement>("100% 0px");
   const fallback = <ViewFallback label={label} />;
   return (
-    <div ref={ref}>
+    <div ref={ref} className={`lazyview lazyview--${name}`}>
       <ViewBoundary label={label}>
         <Suspense fallback={fallback}>{near ? children : fallback}</Suspense>
       </ViewBoundary>
@@ -153,6 +152,7 @@ const NAV = [
   { id: "fork", label: "2050" },
   { id: "payoff", label: "Impact" },
   { id: "detail", label: "Detail" },
+  { id: "model", label: "Model" },
 ];
 const NAV_IDS = NAV.map((n) => n.id);
 
@@ -282,7 +282,8 @@ export function App() {
               onClick={toggleTheme}
               aria-label={mode === "dark" ? "Switch to light theme" : "Switch to dark theme"}
             >
-              {mode === "dark" ? "☀ Light" : "☾ Dark"}
+              <span aria-hidden="true">{mode === "dark" ? "☀" : "☾"}</span>
+              <span className="iconbtn__label">{mode === "dark" ? " Light" : " Dark"}</span>
             </button>
           </div>
         </div>
@@ -332,7 +333,6 @@ export function App() {
             }
           >
             <TodayHero data={data} />
-            <HowItWorks data={data} />
             <NearTerm data={data} />
             <Fork scenario={scenario} onChange={chooseScenario} />
             <Payoff data={data} scenario={scenario} onChange={chooseScenario} palette={palette} />
@@ -351,7 +351,7 @@ export function App() {
                 label="Scenario"
               />
 
-              <LazyView label="the map">
+              <LazyView name="map" label="the map">
                 <MapView
                   buurten={buurten.data}
                   failed={buurten.failed}
@@ -361,21 +361,26 @@ export function App() {
                   onRetry={buurten.retry}
                 />
               </LazyView>
-              <LazyView label="the profiles">
+              <LazyView name="profiles" label="the profiles">
                 <Profiles data={data} temporal={temporal} scenario={scenario} palette={palette} />
               </LazyView>
-              <LazyView label="the impact charts">
+              <LazyView name="impact" label="the impact charts">
                 <LcaView data={data} scenario={scenario} palette={palette} />
               </LazyView>
             </Act>
 
-            <Coda data={data} scenario={scenario} />
+            {/* The method sits after the story: the phone reader reaches the 2050 choice first,
+                the researcher finds the model chain before the close. */}
+            <HowItWorks data={data} />
+
+            <Coda scenario={scenario} />
 
             <footer className="colophon wrap">
               <p>
                 Built from my MSc Industrial Ecology model of The Hague's building stock (Leiden
                 University &amp; TU Delft): Dutch building register (BAG), hourly heat-balance
-                model, and life-cycle assessment. <a href={THESIS_URL}>2024 thesis</a> ·{" "}
+                model, and life-cycle assessment. The results cover The Hague only; the pipeline can
+                also run for other Dutch municipalities. <a href={THESIS_URL}>2024 thesis</a> ·{" "}
                 <a href="https://doi.org/10.5281/zenodo.8344580">2024 dataset (Zenodo)</a> ·{" "}
                 <a href={REPO_URL}>Model code (GitHub)</a>.
               </p>

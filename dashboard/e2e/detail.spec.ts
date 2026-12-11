@@ -18,7 +18,9 @@ test("all plotted data has a table that follows the selected quantity", async ({
   await mountDetailViews(page);
   const profiles = page.locator("#when");
   const caption = profiles.locator("figcaption").filter({ hasText: COOLING_WEEK });
-  await expect(profiles.locator(".lede")).toContainText("a stratified sample of buildings");
+  await expect(profiles.locator("details", { hasText: "About these numbers" })).toContainText(
+    "a stratified sample of buildings",
+  );
   await expect(caption).toBeVisible();
   await expect(
     profiles.getByRole("img", {
@@ -26,11 +28,12 @@ test("all plotted data has a table that follows the selected quantity", async ({
     }),
   ).toBeVisible();
   await expect(page.locator("#map table tbody tr")).toHaveCount(buurten.features.length);
-  const hourly = page.locator("#when details").filter({ hasText: "Data table: hourly" });
+  const tables = page.locator("#when details").filter({ hasText: "Data tables" });
+  const hourly = tables.locator(".table-scroll").filter({ hasText: "by hour" });
   await expect(hourly.locator("tbody tr")).toHaveCount(
     temporal.by_scenario["2050_M"].heatwave.dates.length,
   );
-  await hourly.locator("summary").click();
+  await tables.locator("summary").click();
   const firstValue = hourly
     .locator("tbody tr")
     .first()
@@ -40,8 +43,11 @@ test("all plotted data has a table that follows the selected quantity", async ({
   const text = (n: number) => n.toLocaleString("en-GB", { maximumFractionDigits: 3 });
   await expect(firstValue).toHaveText(text(cooling));
   // Click the visible label: the radio itself is a 1px transparent box under it.
+  await expect(caption).not.toContainText("overstates");
   await page.locator("#when label", { hasText: "Electricity use" }).click();
   await expect(caption).toBeVisible();
+  // The caveat sits beside the peak it qualifies, not in a closed disclosure.
+  await expect(caption).toContainText("slightly overstates the peak hours");
   await expect(
     profiles.getByRole("img", {
       name: /hourly electric power.*week with the highest modelled cooling demand/i,
@@ -139,10 +145,35 @@ test("charts and the map name the selected scenario; changes are announced", asy
   await expect(page.getByRole("img", { name: /^Today: monthly/ })).toBeVisible();
 });
 
-test("a link to a section scrolls there once the data has loaded", async ({ page }) => {
-  await page.goto("/#payoff");
-  await expect(page.locator("#payoff")).toBeInViewport({ timeout: 20_000 });
-});
+// Every nav target plus the coda. The detail views load lazily above #model and #coda, so a
+// link there must still land on its heading once they have mounted.
+for (const width of [390, 1440]) {
+  for (const id of ["today", "fork", "payoff", "detail", "model", "coda"]) {
+    test(`a link to #${id} lands on it at ${width} px once everything has loaded`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto(`/#${id}`);
+      await expect(page.locator(`#${id}`)).toBeInViewport({ timeout: 20_000 });
+      await page.waitForLoadState("networkidle");
+      await page.waitForTimeout(1500); // lazy views and charts settle
+      const { top, masthead, atBottom } = await page.evaluate((target) => {
+        const el = document.getElementById(target);
+        const mast = document.querySelector<HTMLElement>(".masthead");
+        const doc = document.documentElement;
+        return {
+          top: el?.getBoundingClientRect().top ?? Number.NaN,
+          masthead: mast?.offsetHeight ?? 0,
+          atBottom: window.scrollY + window.innerHeight >= doc.scrollHeight - 2,
+        };
+      }, id);
+      expect(top).toBeGreaterThanOrEqual(0);
+      // The coda is the last section: the page may end before its top reaches the header.
+      if (!atBottom) expect(top).toBeLessThanOrEqual(masthead + 120);
+    });
+  }
+}
 
 test("choosing Today in the detail views leaves a note on the 2050 switchers", async ({ page }) => {
   await page.goto("/");

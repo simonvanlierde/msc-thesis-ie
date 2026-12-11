@@ -247,6 +247,41 @@ section > h2,
   font-weight: 600;
 }
 
+/* Phone: one header row. The hero wordmark names the page, so the masthead title (and its
+   city note) stays out; nothing grows when the wordmark scrolls away. The theme button keeps
+   its icon, and its aria-label names the action. */
+@media (max-width: 700px) {
+  .masthead__title {
+    display: none;
+  }
+  .masthead__end {
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .masthead nav {
+    gap: 0;
+    /* Large text: the links scroll rather than push the button to a new line. The padding
+       keeps the focus ring inside the scroll box, which would clip it. */
+    overflow-x: auto;
+    padding: 4px;
+    margin: -4px;
+  }
+  .masthead nav a {
+    padding: 0.3rem 0.45rem;
+    white-space: nowrap;
+  }
+  .iconbtn__label {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .masthead nav a {
+    padding-inline: 0.3rem;
+    font-size: 0.85rem;
+  }
+}
+
 .iconbtn {
   background: var(--surface);
   color: var(--text-primary);
@@ -730,6 +765,40 @@ footer.colophon {
   max-width: 72ch; /* the page's prose measure */
 }
 
+/* A detail view still loading holds the height it will have (measured at 390 and 1440 px),
+   so content below it, and a #model or #coda link, stays put as the views mount. A failed
+   view drops the reservation: its note is short. */
+.lazyview--map:has(.loading) {
+  min-height: 890px;
+}
+.lazyview--profiles:has(.loading) {
+  min-height: 1195px;
+}
+.lazyview--impact:has(.loading) {
+  min-height: 415px;
+}
+@media (max-width: 700px) {
+  .lazyview--map:has(.loading) {
+    min-height: 800px;
+  }
+  .lazyview--profiles:has(.loading) {
+    min-height: 1075px;
+  }
+  .lazyview--impact:has(.loading) {
+    min-height: 420px;
+  }
+}
+@media (max-width: 480px) {
+  .lazyview--map:has(.loading) {
+    min-height: 940px;
+  }
+  .lazyview--profiles:has(.loading) {
+    min-height: 1120px;
+  }
+  .lazyview--impact:has(.loading) {
+    min-height: 530px;
+  }
+}
 .loading {
   padding-block: 4rem;
   color: var(--text-secondary);
@@ -797,16 +866,6 @@ footer.colophon {
   --tint: light-dark(#fbede7, #1c0f0a);
 }
 
-/* Coda — the closing beat. The headline reuses .hero__headline to bookend the opening;
-   only the hand-off links need their own row. */
-.coda__links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem 1.75rem;
-  font-weight: 600;
-  margin: 1.75rem 0 0;
-}
-
 /* Reveal on scroll (useInView adds .in-view). One-way; motion-only, so reduced-motion
    below turns it off and the content is simply present. */
 .reveal {
@@ -854,6 +913,10 @@ footer.colophon {
   font-style: normal;
   color: var(--accent);
 }
+.hero__cue {
+  font-weight: 600;
+  margin: -0.25rem 0 1.25rem;
+}
 .hero__now {
   max-width: 72ch; /* the page's prose measure */
   margin: -0.5rem 0 1.25rem;
@@ -861,7 +924,7 @@ footer.colophon {
 
 /* The model chain — six numbered steps on one vertical spine; the numbering is the
    sequence the model computes, and the quantity each step hands to the next is written
-   between them, ending in the result node the rest of the page tracks. */
+   between them. */
 .chain {
   list-style: none;
   margin: 0;
@@ -942,33 +1005,12 @@ footer.colophon {
   font-size: 0.78rem;
   color: var(--muted);
 }
-/* Where the chain ends: the number every chart on the page starts from. */
-.chain__result {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  width: fit-content;
-  margin: 0.4rem 0 0 3.5rem;
-  padding: 0.85rem 1.15rem;
-  background: var(--accent-wash);
-  border: 1px solid var(--accent);
-  border-radius: 12px;
-  font-size: 0.85rem;
-  color: var(--text-secondary);
-}
-.chain__result strong {
-  font-family: var(--display);
-  font-size: 1.55rem;
-  font-weight: 600;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-}
 @media (max-width: 700px) {
   /* Phone: the number sits beside the title and the prose runs the full width, instead of
      a narrow column beside a spine; each step reads in about half the height. */
   .chain__step {
     grid-template-columns: 2rem minmax(0, 1fr);
-    padding-bottom: 1rem;
+    padding-bottom: 0.5rem;
   }
   .chain__step::before {
     display: none;
@@ -1000,13 +1042,6 @@ footer.colophon {
     gap: 0.5rem;
     margin-top: 0.4rem;
   }
-  .chain__result {
-    margin-left: 0;
-  }
-}
-.steps__note {
-  margin-top: 0.9rem;
-  max-width: 72ch; /* the page's prose measure */
 }
 
 /* Act 2 — the near-term deltas: two before→after readings. */
@@ -1171,6 +1206,12 @@ footer.colophon {
   font-size: 0.9rem;
   color: var(--text-secondary);
 }
+.fork__summary {
+  display: none;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
 .fork__specs {
   margin: auto 0 0;
   padding-top: 0.65rem;
@@ -1194,6 +1235,33 @@ footer.colophon {
   margin: 0;
   color: var(--text-primary);
   text-align: right;
+}
+
+/* Phone: only the chosen path lists its assumptions; the others keep their name and one
+   line, so the three cards fit on about one screen. */
+@media (max-width: 700px) {
+  .fork__paths {
+    gap: 0.5rem;
+  }
+  .fork__card {
+    padding: 0.65rem 0.9rem 0.55rem;
+  }
+  .fork__pick {
+    gap: 0.4rem;
+  }
+  .fork__specs {
+    padding-top: 0.5rem;
+    gap: 0.15rem;
+  }
+  .fork__card:not(:has(input:checked)) .fork__specs {
+    display: none;
+  }
+  .fork__card:not(:has(input:checked)) .fork__summary {
+    display: inline;
+  }
+  .fork__card:not(:has(input:checked)) .fork__tag {
+    display: none;
+  }
 }
 
 /* Act 4 — the payoff. Sticky path switcher, then the two fan charts. */
@@ -1378,9 +1446,7 @@ footer.colophon {
 }
 
 @media (max-width: 700px) {
-  .act--fork,
-  .act--payoff,
-  .act--detail {
+  .act {
     padding-block: 2rem;
   }
   .act--detail .chart {
@@ -1391,6 +1457,15 @@ footer.colophon {
   }
   .payoff {
     row-gap: 1.15rem;
+  }
+  /* Visually only: a screen reader still hears "2050 Low". */
+  .payoff__pill-year {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 

@@ -92,6 +92,11 @@ export function TodayHero({ data }: Props) {
         The Hague needs {num(s.totals.E_cooling_kWh / 1e6, 0)} GWh of cooling a year; 54% goes unmet
         because most homes have no active cooling, leaving offices to dominate today's emissions.
       </p>
+      <p className="hero__cue">
+        <a href="#fork">
+          Choose a path to 2050 <span aria-hidden="true">↓</span>
+        </a>
+      </p>
       <p className="note hero__now">
         Baseline: 2025 building register, 2021–2025 KNMI weather, 2025 Dutch grid (262 g
         CO₂-eq/kWh), and 2020 thesis cooling shares. Numbers differ from the 2024 thesis.
