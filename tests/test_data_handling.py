@@ -103,6 +103,7 @@ def test_read_global_parameters_merges_base_and_scenario(tmp_path: Path) -> None
     ("key", "thesis_value"),
     [
         ("adp_intensity_cooling_equipment_kgSbeq_kg", 2.6e-5),  # thesis Tables 53 and 59
+        ("people_density_office", 0.067),  # thesis Table 53: 15 m2 per person, every scenario
     ],
 )
 def test_parameters_toml_matches_thesis(scenario: str, key: str, thesis_value: float) -> None:
