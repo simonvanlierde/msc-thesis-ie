@@ -4,8 +4,9 @@ on:
   push:
     branches: [main]
     paths: ["dashboard/**", ".github/workflows/dashboard.yml"]
+  # Every PR runs this workflow, so `quality` always reports and can be a required check;
+  # the changes job skips it when the PR leaves the dashboard alone.
   pull_request:
-    paths: ["dashboard/**", ".github/workflows/dashboard.yml"]
   workflow_dispatch:
 
 permissions:
@@ -20,7 +21,38 @@ defaults:
     working-directory: dashboard
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      dashboard: ${{ steps.filter.outputs.dashboard }}
+    steps:
+      - id: filter
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        # The API lists at most 3000 files, so a PR that big counts as a dashboard change.
+        run: |
+          files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          if [ "$(wc -l <<<"$files")" -ge 3000 ] ||
+            grep -qE '^(dashboard/|\.github/workflows/dashboard\.yml$)' <<<"$files"; then
+            echo "dashboard=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "dashboard=false" >>"$GITHUB_OUTPUT"
+          fi
+
   quality:
+    needs: changes
+    # A skipped job counts as passed for a required check, so skip only on an explicit
+    # "false": if the changes job fails, its output is empty and quality still runs.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.dashboard != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -30,20 +62,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - &setup-pnpm
-        uses: pnpm/setup@a0881977cd8ea73b1ed212236c99ca10dcc80cf4 # v3.1.1
+      - uses: pnpm/setup@a0881977cd8ea73b1ed212236c99ca10dcc80cf4 # v3.1.1
         with:
           working-directory: dashboard
           runtime: node@26
           cache: false
           install: false
-      - &pnpm-store
-        id: pnpm-store
+      - id: pnpm-store
         run: |
           store=$(pnpm store path --silent)
           echo "path=$store" >>"$GITHUB_OUTPUT"
-      - &restore-pnpm
-        id: pnpm-cache
+      - id: pnpm-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm-store.outputs.path }}
@@ -67,8 +96,27 @@ jobs:
       # runner minute for a second checkout and pnpm install.
       # No --with-deps: the runner has Chromium's libraries, and apt would only add
       # fonts the site does not use, from a mirror that can take minutes for them.
+      - id: playwright
+        run: echo "version=$(pnpm exec playwright --version | cut -d" " -f2)" >>"$GITHUB_OUTPUT"
+      - id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
       - run: pnpm exec playwright install chromium
+      - if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.playwright-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
+      # Serves the dist that pnpm check built; see playwright.config.ts.
       - run: pnpm test:e2e
+      # The e2e tests ran against this dist (webServer in playwright.config.ts), and the
+      # deploy job ships it as is.
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          path: dashboard/dist
 
   deploy:
     needs: quality
@@ -82,16 +130,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - *setup-pnpm
-      - *pnpm-store
-      - *restore-pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
-        with:
-          path: dashboard/dist
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

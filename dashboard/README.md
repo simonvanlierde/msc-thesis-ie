@@ -36,7 +36,7 @@ and GeoJSON:
 
 | Script                | Output                                           | Source                                            | Notes                                                                                                                                                                                                                                                   |
 | --------------------- | ------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `build_scenarios.py`  | `public/data/scenarios.json` (~47 kB)            | `results/CDM_results_*.csv`                       | Per-archetype cooling and LCA totals for all 5 scenarios. Self-checks The Hague's office shares (11% area, 54% demand, 79% GHG) and every figure the page states in its text; `--check` reruns them on the committed JSON.                              |
+| `build_scenarios.py`  | `public/data/scenarios.json` (~47 kB)            | `results/CDM_results_*.csv`                       | Per-archetype cooling and LCA totals for all 5 scenarios. Checks the model figures the root README and the page type out against the data; `--check` reruns that on the committed JSON.                                                                 |
 | `build_choropleth.py` | `public/data/cooling_by_buurt.geojson` (~127 kB) | `results/geodata/` GPKGs + CBS _buurten_          | 64,393 buildings aggregated to 112 neighbourhoods by centroid, simplified, and reprojected to WGS84. Matches SQ archetype totals to 0.00%.                                                                                                              |
 | `build_temporal.py`   | `public/data/temporal.json` (~33 kB)             | `results/geodata/` GPKGs + weather/parameter CSVs | Runs the hourly heat-balance model on a stratified sample of buildings per scenario over 2021–2025 weather. Scales profiles by building use to citywide totals, including projected stock changes. Exports the seven days with the most cooling energy. |
 
@@ -47,15 +47,9 @@ repository root (which also fetches neighbourhood boundaries from CBS, Statistic
 uv run snakemake --cores 4 dashboard_data
 ```
 
-Or run the scripts from `dashboard/`. `pnpm data` runs them through `uv`, so no virtualenv needs to be active:
-
-```bash
-cd dashboard
-pnpm data         # runs the three build_*.py scripts against ../results/
-```
-
-`build_scenarios.py` uses only the Python standard library; the other two scripts skip cleanly when
-`results/geodata/` is absent. Each script accepts `--help` for custom input and output paths. The
+`build_scenarios.py` uses only the Python standard library; the other two scripts need the model
+environment and stop with an error when a scenario's GPKG in `results/geodata/` is missing. Each
+script accepts `--help` for custom input and output paths. The
 archived 2024 thesis outputs in `data/output/` and inputs on Zenodo
 ([10.5281/zenodo.8344580](https://doi.org/10.5281/zenodo.8344580)) are separate from the current
 pipeline outputs.

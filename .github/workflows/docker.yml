@@ -1,0 +1,55 @@
+name: docker
+
+# Builds the pipeline image (Dockerfile) and checks that Snakemake starts in it. Build only,
+# nothing is pushed. Renovate's base-image digest PRs touch the Dockerfile, so they wait on
+# this. Weekly as well, so a new base image or wheel that breaks the build shows up
+# without a PR.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - Dockerfile
+      - .dockerignore
+      - pyproject.toml
+      - uv.lock
+      - README.md # bind-mounted into the dependency layer
+      - .github/workflows/docker.yml
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: *paths
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          cache-from: type=gha,scope=pipeline-image
+          # Only main writes the cache: an entry saved from a pull request is readable by
+          # that pull request alone, and mode=max would evict main's entry for nothing.
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max,scope=pipeline-image' || '' }}
+          push: false
+          load: true
+          tags: msc-thesis-ie:ci
+
+      # An image whose environment cannot start Snakemake is not a passing build.
+      - run: docker run --rm msc-thesis-ie:ci snakemake --version

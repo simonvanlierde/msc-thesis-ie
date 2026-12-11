@@ -1,12 +1,12 @@
 """Regenerate the headline numbers quoted in the journal-paper draft.
 
-Reads the scenario results (results/CDM_results_{scenario}_{subset}.csv), writes every
-number the manuscript quotes to JSON at full precision, and renders the same values
+Reads the scenario results (results/CDM_results_{scenario}_{subset}.csv) and the prepared
+full stock (for the coverage share), writes every number the manuscript quotes to JSON at full precision, and renders the same values
 as a human-readable report on stdout. The JSON is the artifact: rounding happens in
 the renderer (and in the prose), never in the stored values, so the file stays usable
 for checking the draft against the pipeline.
 
-    python scripts/paper_numbers.py [--results-dir results] [--subset full] [--json-output PATH]
+    python scripts/paper_numbers.py --buildings STOCK.gpkg [--results-dir results] [--subset full] [--json-output PATH]
 """
 
 from __future__ import annotations
@@ -16,6 +16,9 @@ import json
 from pathlib import Path
 
 import pandas as pd
+import pyogrio
+
+from cdm.readers import BUILDING_ROW_FILTER, MODELLED_END_USE_FILTER, PARAMETERS_TOML, read_global_parameters
 
 SCENARIOS = ["SQ", "2030", "2050_L", "2050_M", "2050_H"]
 
@@ -59,9 +62,29 @@ def signed_pct(x: float) -> str:
     return f"{100 * x:+.0f}%"
 
 
-def intensity(df: pd.DataFrame) -> float:
-    """Cooling energy demand per unit floor area (kWh/m2, uncapped basis)."""
-    return float(df["E_cooling_kWh"].sum() / df["floor_area_total_m2"].sum())
+def intensity(df: pd.DataFrame, column: str = "E_cooling_kWh") -> float:
+    """A quantity per unit floor area, summed over the frame (default: kWh/m2 cooling demand, uncapped)."""
+    return float(df[column].sum() / df["floor_area_total_m2"].sum())
+
+
+def coverage_floor_area_share(buildings_path: Path, layer: str) -> float:
+    """Modelled floor area over the floor area of every home and office pand in the prepared stock.
+
+    The model leaves out pands without an energy label or not in use, and does not scale up
+    for them, so the headline totals cover this share of the residential and office stock.
+    """
+
+    def floor_area(where: str) -> float:
+        rows = pyogrio.read_dataframe(
+            buildings_path,
+            layer=layer,
+            columns=["floor_area_total_m2"],
+            where=where,
+            read_geometry=False,
+        )
+        return float(rows["floor_area_total_m2"].sum())
+
+    return floor_area(BUILDING_ROW_FILTER) / floor_area(MODELLED_END_USE_FILTER)
 
 
 def unmet_share(df: pd.DataFrame) -> float:
@@ -70,8 +93,12 @@ def unmet_share(df: pd.DataFrame) -> float:
     return float(1 - served / df["E_cooling_kWh"].sum())
 
 
-def collect(frames: dict[str, pd.DataFrame]) -> dict:
-    """Every number the manuscript quotes, unrounded. Floats are cast for JSON."""
+def collect(frames: dict[str, pd.DataFrame], cap: int, coverage: float) -> dict:
+    """Every number the manuscript quotes, unrounded. Floats are cast for JSON.
+
+    ``cap`` is the percentile the capped columns are named after; ``coverage`` comes from
+    ``coverage_floor_area_share``.
+    """
     sq = frames["SQ"]
     off, res = sq[sq["is_office"]], sq[~sq["is_office"]]
     ghg_total = float(sq["GHG_emissions_total_kgCO2eq"].sum())
@@ -81,10 +108,13 @@ def collect(frames: dict[str, pd.DataFrame]) -> dict:
 
     status_quo = {
         "archetype_groups": len(sq),
+        "coverage_floor_area_share": coverage,
+        "peak_cooling_percentile_cap": cap,
         "cooling_demand_kWh": float(sq["E_cooling_kWh"].sum()),
-        "cooling_demand_capped_kWh": float(sq["E_cooling_capped_at_98th_percentile_kWh"].sum()),
-        "peak_power_kW": float(sq["P_cooling_peak_kW"].sum()),
-        "peak_power_capped_kW": float(sq["P_cooling_peak_98th_percentile_kW"].sum()),
+        "cooling_demand_capped_kWh": float(sq[f"E_cooling_capped_at_{cap}th_percentile_kWh"].sum()),
+        # Each building at its own peak hour (non-coincident): sizes equipment, overstates the city peak.
+        "sum_of_building_peaks_kW": float(sq["P_cooling_peak_kW"].sum()),
+        "sum_of_building_peaks_capped_kW": float(sq[f"P_cooling_peak_{cap}th_percentile_kW"].sum()),
         "intensity_office_kWh_m2": intensity(off),
         "intensity_residential_kWh_m2": intensity(res),
         "office_share_floor_area": float(off["floor_area_total_m2"].sum() / sq["floor_area_total_m2"].sum()),
@@ -122,12 +152,14 @@ def collect(frames: dict[str, pd.DataFrame]) -> dict:
 def render(data: dict) -> str:
     """The human-readable report, rendered from the collected values."""
     sq = data["status_quo"]
+    cap = f"{sq['peak_cooling_percentile_cap']}p-capped"
     lines = [
         f"== Status quo (SQ), {sq['archetype_groups']:,} archetype groups ==",
+        f"modelled floor-area share:    {pct(sq['coverage_floor_area_share'])} of home and office floor area",
         f"annual cooling demand:        {sq['cooling_demand_kWh'] / 1e6:,.0f} GWh (uncapped)",
-        f"                              {sq['cooling_demand_capped_kWh'] / 1e6:,.0f} GWh (98p-capped)",
-        f"peak power, uncapped:         {sq['peak_power_kW'] / 1e3:,.0f} MW",
-        f"peak power, 98p-capped:       {sq['peak_power_capped_kW'] / 1e3:,.0f} MW",
+        f"                              {sq['cooling_demand_capped_kWh'] / 1e6:,.0f} GWh ({cap})",
+        f"sum of building peaks:        {sq['sum_of_building_peaks_kW'] / 1e3:,.0f} MW (uncapped, non-coincident)",
+        f"                              {sq['sum_of_building_peaks_capped_kW'] / 1e3:,.0f} MW ({cap})",
         (
             f"office / residential intensity: {sq['intensity_office_kWh_m2']:.0f} / "
             f"{sq['intensity_residential_kWh_m2']:.0f} kWh/m2 (uncapped)"
@@ -172,6 +204,13 @@ def main() -> None:
     """Write the numbers as JSON and render the human-readable report to stdout."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results-dir", type=Path, default=Path("results"))
+    parser.add_argument(
+        "--buildings",
+        type=Path,
+        required=True,
+        help="Prepared full stock GeoPackage, for the modelled floor-area share.",
+    )
+    parser.add_argument("--buildings-layer", default="BAG_buildings_full")
     parser.add_argument("--subset", default="full", help="Building subset of the result files: full or sample.")
     parser.add_argument(
         "--json-output",
@@ -181,7 +220,9 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    data = collect(load(args.results_dir, args.subset))
+    cap = int(read_global_parameters(PARAMETERS_TOML, "SQ")["peak_cooling_percentile_cap"])
+    coverage = coverage_floor_area_share(args.buildings, args.buildings_layer)
+    data = collect(load(args.results_dir, args.subset), cap, coverage)
 
     # self-check: GHG phase shares must add up
     shares = sum(data["status_quo"]["GHG_phase_shares"].values())

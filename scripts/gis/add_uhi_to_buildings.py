@@ -9,6 +9,7 @@ sampling cost.
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 import geopandas as gpd
@@ -33,8 +34,14 @@ def sample_uhi_max(
     window of +/- ``buffer_m`` around the point -- also the physically relevant quantity, since
     it is the ambient air UHI immediately surrounding the building. Do not "simplify" this back
     to a point sample. Buildings whose window contains no valid cell at all (other
-    municipalities, raster edges) receive ``fallback_c`` -- the citywide mean air UHI -- so the
-    model keeps working for cities the Habib dataset does not cover.
+    municipalities, raster edges) receive ``fallback_c`` so the model keeps working for cities
+    the Habib dataset does not cover. The fallback is a fixed value (``uhi_fallback_c``,
+    1.0 K), not a mean of this raster, whose Hague median is about 2.8 K: a fallback building
+    gets a weaker UHI than its neighbours. The count is printed to stderr.
+
+    Raises:
+        ValueError: If the buildings' CRS differs from the raster's. ``rowcol`` takes raw
+            coordinates, so a mismatch would sample the wrong cells or fall back silently.
 
     Vectorized (2026-07-18): rather than reading a window per building (~30+ min for the full
     stock), the raster's band is read once and a windowed mean is precomputed for every pixel
@@ -48,6 +55,17 @@ def sample_uhi_max(
     handling) -- expected and acceptable, since this is a spatial average, not an exact value.
     """
     with rasterio.open(raster_path) as src:
+        # The Habib raster's WKT names no datum, so an exact compare fails; match the EPSG code it resolves to.
+        # to_2d: a stock with NAP heights (EPSG:7415) has the same horizontal CRS as the raster.
+        raster_epsg = src.crs.to_epsg()
+        same_crs = buildings_gdf.crs is not None and (
+            buildings_gdf.crs.to_2d().to_epsg() == raster_epsg
+            if raster_epsg is not None
+            else buildings_gdf.crs.equals(src.crs.to_wkt())
+        )
+        if not same_crs:
+            msg = f"Buildings CRS {buildings_gdf.crs} does not match the UHI raster CRS {src.crs}; reproject first."
+            raise ValueError(msg)
         band = src.read(1, masked=True)
         transform = src.transform
         res = src.res[0]
@@ -72,6 +90,9 @@ def sample_uhi_max(
     in_bounds = (rows >= 0) & (rows < band.shape[0]) & (cols >= 0) & (cols < band.shape[1])
     sampled = np.full(len(buildings_gdf), fallback_c, dtype=np.float64)
     sampled[in_bounds] = window_mean[rows[in_bounds], cols[in_bounds]]
+    # A window that only has nodata also gets fallback_c, so count the value, not the bounds.
+    fallbacks = int((sampled == fallback_c).sum())
+    print(f"UHI fallback ({fallback_c} K) for {fallbacks} of {len(sampled)} buildings.", file=sys.stderr)  # noqa: T201
 
     buildings_gdf["UHI_max_C"] = sampled
     return buildings_gdf

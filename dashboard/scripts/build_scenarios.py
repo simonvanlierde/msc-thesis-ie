@@ -19,6 +19,7 @@ from __future__ import annotations
 import csv
 import json
 import tomllib
+from collections import Counter
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -127,24 +128,17 @@ def build(src_dir: Path) -> dict:
     }
 
 
-# Figures the page states as literal text (TodayHero.tsx, HowItWorks.tsx), as shown there.
-# self_check recomputes each one; when the model moves, update the component and this table.
-PAGE_LITERALS = {
-    "unmet_demand_pct": 54,  # "54%" of cooling demand goes unmet
-    "unmet_demand_GWh": 283,  # "283 GWh of heat stays indoors"
-    "homes_without_cooling_pct": 85,  # "about 85% of Hague homes have no active cooling"
-    "residential_area_cooled_pct": 15,  # "15% of residential floor area has cooling"
-    "office_area_cooled_pct": 73,  # "vs 73% of offices"
-    "ghg_electricity_pct": 85,  # GHG tile: electricity (85%)
-    "ghg_refrigerant_pct": 12,  # refrigerant leaks (12%)
-    "ghg_equipment_pct": 3,  # making and scrapping the machines (3%)
-    "grid_g_per_kWh": 262,  # "2025 Dutch grid (262 g CO₂-eq/kWh)"
-    "weather_years": (2021, 2025),  # "2021-2025 KNMI weather"
-    "seer_range": (2.5, 7.5),  # "2.5-7.5" SEER today
-    "technologies": 6,  # "six active cooling technologies"
-    "capacity_percentile": 98,  # "sized to cover 98% of cooling hours"
-}
-# From the CSV columns scenarios.json does not carry; checked only when building.
+# Files that type model figures into their text. page_figures recomputes every such figure from the
+# data and the model parameters, so a text that no longer matches the data fails the check.
+README = REPO / "README.md"
+COMPONENTS = REPO / "dashboard" / "src" / "components"
+HERO, HOW, FORK, NEAR, LCA, CODA = (
+    COMPONENTS / f"{n}.tsx" for n in ("TodayHero", "HowItWorks", "Fork", "NearTerm", "LcaView", "Coda")
+)
+META = REPO / "dashboard" / "src" / "lib" / "scenarioMeta.ts"
+
+# From CSV columns scenarios.json does not carry: a build checks them against the SQ result CSV,
+# --check only finds them in the text.
 STOCK_LITERALS = {
     "residents": 486_143,  # MODELLED_RESIDENTS: residential population in the SQ stock
     "buildings_thousands": 64,  # "~64,000 buildings"
@@ -154,6 +148,11 @@ STOCK_LITERALS = {
 def _pct(x: float) -> int:
     """Round a share to a whole percent the way the page shows it (half up)."""
     return int(100 * x + 0.5)
+
+
+def _signed(change: float) -> str:
+    """A relative change as the README prints it: "+24%", or "-7%" with a U+2212 minus sign."""
+    return f"{'+' if change >= 0 else '\N{MINUS SIGN}'}{_pct(abs(change))}%"
 
 
 def _market_penetration(params_dir: Path) -> dict[str, float]:
@@ -166,70 +165,125 @@ def _market_penetration(params_dir: Path) -> dict[str, float]:
         }
 
 
-def check_page_literals(data: dict, params_dir: Path) -> None:
-    """Recompute every PAGE_LITERALS figure from the built data and the model parameters."""
-    sq = data["scenarios"]["SQ"]
+# Where a phrase must appear: a whole file, or one scenario's block of a file (scenarioMeta.ts).
+Place = Path | tuple[Path, str]
+
+
+def page_figures(data: dict, params_dir: Path) -> list[tuple[Place, str]]:
+    """Each (place, phrase) the README and the page must show, with the figure recomputed from the data."""
+    scen = data["scenarios"]
+    sq = scen["SQ"]
     rows, totals, stages = sq["archetypes"], sq["totals"], sq["lca_by_stage"]
     mpr = _market_penetration(params_dir)
-    params = tomllib.loads((params_dir / "parameters.toml").read_text())["base"]
+    toml = tomllib.loads((params_dir / "parameters.toml").read_text())
+    base, by_scen = toml["base"], toml["scenario"]
     with (params_dir / "parameters_cooling_technology.csv").open() as fh:
         seer = [float(r["SEER"]) for r in csv.DictReader(fh) if r["scenario"] == "SQ"]
 
-    demand = totals["E_cooling_kWh"]
-    unmet = sum(r["E_cooling_kWh"] * (1 - mpr[r["building_type"]]) for r in rows)
+    def change(key: str, metric: str) -> float:
+        return scen[key]["totals"][metric] / totals[metric] - 1
+
+    def grid(key: str) -> int:  # g CO2-eq per kWh, as the model applied it
+        return round(1000 * scen[key]["lca_by_stage"]["electricity"] / scen[key]["totals"]["electricity_kWh"])
+
+    def office_share(metric: str) -> int:
+        return _pct(sum(r[metric] for r in rows if r["use"] == "Office") / totals[metric])
 
     def cooled_area(use: str) -> float:
         sub = [r for r in rows if r["use"] == use]
         return sum(r["floor_area_m2"] * mpr[r["building_type"]] for r in sub) / sum(r["floor_area_m2"] for r in sub)
 
-    ghg = totals["GHG_emissions_total_kgCO2eq"]
-    found = {
-        "unmet_demand_pct": _pct(unmet / demand),
-        "unmet_demand_GWh": round(unmet / 1e6),
-        "homes_without_cooling_pct": _pct(1 - cooled_area("Residential")),
-        "residential_area_cooled_pct": _pct(cooled_area("Residential")),
-        "office_area_cooled_pct": _pct(cooled_area("Office")),
-        "ghg_electricity_pct": _pct(stages["electricity"] / ghg),
-        "ghg_refrigerant_pct": _pct(stages["refrigerant_leaks"] / ghg),
-        "ghg_equipment_pct": _pct((stages["production_phase"] + stages["EoL_phase"]) / ghg),
-        "grid_g_per_kWh": round(1000 * stages["electricity"] / totals["electricity_kWh"]),
-        "weather_years": (int(params["weather_data_start_year"]), int(params["weather_data_end_year"])),
-        "seer_range": (min(seer), max(seer)),
-        "technologies": len(seer),
-        "capacity_percentile": int(params["peak_cooling_percentile_cap"]),
-    }
-    wrong = {k: (v, found[k]) for k, v in PAGE_LITERALS.items() if found[k] != v}
-    assert not wrong, f"page text out of date (shown, computed): {wrong}"
+    def warming(key: str) -> str:  # summer delta T to one decimal, half up, as scenarioMeta.ts shows it
+        return f"{int(10 * by_scen[key]['delta_T_summer_C'] + 0.5) / 10:g}"
 
+    def stock(key: str) -> str:
+        p = by_scen[key]
+        return f"{_signed(p['building_stock_growth_residential_new'])} new homes, {_signed(p['building_stock_growth_office_old'])} old offices"
 
-PAGE_SOURCES = [REPO / "dashboard" / "src" / "components" / name for name in ("TodayHero.tsx", "HowItWorks.tsx")]
+    demand, ghg, paths = "E_cooling_kWh", "GHG_emissions_total_kgCO2eq", ("2050_L", "2050_M", "2050_H")
+    unmet = sum(r[demand] * (1 - mpr[r["building_type"]]) for r in rows)
+    unmet_pct, homes_uncooled = _pct(unmet / totals[demand]), _pct(1 - cooled_area("Residential"))
+    ghg_tot = totals[ghg]
+    depletion = [
+        scen[k]["totals"][c] / totals[c] for k in paths for c in ("ADP_kgSbeq", "CSI_kgSieq")
+    ]  # 2050 material depletion, as a multiple of today
+    depletion_phrase = f"material-depletion impacts reach {min(depletion):.1f} to {max(depletion):.1f} times today's"
+    fold = max(scen[k]["totals"][ghg] for k in paths) / min(scen[k]["totals"][ghg] for k in paths)
+    grid_change = f"from {grid('SQ')} to {grid('2030')} g CO₂-eq/kWh"
+    low = by_scen["2050_L"]
+    buildings = f"~{STOCK_LITERALS['buildings_thousands']},000 buildings"
+    years = f"{int(base['weather_data_start_year'])}\N{EN DASH}{int(base['weather_data_end_year'])}"
+    comfort_sq = f"{by_scen['SQ']['T_thresh_C']:g} °C"
 
-
-def _as_shown(key: str, value: object) -> list[str]:
-    """Each place the page writes a PAGE_LITERALS value, with enough context to match that place only."""
-    if isinstance(value, tuple):
-        return [f"{value[0]:g}\N{EN DASH}{value[1]:g}"]
-    shown = {
-        "unmet_demand_pct": [f'value: "{value}%"', f"{value}% goes unmet"],
-        "unmet_demand_GWh": [f"so {value} GWh"],
-        "homes_without_cooling_pct": [f"about {value}% of Hague homes"],
-        "residential_area_cooled_pct": [f'fig: "{value}%"'],
-        "office_area_cooled_pct": [f"vs {value}% of offices"],
-        "ghg_electricity_pct": [f"electricity ({value}%)"],
-        "ghg_refrigerant_pct": [f"refrigerant leaks ({value}%)"],
-        "ghg_equipment_pct": [f"the machines ({value}%)"],
-        "grid_g_per_kWh": [f"({value} g"],
-        "technologies": [f"{'six' if value == 6 else value} active cooling technologies"],
-        "capacity_percentile": [f'fig: "{value}%"', f"cover {value}% of cooling hours"],
-    }
-    return shown[key]
-
-
-def check_page_text() -> None:
-    """Every PAGE_LITERALS value must still appear where the page source shows it, so the two cannot drift."""
-    text = "".join(path.read_text() for path in PAGE_SOURCES)
-    missing = [phrase for k, v in PAGE_LITERALS.items() for phrase in _as_shown(k, v) if phrase not in text]
-    assert not missing, f"page source no longer shows: {missing}"
+    return [
+        # README.md, Key findings and How the model works
+        (README, f"needs **{round(totals[demand] / 1e6)} GWh** of cooling"),
+        (README, f"Offices make up **{office_share('floor_area_m2')}%** of the floor area"),
+        (README, f"account for **{office_share(demand)}%** of cooling demand"),
+        (README, f"**{office_share(ghg)}%** of cooling emissions"),
+        (README, f"About **{unmet_pct}%** of cooling demand goes unmet"),
+        (README, f"(~{homes_uncooled}% in the model baseline)"),
+        (README, f"**{_signed(change('2050_L', demand))}** (Low, combining {low['T_thresh_C']:g} °C adaptive"),
+        (README, f"with {_pct(-low['building_stock_growth_office_old'])}% less old office floor area"),
+        (
+            README,
+            f"**{_signed(change('2050_M', demand))}** (Medium), and **{_signed(change('2050_H', demand))}** (High)",
+        ),
+        (README, f"2050 Low (**{_signed(change('2050_L', ghg))}**) and Medium (**{_signed(change('2050_M', ghg))}**)"),
+        (README, f"rise **{_signed(change('2050_H', ghg))}** in 2050 High"),
+        (README, f"{years} weather with an air-temperature"),
+        (README, f"Dutch electricity grid ({grid('SQ')} g CO₂-eq/kWh)"),
+        (README, depletion_phrase),
+        (README, buildings),
+        # TodayHero.tsx
+        (HERO, f"MODELLED_RESIDENTS = {STOCK_LITERALS['residents']};"),
+        (HERO, f'value: "{unmet_pct}%"'),
+        (HERO, f"{unmet_pct}% goes unmet"),
+        (HERO, f"so {round(unmet / 1e6)} GWh"),
+        (HERO, f"about {homes_uncooled}% of Hague homes"),
+        (HERO, f"electricity ({_pct(stages['electricity'] / ghg_tot)}%)"),
+        (HERO, f"refrigerant leaks ({_pct(stages['refrigerant_leaks'] / ghg_tot)}%)"),
+        (HERO, f"the machines ({_pct((stages['production_phase'] + stages['EoL_phase']) / ghg_tot)}%)"),
+        (HERO, f"({grid('SQ')} g CO₂-eq/kWh)"),
+        (HERO, f"{years} KNMI weather"),
+        (HERO, f"stay below {comfort_sq}"),
+        # HowItWorks.tsx
+        (HOW, buildings),
+        (HOW, f"any heat above {comfort_sq}"),
+        (HOW, f'fig: "{_pct(cooled_area("Residential"))}%"'),
+        (HOW, f"vs {_pct(cooled_area('Office'))}% of offices"),
+        (HOW, f"{min(seer):g}\N{EN DASH}{max(seer):g}"),
+        (HOW, f"{'six' if len(seer) == 6 else len(seer)} active cooling technologies"),
+        (HOW, f'fig: "{base["peak_cooling_percentile_cap"]:g}%"'),
+        (HOW, f"cover {base['peak_cooling_percentile_cap']:g}% of cooling hours"),
+        # Fork.tsx, NearTerm.tsx, LcaView.tsx, Coda.tsx
+        (FORK, f"Cooling emissions vary {round(fold)}-fold"),
+        (NEAR, grid_change),
+        (LCA, depletion_phrase),
+        (CODA, f"comfort set at {by_scen['2050_L']['T_thresh_C']:g} °C"),
+        (CODA, f"still starts at {by_scen['2050_M']['T_thresh_C']:g} °C"),
+        (CODA, f"cooling starting at {by_scen['2050_H']['T_thresh_C']:g} °C"),
+        # scenarioMeta.ts, each phrase inside its own scenario's block
+        ((META, "2030"), f"Summers average {warming('2030')} °C warmer"),
+        ((META, "2030"), grid_change),
+        (
+            (META, "2030"),
+            f"total emissions drop {_pct(-change('2030', ghg))}%, to {scen['2030']['totals'][ghg] / 1e6:.1f} kt",
+        ),
+        (
+            (META, "2050_L"),
+            f"Citywide demand falls {_pct(-change('2050_L', demand))}% and emissions fall {_pct(-change('2050_L', ghg))}%",
+        ),
+        ((META, "2050_M"), f"needs {_pct(change('2050_M', demand))}% more cooling"),
+        ((META, "2050_M"), f"cuts emissions {_pct(-change('2050_M', ghg))}%"),
+        ((META, "2050_H"), f"Cooling demand grows {_pct(change('2050_H', demand))}%"),
+        ((META, "2050_H"), f"Emissions reach {scen['2050_H']['totals'][ghg] / ghg_tot:.1f} times today's"),
+        ((META, "SQ"), f'warming: "Baseline · {years}"'),
+        *(((META, k), f'warming: "+{warming(k)} °C summer') for k in scen if k != "SQ"),
+        *(((META, k), f'grid: "{grid(k)} g CO₂-eq/kWh') for k in scen),
+        *(((META, k), f'comfort: "Cools at {by_scen[k]["T_thresh_C"]:g} °C"') for k in scen),
+        *(((META, k), f'stock: "{stock(k)}"') for k in paths),
+    ]
 
 
 def check_stock_literals(src_dir: Path) -> None:
@@ -245,31 +299,36 @@ def check_stock_literals(src_dir: Path) -> None:
     assert not wrong, f"page text out of date (shown, computed): {wrong}"
 
 
+def _scenario_block(text: str, key: str) -> str:
+    """The text from this scenario's `KEY: {` (or `"KEY": {`) up to the next scenario's, or "" if it is absent."""
+
+    def start(k: str) -> int:
+        quoted = text.find(f'"{k}": {{')
+        return quoted if quoted >= 0 else text.find(f"{k}: {{")
+
+    begin = start(key)
+    if begin < 0:
+        return ""
+    return text[begin : min((s for k in SCENARIOS if (s := start(k)) > begin), default=len(text))]
+
+
+def _read(place: Place) -> str:
+    path, key = place if isinstance(place, tuple) else (place, None)
+    text = " ".join(path.read_text().split())  # phrases may wrap lines
+    return _scenario_block(text, key) if key else text
+
+
 def self_check(data: dict, params_dir: Path = PARAMETERS) -> None:
-    """Reproduce the README headline findings and the page's literal figures from the built data.
-
-    Deliberate tripwire: the bounds encode The Hague's published office shares, so this fails
-    loudly if the model, parameters or city change the results. Loosen it if that is intended.
-    """
-    check_page_literals(data, params_dir)
-    sq = data["scenarios"]["SQ"]["archetypes"]
-    area = sum(r["floor_area_m2"] for r in sq)
-    demand = sum(r["E_cooling_kWh"] for r in sq)
-    ghg = sum(r["GHG_emissions_total_kgCO2eq"] for r in sq)
-    off = [r for r in sq if r["use"] == "Office"]
-
-    def share(sub: list[float], tot: float) -> float:
-        return sum(sub) / tot
-
-    office_area = share([r["floor_area_m2"] for r in off], area)
-    office_demand = share([r["E_cooling_kWh"] for r in off], demand)
-    office_ghg = share([r["GHG_emissions_total_kgCO2eq"] for r in off], ghg)
-
-    # README: offices ~11% of floor area, ~54% of demand, ~79% of GHG.
-    assert 0.09 < office_area < 0.13, f"office area share {office_area:.2%}"
-    assert 0.50 < office_demand < 0.58, f"office demand share {office_demand:.2%}"
-    assert 0.75 < office_ghg < 0.84, f"office GHG share {office_ghg:.2%}"
-    print(f"self-check OK  offices: {office_area:.0%} area, {office_demand:.0%} demand, {office_ghg:.0%} GHG")
+    """Fail when the README or the page states a figure the built data no longer gives."""
+    figures = page_figures(data, params_dir)
+    texts = {place: _read(place) for place, _ in figures}
+    missing = [
+        f"{place[0].name}[{place[1]}]: {phrase!r}" if isinstance(place, tuple) else f"{place.name}: {phrase!r}"
+        for (place, phrase), n in Counter(figures).items()
+        if texts[place].count(phrase) < n
+    ]
+    assert not missing, f"page source no longer shows: {missing}"
+    print(f"self-check OK  {len(figures)} figures in the README and the page match the data")
 
 
 if __name__ == "__main__":
@@ -282,7 +341,6 @@ if __name__ == "__main__":
     ap.add_argument("--check", action="store_true", help="only self-check the existing --out JSON")
     args = ap.parse_args()
 
-    check_page_text()
     if args.check:
         self_check(json.loads(args.out.read_text()), args.parameters_dir)
         raise SystemExit(0)

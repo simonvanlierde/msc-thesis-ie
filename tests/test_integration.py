@@ -26,7 +26,7 @@ import pytest
 import requests
 
 from cdm.aggregation import aggregate_results
-from cdm.hourly import summarize_hourly_flows
+from cdm.hourly import coincident_peak_kW, summarize_hourly_flows
 from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import (
     PARAMETER_DIR,
@@ -38,6 +38,7 @@ from cdm.readers import (
 from cdm.sensitivity_analysis import run_CDM_model_for_SA, run_cooling_demand_stage, run_impact_stage
 from cdm.thermodynamic import calc_cooling_demand_metrics_for_df
 from cdm.time_series import create_time_series, get_raw_weather_data
+from scripts.paper_numbers import intensity
 
 SCENARIO = "SQ"
 # The committed backup weather file covers these years. The test pins the weather window to it so it stays
@@ -61,9 +62,10 @@ REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-onl
 # The synthetic stock carries no UHI_max_C, so it takes the citywide uhi_fallback_C = 1 K. The BAG fixture
 # carries the raster-sampled Habib UHI_max_C. The real-stock reference predates the per-building UHI.
 # Synthetic stock updated for the presence schedule on the local clock (residential +1.2%, office +0.3%).
-REFERENCE_SYNTHETIC_KWH = {"office": 33_955_527.08, "residential": 42_639_321.74}
+# Office goldens re-pinned for SQ office density 0.07 -> 0.067 people/m2 (office -1.3%).
+REFERENCE_SYNTHETIC_KWH = {"office": 33_521_106.38, "residential": 42_639_321.74}
 REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 12_289_401.45
-REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_706_288.05, "residential": 6_289_879.08}
+REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_624_044.92, "residential": 6_289_879.08}
 
 # Skip cleanly if the real parameter / weather inputs are not checked out.
 REQUIRED_INPUTS = [
@@ -295,6 +297,65 @@ def test_hourly_summary_matches_building_array_aggregation(monkeypatch: pytest.M
             for column in expected_columns:
                 # The reference sums float32 arrays, including flows of mixed sign.
                 np.testing.assert_allclose(actual.loc[group, column], expected.loc[group, column], rtol=5e-7, atol=0.01)
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+def test_sa_intensities_equal_paper_numbers_intensities(monkeypatch: pytest.MonkeyPatch, weighted: bool) -> None:
+    """The SA baseline intensities are the floor-area-weighted ones paper_numbers.py reports from the stage CSV."""
+    inputs = _load_sq_inputs(monkeypatch)
+    stock = make_synthetic_stock(n=200)
+    stock["id_BAG"] = np.arange(len(stock))  # aggregate_results counts it
+    if weighted:
+        stock["stock_weight"] = np.linspace(1.0, 5.0, len(stock))
+    result, summary = run_CDM_model_for_SA(
+        stock,
+        inputs["raw_weather_data"],
+        inputs["global_parameters"],
+        inputs["building_type_parameters"],
+        inputs["energy_class_parameters"],
+        inputs["cooling_technology_parameters"],
+        inputs["multi_directional_solar_radiation_fractions_path"],
+        inputs["presence_load_factors_path"],
+    )
+    # The per-scenario CSV that paper_numbers.py reads is this aggregate.
+    aggregated = aggregate_results(result, inputs["global_parameters"])
+    cap = int(inputs["global_parameters"]["peak_cooling_percentile_cap"])
+    sa = summary["impacts_per_floor_area"]
+
+    expected = {
+        "E_cooling_capped_at_percentile_kWh_m2": intensity(aggregated, f"E_cooling_capped_at_{cap}th_percentile_kWh"),
+        "P_cooling_peak_percentile_W_m2": 1000 * intensity(aggregated, f"P_cooling_peak_{cap}th_percentile_kW"),
+        "electricity_use_intensity_kWh_m2": intensity(aggregated, "electricity_use_kWh"),
+        "GHG_emissions_intensity_kgCO2eq_m2": intensity(aggregated, "GHG_emissions_total_kgCO2eq"),
+        "material_use_intensity_kg_m2": intensity(aggregated, "mass_cooling_equipment_kg"),
+    }
+    assert sa == pytest.approx(expected, rel=1e-6)
+
+
+def test_coincident_peak_is_at_most_the_sum_of_building_peaks(monkeypatch: pytest.MonkeyPatch) -> None:
+    inputs = _load_sq_inputs(monkeypatch)
+    parameters = inputs["global_parameters"]
+    stock = add_parameters_to_buildings(
+        make_synthetic_stock(n=50),
+        parameters,
+        inputs["building_type_parameters"],
+        inputs["energy_class_parameters"],
+    )
+    time_series = create_time_series(
+        parameters,
+        inputs["raw_weather_data"],
+        inputs["multi_directional_solar_radiation_fractions_path"],
+        inputs["presence_load_factors_path"],
+    )
+    scalar, hourly = summarize_hourly_flows(stock, time_series, parameters)
+
+    city_hourly_Wh = np.sum(np.stack(hourly["Q_cooling_demand_Wh"].to_list()), axis=0)
+    years = city_hourly_Wh.reshape(-1, 8760)
+    expected_kW = years.max(axis=1).mean() / 1000
+    coincident_kW = coincident_peak_kW(hourly)
+
+    assert coincident_kW == pytest.approx(expected_kW, rel=1e-9)
+    assert 0 < coincident_kW < scalar["P_cooling_peak_kW"].sum()
 
 
 @pytest.mark.skipif(

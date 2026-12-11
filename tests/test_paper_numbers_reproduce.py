@@ -36,7 +36,9 @@ def _flat(node: object, path: str = "") -> dict[str, object]:
 
 # The rule must read the files of the configured subset, not hard-coded _full ones.
 @pytest.mark.parametrize("subset", ["full", "sample"])
-def test_snakemake_paper_numbers_matches_pinned_json(tmp_path: Path, subset: str) -> None:
+def test_snakemake_paper_numbers_matches_pinned_json(tmp_path: Path, subset: str, stock_gpkg: Path) -> None:
+    # The coverage share comes from the six-pand stock fixture, at the path the rule reads.
+    assert stock_gpkg.parent == tmp_path / "geodata"
     for scenario in SCENARIOS:
         shutil.copy(
             REFERENCE_RESULTS_DIR / f"CDM_results_{scenario}_full.csv",

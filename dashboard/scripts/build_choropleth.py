@@ -2,7 +2,7 @@
 """Aggregate per-building cooling results to neighbourhood (buurt) level for the map.
 
 Inputs:
-  results/geodata/buildings_with_CDM_results_{scenario}_full.gpkg  — 59k building polygons
+  results/geodata/buildings_with_CDM_results_{scenario}_full.gpkg  — ~64k building polygons
     (git-ignored, dropped in locally from the Zenodo dataset 10.5281/zenodo.8344580)
   data/raw/cbs/buurten_{city}.gpkg — CBS neighbourhoods, produced by the fetch_cbs_buurten rule
 
@@ -12,10 +12,10 @@ Output:
 
 Each building is assigned to the buurt containing its centroid (buurten partition the
 city, so no double counting). We ship buurt geometry once with per-scenario values, not
-raw building polygons — 114 simplified polygons instead of 59k, keeping the map fast.
+raw building polygons, ~110 simplified polygons instead of ~64k, keeping the map fast.
 
 Run:  python dashboard/scripts/build_choropleth.py
-If the geodata isn't present it exits cleanly so the JSON build still works without it.
+A missing buurten file or scenario GPKG is an error: metadata.scenarios promises all five.
 """
 
 # CLI build script (not the linted scientific package): prints, asserts, deferred imports are intentional.
@@ -69,8 +69,8 @@ def main(divisions: Path, buildings_dir: Path, out_path: Path, city: str) -> int
     for scen in SCENARIOS:
         gpkg = buildings_dir / f"buildings_with_CDM_results_{scen}_full.gpkg"
         if not gpkg.exists():
-            print(f"  {scen}: no GPKG, skipping this scenario")
-            continue
+            msg = f"missing {gpkg}; run the model for scenario {scen} first."
+            raise SystemExit(msg)
         # columns= makes pyogrio decode only the four attributes we sum, not all ~60 per building
         b = gpd.read_file(gpkg, columns=list(SUM_COLS)).to_crs(CRS_RD_NEW)
         b["geometry"] = b.geometry.representative_point()

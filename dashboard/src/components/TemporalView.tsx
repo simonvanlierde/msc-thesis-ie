@@ -1,6 +1,6 @@
 import { type LineCustomSvgLayer, type LineSeries, ResponsiveLine } from "@nivo/line";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { num } from "../lib/format";
+import { hourLabel, num, weekLabel } from "../lib/format";
 import type { Palette } from "../lib/palette";
 import { scenarioLabel as rowLabel } from "../lib/scenarioMeta";
 import type { ScenarioKey, TemporalData } from "../lib/types";
@@ -43,21 +43,6 @@ const LEADER_X = 12; // horizontal run of the leader line before it meets the la
 // The right margin has to clear LEADER_X plus the widest series name ("Residential"), or
 // nivo clips the end-labels. Widen the two together.
 const MARGIN = { top: 20, right: 124, bottom: 50, left: 55 };
-
-/** "2023-06-09T14:00" → "9 Jun 14:00" (unique per hour, so it can be nivo's point x). */
-function hourLabel(iso: string, months: string[]): string {
-  return `${Number(iso.slice(8, 10))} ${months[Number(iso.slice(5, 7)) - 1]} ${iso.slice(11, 16)}`;
-}
-
-/** "9 Jun – 16 Jun 2023" from the heatwave's first and last ISO hours. Each end carries
- *  its own month (and year, when the week spans New Year). */
-function weekLabel(dates: string[], months: string[]): string {
-  const first = dates[0];
-  const last = dates[dates.length - 1];
-  const day = (iso: string) => `${Number(iso.slice(8, 10))} ${months[Number(iso.slice(5, 7)) - 1]}`;
-  const sameYear = first.slice(0, 4) === last.slice(0, 4);
-  return `${day(first)}${sameYear ? "" : ` ${first.slice(0, 4)}`} – ${day(last)} ${last.slice(0, 4)}`;
-}
 
 function nivoTheme(p: Palette) {
   return {

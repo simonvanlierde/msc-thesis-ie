@@ -17,11 +17,8 @@ from cdm.constants import REQUIRED_GLOBAL_PARAMETERS
 # The stock we model: in-use residential and office buildings with a known energy label.
 # Handed to GDAL as an attribute filter so the ~60% of rows we would immediately drop are
 # never decoded. `IS NOT NULL` is the SQL spelling of the .dropna() this replaces.
-BUILDING_ROW_FILTER = (
-    "status = 'Pand in gebruik' "
-    "AND energy_label IS NOT NULL "
-    "AND end_use IN ('woonfunctie', 'kantoorfunctie', 'residential', 'office')"
-)
+MODELLED_END_USE_FILTER = "end_use IN ('woonfunctie', 'kantoorfunctie', 'residential', 'office')"
+BUILDING_ROW_FILTER = f"status = 'Pand in gebruik' AND energy_label IS NOT NULL AND {MODELLED_END_USE_FILTER}"
 
 
 # Relative to the repository root, where the scripts and the Snakefile run.

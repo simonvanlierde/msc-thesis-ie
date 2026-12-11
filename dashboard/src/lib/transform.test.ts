@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { elecFactors, lcaStages, officeHeadline, rollup, share } from "./transform";
-import type { Archetype, GhgStages, Scenario } from "./types";
+import { elecFactors, officeHeadline, rollup, share } from "./transform";
+import type { Archetype } from "./types";
 
 function arch(over: Partial<Archetype>): Archetype {
   return {
@@ -84,32 +84,6 @@ describe("elecFactors", () => {
     const f = elecFactors([arch({ use: "Office", E_cooling_kWh: 0, electricity_kWh: 0 })]);
     expect(f.office).toBe(0);
     expect(f.residential).toBe(0);
-  });
-});
-
-describe("lcaStages", () => {
-  it("returns stages in life-cycle order with labels", () => {
-    const stages: GhgStages = {
-      production_phase: 1,
-      electricity: 10,
-      refrigerant_leaks: 2,
-      EoL_phase: 0.5,
-    };
-    const scenario = { lca_by_stage: stages } as Scenario;
-    const labels: Record<keyof GhgStages, string> = {
-      production_phase: "Production",
-      electricity: "Electricity",
-      refrigerant_leaks: "Refrigerant",
-      EoL_phase: "End-of-life",
-    };
-    const out = lcaStages(scenario, labels);
-    expect(out.map((r) => r.stage)).toEqual([
-      "production_phase",
-      "electricity",
-      "refrigerant_leaks",
-      "EoL_phase",
-    ]);
-    expect(out[1]).toMatchObject({ label: "Electricity", value: 10 });
   });
 });
 

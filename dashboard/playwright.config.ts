@@ -11,7 +11,8 @@ export default defineConfig({
   use: { baseURL: "http://localhost:4183" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: "pnpm build && pnpm preview",
+    // CI has already built dist in `pnpm check`; a second build would test a different bundle.
+    command: process.env.CI ? "pnpm preview" : "pnpm build && pnpm preview",
     url: "http://localhost:4183",
     reuseExistingServer: !process.env.CI,
     // build + preview, on a machine that often runs several projects at once

@@ -7,6 +7,8 @@ WRITEABLE = "WRITEABLE"
 Bilt = "Bilt"
 # 3D Basisvoorziening column names: rf_volume_lod22 (level of detail 2.2).
 lod = "lod"
+# The in-toto provenance bundle suffix, `<asset>.intoto.jsonl`, in the release workflow.
+intoto = "intoto"
 
 # Generated data: place names such as "Lage Veld" are not typos.
 [files]
