@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
@@ -45,6 +46,10 @@ RESIDENCE_SOURCE_COLUMNS = ["identificatie", "oppervlakte", "gebruiksdoel", "sta
 
 _EP_WANTED_COLUMNS = {"bagverblijfsobjectid", "energieklasse"}
 _MAX_PREAMBLE_SCAN = 20  # preamble is 2 rows in practice; scan a few extra for drift
+
+
+# BAG pand id column in the 3D Basisvoorziening height tiles.
+PAND_ID_COLUMNS = ["identificatie", "bagpandid", "id_bag"]
 
 
 def _ep_header_skiprows(path: Path) -> int:
@@ -108,7 +113,7 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     # ``identificatie``, status ``status``, build year ``oorspronkelijkbouwjaar``,
     # ground/roof heights come as ``rf_h_ground`` / ``rf_h_roof_70p`` (the 70th
     # percentile roof height, matching the model's original ``h_dak_70p``).
-    bag_id = _first_existing_column(height_tiles.columns, ["identificatie", "bagpandid", "id_bag"], "BAG pand id")
+    bag_id = _first_existing_column(height_tiles.columns, PAND_ID_COLUMNS, "BAG pand id")
     status = _first_existing_column(height_tiles.columns, ["status", "pandstatus"], "building status")
     construction_year = _first_existing_column(
         height_tiles.columns,
@@ -136,9 +141,7 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         },
     ).copy()
     buildings["status"] = buildings["status"].replace({"bestaand": "Pand in gebruik", "Bestaand": "Pand in gebruik"})
-    buildings["height_m"] = buildings["roof_elevation_m"].astype(float) - buildings["ground_elevation_m"].astype(float)
-    buildings["floor_area_ground_m2"] = buildings.geometry.area
-    buildings["volume_m3"] = buildings["floor_area_ground_m2"] * buildings["height_m"]
+    buildings = _dissolve_parts(cast("gpd.GeoDataFrame", buildings))
     buildings["MBR_geometry"] = buildings.geometry.minimum_rotated_rectangle()
     (
         buildings["MBR_azimuth"],
@@ -149,6 +152,45 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     # the GeoPackage keeps a single geometry column. pandas ops preserve the GeoDataFrame
     # subclass at runtime; the cast restores what the static DataFrame annotations erase.
     return cast("gpd.GeoDataFrame", buildings.drop(columns="MBR_geometry"))
+
+
+def _dissolve_parts(parts: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """Merge the LoD2.2 roof parts of each BAG pand into one building with a positive height.
+
+    The height is the summed volume of the parts above the ground over the merged footprint, so the
+    pand keeps that volume; parts at or below the ground add footprint but no volume. When no part is
+    above the ground, the pand's LoD2.2 volume (the same on every part) over its footprint is used
+    instead. Pands with neither are dropped and counted in the log.
+    """
+    part_height = parts["roof_elevation_m"].astype(float) - parts["ground_elevation_m"].astype(float)
+    valid = part_height > 0
+    # The other rf_* columns describe one roof part, and nothing downstream reads them.
+    part_columns = [column for column in parts.columns if column.startswith("rf_") and column != "rf_volume_lod22"]
+    parts = cast(
+        "gpd.GeoDataFrame",
+        parts.drop(columns=part_columns).assign(_valid_volume=(parts.geometry.area * part_height).where(valid, 0.0)),
+    )
+    # Every remaining attribute is the same on all parts of a pand.
+    aggfunc = {
+        column: "sum" if column == "_valid_volume" else "first"
+        for column in parts.columns.drop(["id_BAG", parts.geometry.name])
+    }
+    buildings = parts.dissolve(by="id_BAG", aggfunc=aggfunc, as_index=False)
+
+    buildings["floor_area_ground_m2"] = buildings.geometry.area
+    buildings["height_m"] = (
+        buildings["_valid_volume"].where(buildings["_valid_volume"] > 0) / buildings["floor_area_ground_m2"]
+    )
+    if "rf_volume_lod22" in buildings:
+        buildings["height_m"] = buildings["height_m"].fillna(
+            buildings["rf_volume_lod22"] / buildings["floor_area_ground_m2"],
+        )
+    keep = buildings["height_m"] > 0
+    print(f"Dropped {(~keep).sum()} of {len(buildings)} pands with no positive height.", file=sys.stderr)  # noqa: T201
+    buildings = buildings[keep].drop(columns="_valid_volume").reset_index(drop=True)
+    buildings["roof_elevation_m"] = buildings["ground_elevation_m"].astype(float) + buildings["height_m"]
+    buildings["volume_m3"] = buildings["floor_area_ground_m2"] * buildings["height_m"]
+    return buildings
 
 
 def _prepare_residences(residences_path: Path, energy_labels_path: Path) -> gpd.GeoDataFrame:
@@ -194,6 +236,9 @@ def _join_buildings_residences(buildings: gpd.GeoDataFrame, residences: gpd.GeoD
     # (EPSG:28992). Reproject before the spatial join so "within" is meaningful.
     residences = residences.to_crs(buildings.crs)
     joined = gpd.sjoin(residences, buildings, predicate="within")
+    # Overlapping pands can both contain a residence; count it once, in the smallest pand.
+    joined = joined.sort_values(["floor_area_ground_m2", "id_BAG_right"], kind="stable")
+    joined = joined[~joined.index.duplicated()]
     joined["energy_label_int"] = joined["energy_label_int"].astype("float")
 
     # Floor-area-weighted mean energy label per building. Vectorised group sums
@@ -205,16 +250,31 @@ def _join_buildings_residences(buildings: gpd.GeoDataFrame, residences: gpd.GeoD
     # .round() breaks exact ties half-to-even: a mean of 2.5 becomes label 2, 3.5 becomes 4. The
     # committed results use this rule; no source specifies a tie rule for mixed-label buildings.
     mean_label = (weighted_label_sum / floor_area_sum).round().rename("energy_label_int")
-    end_use = (
-        joined.groupby(["index_right", "end_use"])["floor_area_m2"]
+    # A mixed-use residence lists its uses comma-separated; split its floor area evenly over them.
+    uses = joined["end_use"].str.split(",")
+    votes = (
+        joined.assign(end_use=uses, floor_area_m2=joined["floor_area_m2"] / uses.str.len())
+        .explode("end_use")
+        .groupby(["index_right", "end_use"])["floor_area_m2"]
         .sum()
         .reset_index()
-        .loc[lambda df: df.groupby("index_right")["floor_area_m2"].idxmax()]
+    )
+    # The largest floor area wins; a tie goes to woonfunctie, then kantoorfunctie.
+    votes["tie_rank"] = votes["end_use"].map({"woonfunctie": 2, "kantoorfunctie": 1}).fillna(0)
+    end_use = (
+        votes.sort_values(["index_right", "floor_area_m2", "tie_rank"], kind="stable")
+        .drop_duplicates("index_right", keep="last")
         .set_index("index_right")["end_use"]
     )
-    floor_area_and_count = joined.groupby("index_right").agg(
-        floor_area_total_m2=("floor_area_m2", "sum"),
-        number_of_residences=("id_BAG_left", pd.Series.nunique),
+    # Every residence adds floor area, but only one with a woonfunctie is a dwelling.
+    is_dwelling = joined["end_use"].str.contains("woonfunctie", regex=False, na=False)
+    floor_area_and_count = (
+        joined.assign(dwelling_id=joined["id_BAG_left"].where(is_dwelling))
+        .groupby("index_right")
+        .agg(
+            floor_area_total_m2=("floor_area_m2", "sum"),
+            number_of_residences=("dwelling_id", "nunique"),
+        )
     )
 
     buildings = cast(
@@ -230,9 +290,13 @@ def _join_buildings_residences(buildings: gpd.GeoDataFrame, residences: gpd.GeoD
 
 
 def _clip_to_boundary(buildings: gpd.GeoDataFrame, boundary: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
-    """Keep only buildings whose footprint sits inside the municipal boundary polygon."""
+    """Keep only the pands whose footprint sits inside the municipal boundary polygon."""
     boundary_geom = boundary.to_crs(buildings.crs).union_all()
-    inside = buildings.geometry.representative_point().within(boundary_geom)
+    pand_id = _first_existing_column(buildings.columns, PAND_ID_COLUMNS, "BAG pand id")
+    # A pand is in when any of its parts is, so a pand on the boundary is not cut into a partial footprint.
+    inside = (
+        buildings.geometry.representative_point().within(boundary_geom).groupby(buildings[pand_id]).transform("any")
+    )
     # Contiguous index, as the pre-clip concat(ignore_index=True) used to guarantee downstream.
     return buildings[inside].reset_index(drop=True)
 

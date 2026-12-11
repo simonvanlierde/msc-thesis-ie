@@ -152,6 +152,10 @@ def calc_window_and_wall_areas_vectorised(buildings: pd.DataFrame) -> tuple[list
     width = buildings["MBR_width_m"].to_numpy()
     length = buildings["MBR_length_m"].to_numpy()
     height = buildings["height_m"].to_numpy()
+    # A non-positive height turns the facade into a heat sink; the stock prep drops such rows.
+    if not (height > 0).all():
+        msg = "Building height should be positive"
+        raise ValueError(msg)
 
     facade_area = height[:, None] * (
         width[:, None] * _WIDTH_PLACEMENT[class_index] + length[:, None] * _LENGTH_PLACEMENT[class_index]

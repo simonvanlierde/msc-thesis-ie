@@ -26,7 +26,7 @@ The GeoPackage layer is `buildings`. GeoParquet uses zstd compression.
 The CSV stores polygons as WKT. All coordinates use Amersfoort / RD New (EPSG:28992), in metres.
 `datapackage.json` describes the columns; `inventory.json` records row counts, duplicate BAG IDs and missing values.
 Empty CSV cells and Parquet nulls mean missing data, never zero.
-BAG IDs can repeat for differing source footprints. These rows preserve the source stock and must not be counted as distinct buildings.
+Each row is one BAG pand, so BAG IDs do not repeat.
 No person names, household identities, addresses or energy-label registration identifiers are included.
 Footprints and BAG IDs identify publicly mapped buildings.
 
@@ -47,6 +47,12 @@ Sources and terms checked on 2026-11-14:
 
 The pipeline clips footprints to The Hague and joins in-use BAG residences spatially.
 It computes building heights, volumes, bounding rectangles, dominant use and total residence floor areas.
+The height tiles hold one row per roof part; the parts of a pand merge into one footprint.
+Its height is the volume of the parts above the ground over the merged footprint, which keeps that volume.
+A pand with no such part takes its LoD2.2 volume over its footprint; a pand without one is left out.
+A residence inside two overlapping pands counts once, in the smaller pand.
+Mixed-use residences split their floor area evenly over their uses; only residences with a woonfunctie count as dwellings.
+The use with the most floor area sets the building's use; a tie goes to woonfunctie, then kantoorfunctie.
 UHImax averages valid raster pixels in a square of radius 30 metres around each building's representative point.
 A building without covered pixels receives the configured 1 K fallback. The present output does not distinguish fallback values.
 The source archive version and preprocessing code determine the stock; dates differ across input datasets.
