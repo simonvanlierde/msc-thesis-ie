@@ -16,7 +16,7 @@
   // A week gives a hijacked release time to be yanked.
   minimumReleaseAge: "7 days",
   // A group PR can carry a release younger than the week above, and would then sit open
-  // with renovate/stability-days pending. Open it only once that and CI have passed.
+  // with renovate/stability-days pending. Open it only once that check has passed.
   prCreation: "not-pending",
 
   // Renovate only bumps packages named in pyproject.toml, and its security PRs
@@ -65,7 +65,8 @@
       overridePackageName: "https://github.com/simonvanlierde/project-templates",
     },
     // The author's own hooks and packages (citesync) skip the week: whoever can
-    // publish them can push to the repos directly.
-    { matchPackageNames: ["simonvanlierde/**"], minimumReleaseAge: null },
+    // publish them can push to the repos directly. They still wait for a manual merge,
+    // since a hook bump runs on every clone at its next commit.
+    { matchPackageNames: ["simonvanlierde/**"], minimumReleaseAge: null, automerge: false },
   ],
 }
