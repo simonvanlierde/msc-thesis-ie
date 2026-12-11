@@ -1,0 +1,185 @@
+name: release
+
+# A pushed version tag becomes a draft GitHub release whose notes are that version's
+# CHANGELOG.md section. Publishing the draft by hand is the release: Zenodo archives
+# it then and mints the version DOI. A tag with no CHANGELOG section fails before any
+# draft is made. See docs/development.md#releasing.
+#
+# The draft carries a CycloneDX SBOM for the Python pipeline and one for the dashboard,
+# each exported from its lockfile. The sbom job checks the notes and exports the SBOMs
+# with read-only access; the attest job, which runs no project code, signs their build
+# provenance; the release job verifies each SBOM and attaches it with its bundle as
+# `<asset>.intoto.jsonl` (the name Scorecard's Signed-Releases check scores highest).
+# The project is not published as a package, so no sdist or wheel is built.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+# One group per tag: a re-pushed tag waits for its running release.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sbom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      notes: ${{ steps.notes.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the default branch's history, for the check below
+
+      # Zenodo archives the metadata in .zenodo.json when the draft is published and never
+      # updates a version afterwards, so the tag must name the version the files carry, on
+      # a commit that is on the default branch.
+      - name: refuse a tag off the default branch or with other version metadata
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$GITHUB_SHA" "origin/$DEFAULT_BRANCH" ||
+            { echo "::error::$GITHUB_REF_NAME is not on $DEFAULT_BRANCH"; exit 1; }
+          v=${GITHUB_REF_NAME#v}
+          for found in \
+            "pyproject.toml $(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')" \
+            ".zenodo.json $(jq -r .version .zenodo.json)" \
+            "CITATION.cff $(sed -n 's/^version: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' CITATION.cff)"; do
+            [ "${found#* }" = "$v" ] || { echo "::error::${found% *} says version ${found#* }, the tag $v"; exit 1; }
+          done
+
+      # Validate and save the notes before anything is exported or attested.
+      # The release job checks the notes against this hash.
+      - id: notes
+        run: |
+          .github/scripts/release-notes.sh "$GITHUB_REF_NAME" CHANGELOG.md >"$RUNNER_TEMP/notes.md"
+          echo "sha256=$(sha256sum <"$RUNNER_TEMP/notes.md" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes.md
+          overwrite: true # a re-run of this job uploads it again
+
+      # Both SBOMs list locked runtime dependencies only. No cache in this workflow: an
+      # entry written from any branch is restorable here.
+      - run: mkdir "$RUNNER_TEMP/sbom"
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.9"
+          enable-cache: false
+      - name: export and check the Python SBOM
+        env:
+          UV_PREVIEW_FEATURES: sbom-export
+        run: |
+          set -euo pipefail
+          sbom="$RUNNER_TEMP/sbom/msc-thesis-ie-python-${GITHUB_REF_NAME#v}.cdx.json"
+          uv export --locked --no-default-groups --format cyclonedx1.5 -o "$sbom"
+          uv export --locked --no-default-groups --no-hashes --no-annotate --no-header --no-emit-project -q |
+            .github/scripts/check-sbom.sh "$sbom" 1.5
+
+      - uses: pnpm/setup@a0881977cd8ea73b1ed212236c99ca10dcc80cf4 # v3.1.1
+        with:
+          working-directory: dashboard
+          runtime: node@26
+          cache: false
+          install: false
+      # From the lockfile alone: nothing is installed, so no dependency script runs.
+      - name: export and check the dashboard SBOM
+        working-directory: dashboard
+        run: |
+          set -euo pipefail
+          sbom="$RUNNER_TEMP/sbom/msc-thesis-ie-dashboard-${GITHUB_REF_NAME#v}.cdx.json"
+          pnpm sbom --prod --lockfile-only --sbom-format cyclonedx --sbom-type application --sbom-spec-version 1.5 --out "$sbom"
+          jq -r '(.dependencies // {}) + (.optionalDependencies // {}) | keys[]' package.json |
+            ../.github/scripts/check-sbom.sh "$sbom" 1.5
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: ${{ runner.temp }}/sbom/
+          if-no-files-found: error
+          overwrite: true # a re-run of this job uploads it again
+
+  # A signed build-provenance attestation over both SBOMs: `gh attestation verify <file>
+  # --repo simonvanlierde/msc-thesis-ie`. The OpenID Connect token reaches every step in
+  # its job, so this job runs no project code.
+  attest:
+    needs: sbom
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write # to sign the attestation
+      attestations: write
+      artifact-metadata: write # asked for by actions/attest; used only when it pushes to a registry
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: sbom/
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        id: attest
+        with:
+          subject-path: sbom/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: provenance
+          overwrite: true # a re-run of this job uploads it again
+          path: ${{ steps.attest.outputs.bundle-path }}
+
+  release:
+    needs: [sbom, attest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # create the draft release
+    steps:
+      # No checkout or project code runs with the write token.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release/notes/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: ${{ runner.temp }}/release/assets/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: provenance
+          path: ${{ runner.temp }}/release/provenance/
+
+      - name: create the draft release
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NOTES_SHA256: ${{ needs.sbom.outputs.notes }}
+        run: |-
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release/assets"
+          # The sbom job ran dependency tooling with this run's artifact token, so check
+          # the notes are the ones it hashed before that.
+          test "$(sha256sum <../notes/notes.md | cut -d' ' -f1)" = "$NOTES_SHA256" || { echo "::error::release notes changed after the build"; exit 1; }
+          # The glob also checks that the attest step produced exactly one bundle.
+          for f in *; do
+            cp ../provenance/*.json "$f.intoto.jsonl"
+            gh attestation verify "$f" --repo "$GH_REPO" --bundle "$f.intoto.jsonl" --signer-workflow "$GH_REPO/.github/workflows/release.yml" --source-ref "$GITHUB_REF"
+          done
+          printf '\nThe SBOMs list the locked dependency versions, not what an install will resolve.\n' >>../notes/notes.md
+          # Only "release not found" means there is none: another error (a rate limit, a 5xx) stops the job.
+          if ! state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>&1); then
+            case $state in *"release not found"*) state= ;; *) echo "$state" >&2; exit 1 ;; esac
+          fi
+          if [ "$state" = false ]; then
+            echo "::error::release $TAG is already published"
+            exit 1
+          fi
+          # A draft left by an earlier run is replaced.
+          if [ "$state" = true ]; then gh release delete "$TAG" --yes; fi
+          gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file ../notes/notes.md ./*
