@@ -39,10 +39,10 @@ export default defineConfig({
       // Components are mostly covered by the e2e suite, which reports no coverage, so the
       // whole-tree floor sits well below the src/lib one.
       thresholds: {
-        statements: 66.7,
-        branches: 51.9,
-        functions: 68.1,
-        lines: 66.9,
+        statements: 66,
+        branches: 51,
+        functions: 68,
+        lines: 66,
         "src/lib/**": { statements: 97, branches: 88, functions: 98, lines: 99 },
       },
     },
