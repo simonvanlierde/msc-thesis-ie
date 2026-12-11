@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
+from cdm.constants import HOURS_PER_YEAR
 from cdm.thermodynamic import ACCUM_DTYPE, _map_building_chunks, calc_cooling_demand_metrics_for_chunk
 
 if TYPE_CHECKING:
@@ -63,3 +64,18 @@ def summarize_hourly_flows(
     buildings[combined.columns] = combined
     hourly_by_end_use = pd.DataFrame.from_dict(totals, orient="index").rename_axis("end_use").sort_index()
     return buildings, hourly_by_end_use
+
+
+def coincident_peak_kW(hourly_by_end_use: pd.DataFrame) -> float:
+    """The city's coincident cooling peak: the highest hour of the summed demand, averaged over the years.
+
+    Same yearly basis as each building's ``P_cooling_peak_kW``, so it never exceeds their sum,
+    which counts every building at its own peak hour. It is not scaled for stock growth, while
+    ``aggregate_results`` scales ``P_cooling_peak_kW`` for the future scenarios: compare the two
+    for SQ only.
+
+    Args:
+        hourly_by_end_use: ``summarize_hourly_flows``'s second return value.
+    """
+    city_Wh = np.sum(np.stack(hourly_by_end_use["Q_cooling_demand_Wh"].to_list()), axis=0, dtype=ACCUM_DTYPE)
+    return float(city_Wh.reshape(-1, HOURS_PER_YEAR).max(axis=1).mean() / 1000)
