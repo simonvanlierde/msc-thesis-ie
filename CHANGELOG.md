@@ -11,6 +11,7 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The pipeline drops the unused `fetch_knmi_soil_zip` target, its `knmi-soil` source and the backup soil-temperature CSV, and the unused `ventilation_efficiency` (`parameters.toml`) and `pressure_drop_Pa` (`parameters_building_type.csv`) inputs. The scenario overview figure script moved from `docs/` to `scripts/`: run it with `uv run python -m scripts.make_overview_figure`.
 - The multi-city workflow replaces `workflow/two_cities.smk` and `config/cities/*.yaml`, and writes under `results/cities/` and `data/raw/cities/`. To reuse inputs fetched by the two-city prototype, move `data/raw/two-cities/` to `data/raw/cities/`.
 
 ### Fixed
