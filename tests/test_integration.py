@@ -26,7 +26,7 @@ import pytest
 import requests
 
 from cdm.aggregation import aggregate_results
-from cdm.hourly import coincident_peak_kW, summarize_hourly_flows
+from cdm.hourly import coincident_peak_kW, cooling_metrics_with_city_demand, summarize_hourly_flows
 from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import (
     PARAMETER_DIR,
@@ -346,10 +346,38 @@ def test_coincident_peak_is_at_most_the_sum_of_building_peaks(monkeypatch: pytes
     city_hourly_Wh = np.sum(np.stack(hourly["Q_cooling_demand_Wh"].to_list()), axis=0)
     years = city_hourly_Wh.reshape(-1, 8760)
     expected_kW = years.max(axis=1).mean() / 1000
-    coincident_kW = coincident_peak_kW(hourly)
+    coincident_kW = coincident_peak_kW(city_hourly_Wh)
 
     assert coincident_kW == pytest.approx(expected_kW, rel=1e-9)
     assert 0 < coincident_kW < scalar["P_cooling_peak_kW"].sum()
+
+
+@pytest.mark.skipif(
+    not all(path.exists() for path in REQUIRED_INPUTS),
+    reason="real SQ parameter / weather inputs are not checked out",
+)
+@pytest.mark.parametrize("weighted", [False, True], ids=["full", "sample"])
+def test_stage_city_demand_matches_the_hourly_flows(monkeypatch: pytest.MonkeyPatch, weighted: bool) -> None:
+    inputs = _load_sq_inputs(monkeypatch)
+    parameters = inputs["global_parameters"]
+    stock = add_parameters_to_buildings(
+        make_synthetic_stock(n=50),
+        parameters,
+        inputs["building_type_parameters"],
+        inputs["energy_class_parameters"],
+    )
+    if weighted:
+        stock["stock_weight"] = np.linspace(1.0, 5.0, len(stock))
+    time_series = create_time_series(parameters, inputs["raw_weather_data"], inputs["presence_load_factors_path"])
+
+    staged, city_Wh = cooling_metrics_with_city_demand(stock.copy(), time_series, parameters, workers=2)
+    scalar = calc_cooling_demand_metrics_for_df(stock.copy(), time_series, parameters, workers=2)
+    _, hourly = summarize_hourly_flows(stock.copy(), time_series, parameters, workers=2)
+
+    # Same scalar path as the production stage; the hourly flows run flow by flow, so float32 rounding differs.
+    pd.testing.assert_frame_equal(staged, scalar, check_exact=True)
+    flows_Wh = np.sum(np.stack(hourly["Q_cooling_demand_Wh"].to_list()), axis=0)
+    np.testing.assert_allclose(city_Wh, flows_Wh, rtol=1e-4, atol=1e-3 * flows_Wh.max())
 
 
 @pytest.mark.skipif(

@@ -1,4 +1,4 @@
-"""Aggregate chronological thermal flows for notebook figures."""
+"""Aggregate chronological thermal flows: notebook figures and the city's hourly cooling demand."""
 
 from typing import TYPE_CHECKING
 
@@ -66,7 +66,44 @@ def summarize_hourly_flows(
     return buildings, hourly_by_end_use
 
 
-def coincident_peak_kW(hourly_by_end_use: pd.DataFrame) -> float:
+def cooling_metrics_with_city_demand(
+    buildings: pd.DataFrame,
+    time_series: dict[str, np.ndarray],
+    global_parameters: dict[str, float],
+    *,
+    workers: int | None = None,
+) -> tuple[pd.DataFrame, np.ndarray]:
+    """Add scalar cooling metrics, as ``calc_cooling_demand_metrics_for_df``, and return the city's hourly demand (Wh).
+
+    The hourly total sums every building's chronological demand, weighted by ``stock_weight`` on a sample.
+    """
+
+    def calculate_chunk(chunk: pd.DataFrame, series: dict[str, np.ndarray]) -> tuple[pd.DataFrame, np.ndarray]:
+        totals: list[np.ndarray] = []
+
+        def sum_demand(demand: np.ndarray) -> None:
+            if "stock_weight" not in chunk:
+                totals.append(demand.sum(axis=0, dtype=ACCUM_DTYPE))
+            else:
+                weights = chunk["stock_weight"].to_numpy(dtype=ACCUM_DTYPE)
+                totals.append(np.einsum("i,ij->j", weights, demand, dtype=ACCUM_DTYPE))
+
+        scalars = calc_cooling_demand_metrics_for_chunk(chunk, series, global_parameters, demand_consumer=sum_demand)
+        return scalars, totals[0]
+
+    metrics, city_Wh = [], None
+    for scalars, chunk_Wh in _map_building_chunks(buildings, time_series, calculate_chunk, workers):
+        metrics.append(scalars)
+        city_Wh = chunk_Wh if city_Wh is None else city_Wh + chunk_Wh
+    if city_Wh is None:
+        msg = "No buildings to calculate cooling demand for: the building frame is empty."
+        raise ValueError(msg)
+    combined = pd.concat(metrics)
+    buildings[combined.columns] = combined
+    return buildings, city_Wh
+
+
+def coincident_peak_kW(city_Wh: np.ndarray) -> float:
     """The city's coincident cooling peak: the highest hour of the summed demand, averaged over the years.
 
     Same yearly basis as each building's ``P_cooling_peak_kW``, so it never exceeds their sum,
@@ -75,7 +112,7 @@ def coincident_peak_kW(hourly_by_end_use: pd.DataFrame) -> float:
     for SQ only.
 
     Args:
-        hourly_by_end_use: ``summarize_hourly_flows``'s second return value.
+        city_Wh: The city's chronological hourly demand (Wh), whole years, as
+            ``cooling_metrics_with_city_demand`` returns it.
     """
-    city_Wh = np.sum(np.stack(hourly_by_end_use["Q_cooling_demand_Wh"].to_list()), axis=0, dtype=ACCUM_DTYPE)
-    return float(city_Wh.reshape(-1, HOURS_PER_YEAR).max(axis=1).mean() / 1000)
+    return float(np.asarray(city_Wh, dtype=ACCUM_DTYPE).reshape(-1, HOURS_PER_YEAR).max(axis=1).mean() / 1000)

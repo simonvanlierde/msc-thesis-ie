@@ -142,6 +142,7 @@ rule paper_numbers:
         csvs=expand(f"{RESULTS_DIR}/CDM_results_{{scenario}}_{SUBSET}.csv", scenario=SCENARIOS),
         # The coverage share is a property of the whole stock, so a sample run reads the full one too.
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_full.gpkg",
+        city_hourly=f"{INTERMEDIATE_DIR}/city_hourly_cooling_SQ_{SUBSET}.csv",
         parameters=PARAMETERS_TOML,
         script="scripts/paper_numbers.py",
     output:
@@ -158,6 +159,7 @@ rule paper_numbers:
           --results-dir {params.results_dir} \
           --subset {params.subset} \
           --buildings {input.buildings} \
+          --city-hourly {input.city_hourly} \
           --json-output {output.json} > {output.txt} 2> {log}
         """
 
@@ -582,6 +584,7 @@ rule thermodynamic_model:
         model_src=local_imports("scripts/run_cdm_stage.py"),
     output:
         cooling_demand=f"{INTERMEDIATE_DIR}/buildings_with_cooling_demand_{{scenario}}_{SUBSET}.parquet",
+        city_hourly=f"{INTERMEDIATE_DIR}/city_hourly_cooling_{{scenario}}_{SUBSET}.csv",
     params:
         buildings_layer=f"BAG_buildings_{SUBSET}",
     log:
@@ -600,7 +603,8 @@ rule thermodynamic_model:
           --buildings-layer {params.buildings_layer} \
           --presence-load-factors {input.presence_load_factors} \
           --weather-csv {input.weather} \
-          --output {output.cooling_demand} > {log} 2>&1
+          --output {output.cooling_demand} \
+          --city-hourly-output {output.city_hourly} > {log} 2>&1
         """
 
 

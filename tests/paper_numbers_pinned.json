@@ -7,6 +7,7 @@
     "cooling_demand_capped_kWh": 1117902942.4579852,
     "sum_of_building_peaks_kW": 1430965.4812969386,
     "sum_of_building_peaks_capped_kW": 782577.1876921654,
+    "coincident_peak_kW": 3000.0,
     "intensity_office_kWh_m2": 115.24078078405758,
     "intensity_residential_kWh_m2": 35.53149105668262,
     "office_share_floor_area": 0.13464532022328363,

@@ -8,7 +8,7 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The v1.1.0 software DOI, [10.5281/zenodo.24728676](https://doi.org/10.5281/zenodo.24728676), in `CITATION.cff`, `codemeta.json` and the README, and release steps in the [development guide](docs/development.md#releasing).
 - `paper_numbers.json` reports `coverage_floor_area_share`: the modelled floor area (labelled, in-use pands) over the floor area of every home and office pand in the prepared stock. The `paper_numbers` rule now also reads the full stock GeoPackage.
-- `cdm.hourly.coincident_peak_kW` gives the city's coincident cooling peak from `summarize_hourly_flows`. The pipeline does not write the hourly totals yet, so `paper_numbers.json` does not report it.
+- `paper_numbers.json` reports `coincident_peak_kW`, the city's highest hour of summed cooling demand averaged over the weather years. The `thermodynamic_model` rule writes the city's hourly demand to `results/intermediate/city_hourly_cooling_{scenario}_{subset}.csv` for it, and `cdm.hourly.coincident_peak_kW` now takes that series.
 - `add_uhi_to_buildings` prints how many buildings got the fallback UHImax.
 - `workflow/cities.smk` runs every municipality listed in `config/cities.yaml`, now Oegstgeest, Voorschoten and Lisse, and a Slurm profile (`profiles/slurm`, account and partition from `CITIES_SLURM_ACCOUNT` and `CITIES_SLURM_PARTITION`). CI checks the three-city plan with `snakemake --profile profiles/slurm --dry-run`. The `downloads` target runs only the network jobs, for compute nodes without internet access. See [the multi-city guide](docs/cities.md).
 

@@ -4,7 +4,7 @@ The rule's inputs are the per-archetype scenario results. The current ones come 
 full pipeline on the real BAG stock, which CI does not have, so this test runs the rule on
 the committed reference results in data/output/ instead. That checks scripts/paper_numbers.py
 and its Snakemake wiring, not the model: a change to the model does not move these numbers.
-The rest of `snakemake paper` (the F2 figure) needs the per-building GeoPackage, so it is left out.
+The SQ city hourly demand is a synthetic two-year series. The rest of `snakemake paper` (the F2 figure) needs the per-building GeoPackage, so it is left out.
 
 To repin after an intended change to paper_numbers.py, copy the rule's new JSON over
 tests/paper_numbers_pinned.json.
@@ -44,6 +44,12 @@ def test_snakemake_paper_numbers_matches_pinned_json(tmp_path: Path, subset: str
             REFERENCE_RESULTS_DIR / f"CDM_results_{scenario}_full.csv",
             tmp_path / f"CDM_results_{scenario}_{subset}.csv",
         )
+    # Two years of city demand peaking at 2 and 4 MWh: a coincident peak of 3,000 kW.
+    city_hourly = tmp_path / "intermediate" / f"city_hourly_cooling_SQ_{subset}.csv"
+    city_hourly.parent.mkdir()
+    demand_Wh = [0.0] * (2 * 8760)
+    demand_Wh[100], demand_Wh[8760 + 100] = 2e6, 4e6
+    city_hourly.write_text("Q_cooling_demand_Wh\n" + "\n".join(map(str, demand_Wh)) + "\n")
     output = tmp_path / ("paper_numbers.json" if subset == "full" else f"paper_numbers_{subset}.json")
 
     # --nolock: a pipeline run in the same checkout must not block (or be blocked by) the test.

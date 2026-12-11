@@ -334,8 +334,8 @@ table.
   Scenario climate is a seasonal step on those years, so heatwaves do not get longer or more
   frequent.
 - **Peaks.** `P_cooling_peak_*` is each building's own peak, and `paper_numbers.json` adds them up
-  as `sum_of_building_peaks_kW`. That sizes equipment; it is not the city's simultaneous peak
-  load. `cdm.hourly.coincident_peak_kW` computes that peak, but the pipeline does not report it yet.
+  as `sum_of_building_peaks_kW`. That sizes equipment. The city's simultaneous peak
+  load is `coincident_peak_kW`: the highest hour of the summed demand, averaged over the years.
 - **Cooling equipment.** The technology shares come from one survey of Dutch homes, scaled to
   offices. The equipment impacts use ventilation systems as a proxy.
 
