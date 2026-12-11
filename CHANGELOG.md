@@ -16,12 +16,12 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `paper_numbers.json` renames `peak_power_kW` and `peak_power_capped_kW` to `sum_of_building_peaks_kW` and `sum_of_building_peaks_capped_kW`. They add each building's own peak, so they size equipment but overstate the city's peak.
 - `paper_numbers.py` reads the percentile cap from `parameters.toml` (and stores it as `peak_cooling_percentile_cap`), so results built with another cap no longer fail with a `KeyError` on the `_98th_percentile_` columns.
-- `add_uhi_to_buildings` raises a `ValueError` when the buildings' CRS differs from the UHI raster's, instead of sampling the wrong cells.
+- `add_uhi_to_buildings` raises a `ValueError` when the buildings' CRS differs from the UHI raster's, instead of sampling the wrong cells. RD New with NAP heights (EPSG:7415) counts as a match.
 - The multi-city workflow replaces `workflow/two_cities.smk` and `config/cities/*.yaml`, and writes under `results/cities/` and `data/raw/cities/`. To reuse inputs fetched by the two-city prototype, move `data/raw/two-cities/` to `data/raw/cities/`.
 
 ### Fixed
 
-- The sensitivity analysis intensities (kWh/m2, W/m2, kg/m2) are now floor-area weighted, as in `paper_numbers.json`. They were unweighted means over buildings, which let small buildings dominate: 16.4 instead of 17.5 kWh/m2 on the 200-building synthetic test stock.
+- The sensitivity analysis intensities (kWh/m2, W/m2, kg/m2) are now floor-area weighted, as in `paper_numbers.json`. They were unweighted means over buildings, which let small buildings dominate: 16.4 instead of 17.5 kWh/m2 on the 200-building synthetic test stock. Its totals now also scale by `stock_weight` on a sample. Both match `paper_numbers.json` for SQ only, since the future scenarios' CSVs also scale for stock growth.
 - The occupancy, lighting and appliance schedule now follows the Dutch clock. It is wall-clock time, but it was applied to the KNMI hours (UT) as they were, so it ran 1 hour late in winter and 2 hours late in summer. The morning block of homes landed at 09:00-11:00 in summer, which put the residential summer peak at 10:00. The dashboard's hour-of-day profiles by season now also use the local hour.
 
 ## [1.1.0] - 2026-12-01

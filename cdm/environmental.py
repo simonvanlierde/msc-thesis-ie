@@ -169,38 +169,28 @@ def create_impact_summary(
         cap_percentile (int, optional): The percentile at which the peak power is capped. Defaults to 98.
 
     Returns:
-        dict[str, dict[str, float]]: A summary of the environmental impacts of the total building stock, grouped into "total_impacts" and "impacts_per_floor_area". The per-floor-area intensities are floor-area weighted (summed quantity over summed floor area, both scaled by ``stock_weight`` on a sample), the basis paper_numbers.py reports.
+        dict[str, dict[str, float]]: A summary of the environmental impacts of the total building stock, grouped into "total_impacts" and "impacts_per_floor_area". The per-floor-area intensities are floor-area weighted (summed quantity over summed floor area, both scaled by ``stock_weight`` on a sample), the basis paper_numbers.py reports. They match it for SQ only: the scenario CSVs also scale the new residential and old office types for stock growth (``scale_results_with_building_stock``), which this summary does not. Totals are in GWh, MW and tonnes, scaled by ``stock_weight`` too.
     """
     # A sample's stock_weight scales each row as aggregate_results does; the full stock has none.
     weights = buildings.get("stock_weight", 1.0)
-    floor_area = float((buildings["floor_area_total_m2"] * weights).sum())
+
+    def total(column: str) -> float:
+        return float((buildings[column] * weights).sum())
+
+    floor_area = total("floor_area_total_m2")
 
     def per_floor_area(column: str) -> float:
-        return float((buildings[column] * weights).sum()) / floor_area
+        return total(column) / floor_area
 
     # Create a brief dictionary with the total environmental impacts of the total building stock
     return {
         "total_impacts": {
-            "E_cooling_demand_capped_at_percentile_GWh": round(
-                buildings[f"E_cooling_capped_at_{cap_percentile}th_percentile_kWh"].sum() / 1_000_000,
-                5,
-            ),  # Total cooling energy demand in GWh
-            "P_cooling_demand_peak_percentile_MW": round(
-                buildings[f"P_cooling_peak_{cap_percentile}th_percentile_kW"].sum() / 1_000,
-                5,
-            ),  # Total peak cooling power demand in MW
-            "electricity_use_total_GWh": round(
-                buildings["electricity_use_kWh"].sum() / 1_000_000,
-                5,
-            ),  # Total electricity use in GWh
-            "GHG_emissions_total_tonneCO2eq": round(
-                buildings["GHG_emissions_total_kgCO2eq"].sum() / 1_000,
-                5,
-            ),  # Total GHG emissions in tonne CO2-eq
-            "material_use_total_tonne": round(
-                buildings["mass_cooling_equipment_kg"].sum() / 1_000,
-                5,
-            ),  # Total material use in tonne
+            "E_cooling_demand_capped_at_percentile_GWh": total(f"E_cooling_capped_at_{cap_percentile}th_percentile_kWh")
+            / 1_000_000,
+            "P_cooling_demand_peak_percentile_MW": total(f"P_cooling_peak_{cap_percentile}th_percentile_kW") / 1_000,
+            "electricity_use_total_GWh": total("electricity_use_kWh") / 1_000_000,
+            "GHG_emissions_total_tonneCO2eq": total("GHG_emissions_total_kgCO2eq") / 1_000,
+            "material_use_total_tonne": total("mass_cooling_equipment_kg") / 1_000,
         },
         "impacts_per_floor_area": {
             "E_cooling_capped_at_percentile_kWh_m2": per_floor_area(

@@ -7,6 +7,7 @@ from cdm.environmental import (
     calculate_environmental_parameters_for_cooling_technologies,
     calculate_impacts_from_cooling_energy_demand,
     calculate_impacts_from_peak_cooling_power_demand,
+    create_impact_summary,
 )
 
 
@@ -109,3 +110,30 @@ def test_impacts_from_peak_power_demand_scale_with_peak_power() -> None:
     assert result["mass_cooling_equipment_kg"].iloc[0] == pytest.approx(400.0)
     assert result["ADP_kgSbeq"].iloc[0] == pytest.approx(0.1)
     assert result["CSI_kgSieq"].iloc[0] == pytest.approx(0.2)
+
+
+def test_impact_summary_scales_totals_and_intensities_by_stock_weight() -> None:
+    """On a sample each row stands for stock_weight buildings, so totals and intensities both scale by it."""
+    buildings = pd.DataFrame(
+        {
+            "floor_area_total_m2": [100.0, 500.0],
+            "stock_weight": [1.0, 4.0],
+            "E_cooling_capped_at_98th_percentile_kWh": [1000.0, 2000.0],
+            "P_cooling_peak_98th_percentile_kW": [10.0, 20.0],
+            "electricity_use_kWh": [300.0, 600.0],
+            "GHG_emissions_total_kgCO2eq": [50.0, 70.0],
+            "mass_cooling_equipment_kg": [5.0, 9.0],
+        },
+    )
+    summary = create_impact_summary(buildings, cap_percentile=98)
+
+    assert summary["total_impacts"] == pytest.approx(
+        {
+            "E_cooling_demand_capped_at_percentile_GWh": 9000.0 / 1e6,
+            "P_cooling_demand_peak_percentile_MW": 90.0 / 1e3,
+            "electricity_use_total_GWh": 2700.0 / 1e6,
+            "GHG_emissions_total_tonneCO2eq": 330.0 / 1e3,
+            "material_use_total_tonne": 41.0 / 1e3,
+        },
+    )
+    assert summary["impacts_per_floor_area"]["E_cooling_capped_at_percentile_kWh_m2"] == pytest.approx(9000.0 / 2100.0)

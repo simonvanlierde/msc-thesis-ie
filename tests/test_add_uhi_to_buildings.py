@@ -185,3 +185,10 @@ def test_sample_logs_the_fallback_count(capsys: pytest.CaptureFixture[str]) -> N
     gdf = gpd.GeoDataFrame(geometry=[Point(81400, 455200), Point(221000, 609500)], crs="EPSG:28992")
     sample_uhi_max(gdf, RASTER, fallback_c=FALLBACK, buffer_m=BUFFER_M)
     assert "1 of 2 buildings" in capsys.readouterr().err
+
+
+def test_sample_accepts_rd_new_with_nap_heights() -> None:
+    """A 3D stock in RD New + NAP (EPSG:7415) has the raster's horizontal CRS, so it samples."""
+    gdf = gpd.GeoDataFrame(geometry=[Point(81400, 455200)], crs="EPSG:7415")
+    out = sample_uhi_max(gdf, RASTER, fallback_c=FALLBACK, buffer_m=BUFFER_M)
+    assert float(out["UHI_max_C"].iloc[0]) != FALLBACK

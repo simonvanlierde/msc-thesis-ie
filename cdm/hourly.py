@@ -70,7 +70,9 @@ def coincident_peak_kW(hourly_by_end_use: pd.DataFrame) -> float:
     """The city's coincident cooling peak: the highest hour of the summed demand, averaged over the years.
 
     Same yearly basis as each building's ``P_cooling_peak_kW``, so it never exceeds their sum,
-    which counts every building at its own peak hour.
+    which counts every building at its own peak hour. It is not scaled for stock growth, while
+    ``aggregate_results`` scales ``P_cooling_peak_kW`` for the future scenarios: compare the two
+    for SQ only.
 
     Args:
         hourly_by_end_use: ``summarize_hourly_flows``'s second return value.

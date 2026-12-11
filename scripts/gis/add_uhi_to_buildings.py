@@ -56,9 +56,10 @@ def sample_uhi_max(
     """
     with rasterio.open(raster_path) as src:
         # The Habib raster's WKT names no datum, so an exact compare fails; match the EPSG code it resolves to.
+        # to_2d: a stock with NAP heights (EPSG:7415) has the same horizontal CRS as the raster.
         raster_epsg = src.crs.to_epsg()
         same_crs = buildings_gdf.crs is not None and (
-            buildings_gdf.crs.to_epsg() == raster_epsg
+            buildings_gdf.crs.to_2d().to_epsg() == raster_epsg
             if raster_epsg is not None
             else buildings_gdf.crs.equals(src.crs.to_wkt())
         )
