@@ -3,6 +3,8 @@
 @author: Simon van Lierde
 """
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 import pandas as pd
 from tqdm import tqdm
@@ -21,10 +23,12 @@ from cdm.thermodynamic import (
     FLOW_DTYPE,
     calc_cooling_demand_metrics_for_df,
     iter_cooling_demand_by_cap,
-    iter_lighting_sweep_demand,
-    iter_weather_sweep_demand,
+    iter_sweep_demand,
 )
 from cdm.time_series import add_seasonal_temperature_boosts, create_time_series
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 # Global parameters that only the impact stage reads (in calculate_environmental_parameters_for_cooling_technologies).
 # A sweep over one of them computes the cooling demand once; a test checks the demand stage ignores them.
@@ -38,7 +42,9 @@ IMPACT_ONLY_GLOBAL_PARAMETERS = frozenset(
 )
 PEAK_COOLING_CAP_PARAMETER = "peak_cooling_percentile_cap"
 LIGHTING_SWEEP_PARAMETER = "int_heat_gain_light_W_m2"
-WEATHER_SWEEP_PARAMETERS = frozenset({"T_thresh_C", "uhi_scale", "delta_T_summer_C"})
+# Global parameters that leave building parameters and every time series but the air temperature
+# difference unchanged, so a sweep prepares them once and runs only the heat balance per point.
+HEAT_BALANCE_SWEEP_PARAMETERS = frozenset({"T_thresh_C", "uhi_scale", "delta_T_summer_C", LIGHTING_SWEEP_PARAMETER})
 # Read only by calculate_building_population, and only for office buildings.
 OFFICE_DENSITY_PARAMETER = "people_density_office"
 
@@ -281,25 +287,36 @@ def _run_percentile_sweep(
     return pd.DataFrame([rows[int(value)] for value in values], index=values)
 
 
-def _sweep_temperature_delta(
-    variable: str,
-    parameters: dict[str, float],
-    time_series: dict[str, np.ndarray],
-) -> np.ndarray:
-    if variable == "uhi_scale":
-        return time_series["T_outdoor_minus_indoor_C"].astype(FLOW_DTYPE, copy=False)
-
-    temperature = time_series["T_outdoor_C"]
-    if variable == "delta_T_summer_C":
-        seasonal_boost = add_seasonal_temperature_boosts(
-            pd.DataFrame({"date": time_series["date"]}),
-            parameters["delta_T_winter_C"],
-            parameters["delta_T_spring_C"],
-            parameters["delta_T_summer_C"],
-            parameters["delta_T_autumn_C"],
-        )["delta_T_season_C"]
-        temperature = time_series["T_outdoor_raw_C"] + seasonal_boost.to_numpy()
+def _temperature_delta(parameters: dict[str, float], time_series: dict[str, np.ndarray]) -> np.ndarray:
+    """Rebuild ``T_outdoor_minus_indoor_C`` for a point the way ``create_time_series`` builds it."""
+    seasonal_boost = add_seasonal_temperature_boosts(
+        pd.DataFrame({"date": time_series["date"]}),
+        parameters["delta_T_winter_C"],
+        parameters["delta_T_spring_C"],
+        parameters["delta_T_summer_C"],
+        parameters["delta_T_autumn_C"],
+    )["delta_T_season_C"]
+    temperature = time_series["T_outdoor_raw_C"] + seasonal_boost.to_numpy()
     return (temperature - parameters["T_thresh_C"]).astype(FLOW_DTYPE)
+
+
+def iter_heat_balance_sweep(
+    points: list[dict[str, float]],
+    static_parameters: dict,
+) -> Iterator[pd.DataFrame]:
+    """Yield the demand frame per point of global parameters that differ only in HEAT_BALANCE_SWEEP_PARAMETERS.
+
+    Building parameters and time series are prepared once, from the first point.
+    """
+    buildings, time_series = _prepare_static_cooling_demand(static_parameters, points[0])
+    metrics_by_point = iter_sweep_demand(
+        buildings,
+        time_series,
+        [(parameters, _temperature_delta(parameters, time_series)) for parameters in points],
+        static_parameters.get("workers"),
+    )
+    for metrics in metrics_by_point:
+        yield _sweep_demand_frame(buildings, metrics)
 
 
 def _run_heat_flow_sweep(
@@ -310,26 +327,12 @@ def _run_heat_flow_sweep(
 ) -> pd.DataFrame:
     if not values.size:
         return pd.DataFrame(index=values)
-    buildings, time_series = _prepare_static_cooling_demand(static_parameters, global_parameters)
     points = [{**global_parameters, variable: value} for value in values]
-    workers = static_parameters.get("workers")
-    if variable == LIGHTING_SWEEP_PARAMETER:
-        metrics_by_point = iter_lighting_sweep_demand(buildings, time_series, points, workers)
-    else:
-        weather_points = [
-            (parameters, _sweep_temperature_delta(variable, parameters, time_series)) for parameters in points
-        ]
-        metrics_by_point = iter_weather_sweep_demand(buildings, time_series, weather_points, workers)
+    demand_by_point = iter_heat_balance_sweep(points, static_parameters)
     return pd.DataFrame(
         [
-            global_sensitivity_step(
-                variable,
-                value,
-                global_parameters,
-                static_parameters,
-                _sweep_demand_frame(buildings, metrics),
-            )
-            for value, metrics in zip(values, tqdm(metrics_by_point, total=len(values)), strict=True)
+            global_sensitivity_step(variable, value, global_parameters, static_parameters, demand)
+            for value, demand in zip(values, tqdm(demand_by_point, total=len(values)), strict=True)
         ],
         index=values,
     )
@@ -418,7 +421,7 @@ def run_SA_for_variable_in_global_parameters(
     variable_range = sweep_points(variable_name, variable_start, variable_end, calculation_steps)
     if variable_name == PEAK_COOLING_CAP_PARAMETER:
         return _run_percentile_sweep(variable_range, global_parameters, static_parameters)
-    if variable_name == LIGHTING_SWEEP_PARAMETER or variable_name in WEATHER_SWEEP_PARAMETERS:
+    if variable_name in HEAT_BALANCE_SWEEP_PARAMETERS:
         return _run_heat_flow_sweep(variable_name, variable_range, global_parameters, static_parameters)
     if variable_name == OFFICE_DENSITY_PARAMETER:
         return _run_office_density_sweep(variable_range, global_parameters, static_parameters)

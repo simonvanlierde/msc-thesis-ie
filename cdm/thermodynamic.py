@@ -470,41 +470,110 @@ def _calculate_heat_flows(
     }
 
 
-def _external_heat(
+# The global parameters the heat balance reads. A NumPy float64 among them (a sweep or Morris point)
+# promoted the flow-by-flow path to float64, so the matrix product keeps that precision too.
+_HEAT_BALANCE_PARAMETERS = (
+    "T_thresh_C",
+    "T_sub_C",
+    "alfa_i",
+    "alfa_o",
+    "air_density",
+    "air_heat_capacity",
+    "uhi_scale",
+    "int_heat_gain_pp_W",
+    "int_heat_gain_light_W_m2",
+)
+_PRESENCE_LOADS = ("people", "lighting", "appliances")
+
+
+def _net_heat(
     buildings: pd.DataFrame,
     time_series: dict[str, np.ndarray],
     global_parameters: dict[str, float],
-    solar: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Sum transmission, infiltration, ventilation and solar flows in model order."""
-    delta_T_air = calc_delta_T_air(buildings, time_series, global_parameters)
-    # A fresh sum preserves the first pair's dtype. Both paths accumulate later flows in the same order.
-    Q_net = np.add(
-        calc_Q_transmission(buildings, delta_T_air, global_parameters),
-        calc_Q_infiltration(buildings, delta_T_air, global_parameters),
+    """Return the net hourly heat gain in Wh, shape (n_buildings, n_hours), as one matrix product.
+
+    The heat balance of the ``calc_Q_*`` flows is linear in a few per-building coefficients, so it is
+    ``coefficients (n, k) @ basis (k, n_hours)``. The basis rows are the air temperature difference,
+    the UHI fraction, a constant (floor transmission), the 8 solar directions, and per end use the
+    people profile times the temperature difference and times the UHI fraction (ventilation) and the
+    three presence profiles (internal gains). A building's coefficients for other end uses are zero.
+    Both factors are built in float64 and rounded once to the product's dtype: FLOW_DTYPE, or float64
+    when a global parameter is a NumPy float64. Results match the flow-by-flow sum
+    (``_calculate_heat_flows``) to float32 rounding, not bitwise.
+    """
+    p = global_parameters
+    dtype = np.result_type(FLOW_DTYPE, *(p[name] for name in _HEAT_BALANCE_PARAMETERS))
+
+    def column(name: str) -> np.ndarray:
+        return buildings[name].to_numpy(dtype=np.float64)
+
+    floor_area = column("floor_area_ground_m2")  # the roof area equals the ground floor area
+    floor_area_total = column("floor_area_total_m2")
+    population = column("population")
+    U_wall, U_roof, U_floor = (
+        R_to_U(column(name), p["alfa_i"], p["alfa_o"]) for name in ("Rc_wall_m2K_W", "Rc_roof_m2K_W", "Rc_floor_m2K_W")
     )
-    np.add(Q_net, calc_Q_ventilation(buildings, delta_T_air, time_series, global_parameters), out=Q_net)
-    del delta_T_air
-    np.add(Q_net, calc_Q_solar_radiation(buildings, time_series) if solar is None else solar, out=Q_net)
-    return Q_net
+    # Transmission and infiltration both scale with the air temperature difference (W/K).
+    air_W_K = (
+        column("U_window_W_m2K") * column("window_area_total_m2")
+        + U_wall * column("wall_area_total_m2")
+        + U_roof * floor_area
+        + p["air_density"] * column("infiltration_ACH") * column("volume_m3") / 3600 * p["air_heat_capacity"]
+    )
+    ventilation_W_K = p["air_density"] * column("ventilation_rate_pp_m3_h") * population * p["air_heat_capacity"] / 3600
+    uhi_C = column("UHI_max_C") * p["uhi_scale"]
+    solar_m2 = column("g_window")[:, np.newaxis] * np.stack(buildings["window_area_per_orientation_m2"].to_numpy())
+    internal_W = np.column_stack(
+        [
+            population * p["int_heat_gain_pp_W"],
+            p["int_heat_gain_light_W_m2"] * floor_area_total,
+            column("int_heat_gain_appliances_W_m2") * floor_area_total,
+        ],
+    )
+
+    n_hours = len(time_series["T_outdoor_minus_indoor_C"])
+
+    def series(name: str) -> np.ndarray:
+        return np.broadcast_to(np.asarray(time_series[name], dtype=np.float64), n_hours)
+
+    delta_T = series("T_outdoor_minus_indoor_C")
+    uhi_fraction = series("UHI_fraction")
+    shared_basis = [delta_T, uhi_fraction, np.ones(n_hours), *(series(f"P_sol_{d}_W_m2") for d in SOLAR_DIRECTIONS)]
+    shared_coefficients = [
+        air_W_K,
+        air_W_K * uhi_C,
+        U_floor * floor_area * (p["T_sub_C"] - p["T_thresh_C"]),
+        *solar_m2.T,
+    ]
+
+    end_use = buildings["end_use"].to_numpy()
+    use_basis, use_coefficients = [], []
+    for use in np.unique(end_use):
+        with_use = end_use == use
+        people = series(f"presence_people_{use}")
+        use_basis += [
+            people * delta_T,
+            people * uhi_fraction,
+            *(series(f"presence_{load}_{use}") for load in _PRESENCE_LOADS),
+        ]
+        use_coefficients += [
+            np.where(with_use, coefficient, 0)
+            for coefficient in (ventilation_W_K, ventilation_W_K * uhi_C, *internal_W.T)
+        ]
+
+    coefficients = np.column_stack(shared_coefficients + use_coefficients).astype(dtype)
+    basis = np.array(shared_basis + use_basis, dtype=dtype)
+    return coefficients @ basis
 
 
 def _calculate_scalar_demand(
     buildings: pd.DataFrame,
     time_series: dict[str, np.ndarray],
     global_parameters: dict[str, float],
-    *,
-    solar: np.ndarray | None = None,
-    internal: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return chronological demand and uncapped annual metrics without retaining heat flows."""
-    Q_net = _external_heat(buildings, time_series, global_parameters, solar)
-    np.add(
-        Q_net,
-        calc_Q_internal_heat(buildings, time_series, global_parameters) if internal is None else internal,
-        out=Q_net,
-    )
-    return _uncapped_demand_metrics(Q_net)
+    return _uncapped_demand_metrics(_net_heat(buildings, time_series, global_parameters))
 
 
 def _cooling_metrics(
@@ -783,50 +852,27 @@ def _iter_sweep_metrics(
         yield _cooling_metrics(buildings, cap, energy, peak, capped_energy, capped_peak)
 
 
-def iter_weather_sweep_demand(
+def iter_sweep_demand(
     buildings: pd.DataFrame,
     time_series: dict[str, np.ndarray],
     points: list[tuple[dict[str, float], np.ndarray]],
     workers: int | None,
 ) -> Iterator[pd.DataFrame]:
-    """Reuse solar and internal heat across points with the same stock, profiles and cap."""
-    base_parameters = points[0][0]
-    cap = int(base_parameters["peak_cooling_percentile_cap"])
+    """Yield demand metrics per (global parameters, air temperature difference) point.
+
+    The stock, time series and percentile cap are shared, so the series are cast once and each
+    point costs one heat-balance product and one cap per chunk.
+    """
+    cap = int(points[0][0]["peak_cooling_percentile_cap"])
 
     def chunk_demand(
         chunk: pd.DataFrame,
         series: dict[str, np.ndarray],
     ) -> Iterator[tuple[np.ndarray, np.ndarray, np.ndarray]]:
         series = series.copy()
-        solar = calc_Q_solar_radiation(chunk, series)
-        internal = calc_Q_internal_heat(chunk, series, base_parameters)
         for parameters, temperature_delta in points:
             series["T_outdoor_minus_indoor_C"] = temperature_delta
-            yield _calculate_scalar_demand(chunk, series, parameters, solar=solar, internal=internal)
-
-    return _iter_sweep_metrics(buildings, time_series, len(points), cap, chunk_demand, workers)
-
-
-def iter_lighting_sweep_demand(
-    buildings: pd.DataFrame,
-    time_series: dict[str, np.ndarray],
-    points: list[dict[str, float]],
-    workers: int | None,
-) -> Iterator[pd.DataFrame]:
-    """Reuse external heat flows when only lighting heat gain changes."""
-    base_parameters = points[0]
-    cap = int(base_parameters["peak_cooling_percentile_cap"])
-
-    def chunk_demand(
-        chunk: pd.DataFrame,
-        series: dict[str, np.ndarray],
-    ) -> Iterator[tuple[np.ndarray, np.ndarray, np.ndarray]]:
-        external = _external_heat(chunk, series, base_parameters)
-        net = np.empty_like(external)
-        for parameters in points:
-            # The previous point's percentile may reorder net. This addition overwrites it.
-            np.add(external, calc_Q_internal_heat(chunk, series, parameters), out=net)
-            yield _uncapped_demand_metrics(net)
+            yield _calculate_scalar_demand(chunk, series, parameters)
 
     return _iter_sweep_metrics(buildings, time_series, len(points), cap, chunk_demand, workers)
 
