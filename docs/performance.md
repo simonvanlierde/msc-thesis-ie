@@ -125,3 +125,48 @@ up to the percentile's lower rank, and adds the cap for every later hour. The ol
 allocated a capped copy of the whole block. The 12 cooling columns of the demand stage hashed the
 same before and after both changes. Run-to-run spread on this host is wide. The CodSpeed benchmarks cover the partitioned cap, since
 they run in-process; the BLAS cap needs the rule's Snakemake benchmark file from a quiet host.
+
+## Heat balance as one matrix product
+
+The net hourly heat is linear in a few coefficients per building. The scalar path builds them
+(n × k) and an hourly basis (k × hours) in float64, then multiplies the two once in float32. The
+basis rows are the air temperature difference, the UHI fraction, a constant, the 8 solar
+directions, and per end use the people profile times the temperature difference and times the UHI
+fraction, plus the three presence profiles. With two end uses, k is 21. A NumPy float64 value of a
+parameter that promoted the old transmission, infiltration or UHI term (the threshold and UHI scale
+sweeps, and Morris) makes the product float64, as it made the flow-by-flow sum. The
+internal-gain parameters never promoted, so the lighting sweep stays float32. The flow-by-flow path
+(`_calculate_heat_flows`) stays for hourly outputs.
+
+Results are not bitwise equal. Against a float64 run of the flow-by-flow path, on the 1,978-building
+fixture and the 2,000-building synthetic stock, with the five 2018-2022 backup weather years:
+
+| Path | Max per-building relative difference | Max stock-sum relative difference |
+| --- | --- | --- |
+| Flow-by-flow, float32 (before) | 5.8e-6 | 1.5e-8 |
+| Matrix product, float32 (after) | 2.9e-6 | 5.8e-9 |
+| After against before | 6.7e-6 | 1.5e-8 |
+
+The worst cases are the capped metrics; the uncapped energy moves by at most 4.6e-7. The lighting
+sweep (3 points, fixture) is within 7.4e-6 per building and 7.7e-9 on stock sums of float64, against
+1.4e-5 and 2.0e-8 for the old float32 path. The product is
+closer to float64 because the coefficients are rounded once, not the building inputs before each flow.
+
+The table below gives process CPU time (user plus system) and peak RSS, median of 3 fresh processes,
+interleaved before and after, on the fixture with the 2021-2025 KNMI series (43,800 hours), SQ
+parameters and one BLAS thread. The one-minute load average was 126-195 on 12 cores.
+
+| Step | Before | After |
+| --- | --- | --- |
+| One chunk (91 buildings × 43,800 h, 1 thread, median of 7) | 0.049 CPU-s | 0.027 CPU-s |
+| `run_cdm_stage.py cooling-demand`, 4 chunk threads | 2.29 CPU-s, 531 MiB | 1.62 CPU-s, 306 MiB |
+| `run_cdm_stage.py lca` | 0.79 CPU-s, 152 MiB | 0.94 CPU-s, 171 MiB |
+| Intermediate file | 1.7 MB GeoPackage | 0.6 MB GeoParquet |
+| `run_morris_sensitivity.py`, 16 trajectories (42 unique thermal points) | 91.1 CPU-s, 997 MiB | 35.1 CPU-s, 444 MiB |
+
+The stage rows include imports and file input and output. On the fixture the GeoParquet read in
+`lca` costs more than it saves, mostly the pyarrow import; on the full stock the earlier profile
+measured 1.51 to 0.48 CPU-s for the read and 2.18 to 0.50 CPU-s for the write. The Morris screen
+now prepares building parameters and time series once and runs its thermal points as one sweep,
+which also removes the per-point solar and internal-gain work. The published GeoPackage and CSV
+are identical to those from a GeoPackage intermediate (`assert_frame_equal`, `check_exact=True`).

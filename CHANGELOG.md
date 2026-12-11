@@ -19,6 +19,9 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `paper_numbers.py` reads the percentile cap from `parameters.toml` (and stores it as `peak_cooling_percentile_cap`), so results built with another cap no longer fail with a `KeyError` on the `_98th_percentile_` columns.
 - `add_uhi_to_buildings` raises a `ValueError` when the buildings' CRS differs from the UHI raster's, instead of sampling the wrong cells. RD New with NAP heights (EPSG:7415) counts as a match.
 - The multi-city workflow replaces `workflow/two_cities.smk` and `config/cities/*.yaml`, and writes under `results/cities/` and `data/raw/cities/`. To reuse inputs fetched by the two-city prototype, move `data/raw/two-cities/` to `data/raw/cities/`.
+- The heat balance runs as one float32 matrix product per chunk, which takes about 1.8 times less CPU. This is a numerical change, not a model change: per-building results move by at most 7e-6 relative and stock totals by at most 2e-8. See [performance](docs/performance.md#heat-balance-as-one-matrix-product).
+- The cooling-demand intermediate is now `results/intermediate/buildings_with_cooling_demand_{scenario}_{subset}.parquet` (GeoParquet), so the `thermodynamic_model` and `lca` rules run again once. The published results keep their format.
+- The Morris screen and the lighting sweep share the prepared building parameters and time series across their points.
 
 ### Fixed
 

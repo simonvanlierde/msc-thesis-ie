@@ -14,13 +14,12 @@ import pytest
 from cdm.aggregation import aggregate_results
 from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import read_buildings
-from cdm.sensitivity_analysis import LIGHTING_SWEEP_PARAMETER, run_impact_stage
+from cdm.sensitivity_analysis import run_impact_stage
 from cdm.thermodynamic import (
     FLOW_DTYPE,
     calc_cooling_demand_metrics_for_df,
     iter_cooling_demand_by_cap,
-    iter_lighting_sweep_demand,
-    iter_weather_sweep_demand,
+    iter_sweep_demand,
 )
 from cdm.time_series import create_time_series
 
@@ -81,12 +80,12 @@ def test_calc_cooling_demand_metrics_for_df(
     assert (result["E_cooling_kWh"] >= 0).all()
 
 
-# The sensitivity sweeps reuse heat flows across points, so each gets its own benchmark: a lost
-# reuse shows up here and not in the single-scenario stage above.
+# The sensitivity sweeps prepare inputs once and run only the heat balance per point, so they get their
+# own benchmark: a lost reuse shows up here and not in the single-scenario stage above.
 SWEEP_POINTS = 3
 
 
-def test_iter_weather_sweep_demand(
+def test_iter_sweep_demand(
     benchmark: BenchmarkFixture,
     buildings: pd.DataFrame,
     time_series: dict[str, np.ndarray],
@@ -100,20 +99,7 @@ def test_iter_weather_sweep_demand(
         )
         for threshold in parameters["T_thresh_C"] + np.arange(SWEEP_POINTS)
     ]
-    result = benchmark(lambda: list(iter_weather_sweep_demand(buildings, time_series, points, None)))
-    assert len(result) == SWEEP_POINTS
-
-
-def test_iter_lighting_sweep_demand(
-    benchmark: BenchmarkFixture,
-    buildings: pd.DataFrame,
-    time_series: dict[str, np.ndarray],
-    inputs: dict,
-) -> None:
-    parameters = inputs["global_parameters"]
-    base = parameters[LIGHTING_SWEEP_PARAMETER]
-    points = [{**parameters, LIGHTING_SWEEP_PARAMETER: base * scale} for scale in (0.5, 1.0, 1.5)]
-    result = benchmark(lambda: list(iter_lighting_sweep_demand(buildings, time_series, points, None)))
+    result = benchmark(lambda: list(iter_sweep_demand(buildings, time_series, points, None)))
     assert len(result) == SWEEP_POINTS
 
 

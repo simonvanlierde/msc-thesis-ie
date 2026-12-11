@@ -19,6 +19,8 @@ SCENARIOS = ("SQ", "2030", "2050_L", "2050_M", "2050_H")
 
 # Input parameter columns that the model consumes but no downstream analysis needs. They are
 # dropped before writing results, keeping the output GeoPackage to the calculated quantities.
+# List-valued energy class columns: each energy class names the labels it covers.
+ENERGY_LABEL_LIST_COLUMNS = ("energy_labels_included_residential", "energy_labels_included_office")
 PARAMETER_COLUMNS_TO_DROP_AFTER_CALCULATIONS = (
     "avg_ADP_kgSbeq_kW",
     "avg_CSI_kgSieq_kW",
@@ -30,8 +32,7 @@ PARAMETER_COLUMNS_TO_DROP_AFTER_CALCULATIONS = (
     "avg_refrigerant_leakage_kg_kW",
     "avg_refrigerant_leakage_rate_relative",
     "energy_class_int",
-    "energy_labels_included_residential",
-    "energy_labels_included_office",
+    *ENERGY_LABEL_LIST_COLUMNS,
     "cooling_technology_share_ASHP",
     "cooling_technology_share_GSHP",
     "cooling_technology_share_WSHP",

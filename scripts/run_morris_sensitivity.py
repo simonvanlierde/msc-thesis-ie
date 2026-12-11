@@ -14,7 +14,7 @@ from SALib.sample import morris as morris_sampling
 
 from cdm.constants import SCENARIOS
 from cdm.readers import PARAMETER_TABLES, PARAMETERS_TOML, load_parameters, read_buildings
-from cdm.sensitivity_analysis import global_sensitivity_step, run_cooling_demand_stage
+from cdm.sensitivity_analysis import global_sensitivity_step, iter_heat_balance_sweep
 from scripts.run_sensitivity import build_static_parameters
 
 # Temperature and grid bounds span the modelled scenarios. Halving or increasing
@@ -32,24 +32,22 @@ INDICES = ("mu", "mu_star", "sigma", "mu_star_conf")
 
 
 def evaluate_design(design: np.ndarray, static: dict) -> pd.DataFrame:
-    """Evaluate responses in trajectory order, reusing demand across grid values."""
+    """Evaluate responses in trajectory order, one heat-balance sweep over the unique thermal inputs."""
     by_thermal_inputs: dict[tuple[float, ...], list[int]] = {}
     for index, row in enumerate(design):
         by_thermal_inputs.setdefault(tuple(row[:-1]), []).append(index)
 
+    points = [
+        {**static["global_parameters"], **dict(zip(THERMAL_BOUNDS, thermal_values, strict=True))}
+        for thermal_values in by_thermal_inputs
+    ]
     evaluations = {}
-    for thermal_values, indices in by_thermal_inputs.items():
-        parameters = {**static["global_parameters"], **dict(zip(THERMAL_BOUNDS, thermal_values, strict=True))}
-        demand = run_cooling_demand_stage(
-            static["buildings"].copy(),
-            static["raw_weather_data"].copy(deep=False),
-            parameters,
-            static["building_type_parameters"],
-            static["energy_class_parameters"],
-            static["multi_directional_solar_radiation_fractions_path"],
-            static["presence_load_factors_path"],
-            workers=static["workers"],
-        )
+    for parameters, indices, demand in zip(
+        points,
+        by_thermal_inputs.values(),
+        iter_heat_balance_sweep(points, static),
+        strict=True,
+    ):
         for index in indices:
             evaluations[index] = global_sensitivity_step(GRID_PARAMETER, design[index, -1], parameters, static, demand)
     return pd.DataFrame.from_dict(evaluations, orient="index").sort_index()

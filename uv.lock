@@ -339,6 +339,7 @@ dependencies = [
     { name = "nbconvert" },
     { name = "numpy" },
     { name = "pandas" },
+    { name = "pyarrow" },
     { name = "pyogrio" },
     { name = "rasterio" },
     { name = "rasterstats" },
@@ -355,7 +356,6 @@ dependencies = [
 [package.dev-dependencies]
 dataset = [
     { name = "frictionless" },
-    { name = "pyarrow" },
 ]
 dev = [
     { name = "nbstripout" },
@@ -376,6 +376,7 @@ requires-dist = [
     { name = "nbconvert", specifier = ">=7.17.2" },
     { name = "numpy", specifier = ">=2.5.3" },
     { name = "pandas", specifier = ">=3.0.5" },
+    { name = "pyarrow", specifier = ">=23" },
     { name = "pyogrio", specifier = ">=0.13.0" },
     { name = "rasterio", specifier = ">=1.5.1" },
     { name = "rasterstats", specifier = ">=0.21.0" },
@@ -390,10 +391,7 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dataset = [
-    { name = "frictionless", specifier = ">=5" },
-    { name = "pyarrow", specifier = ">=23" },
-]
+dataset = [{ name = "frictionless", specifier = ">=5" }]
 dev = [
     { name = "nbstripout", specifier = ">=0.9.1" },
     { name = "prek", specifier = ">=0.5.5" },

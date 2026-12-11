@@ -16,8 +16,7 @@ where their inputs allow it.
 
 | Sweeps | Stock-wide demand evaluations | Work reused across points |
 | --- | ---: | --- |
-| Cooling threshold, urban heat island, summer temperature | 3 × 21 | Solar and internal heat |
-| Lighting | 21 | Transmission, infiltration, ventilation and solar heat |
+| Cooling threshold, urban heat island, summer temperature, lighting | 4 × 21 | Building parameters and time series; each point is one heat-balance product per chunk |
 | Office density | About 1.2 | Non-office demand across 21 points |
 | Peak cooling percentile cap | 1 | Hourly demand and sorted building-years across 20 distinct caps |
 | Four global impact factors, four technology parameters, and market penetration | 1 | Entire demand stage |
@@ -190,10 +189,11 @@ copies of the office rows.
 
 The office density sweep computes the non-office buildings once
 and the offices once per point in the same chunked pass.
-The lighting sweep reuses transmission, infiltration, ventilation and solar heat within each
-chunk, recalculating internal heat and the demand metrics for each lighting value.
-Cooling threshold, urban heat island scale and summer temperature use chunk threads.
-They compute solar and internal heat once per chunk and reuse them across the points of each sweep.
+Cooling threshold, urban heat island scale, summer temperature and lighting use chunk threads.
+They prepare building parameters and time series once. Each point rebuilds only the air temperature
+difference and runs the heat balance, one matrix product per chunk (see
+[performance](performance.md#heat-balance-as-one-matrix-product)). The Morris screen runs its unique
+thermal points the same way.
 The peak-percentile sweep runs all caps against the same hourly demand. The nine impact-only
 sweeps share one demand calculation and evaluate impacts serially.
 
