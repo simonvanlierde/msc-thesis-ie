@@ -765,6 +765,40 @@ footer.colophon {
   max-width: 72ch; /* the page's prose measure */
 }
 
+/* A detail view still loading holds the height it will have (measured at 390 and 1440 px),
+   so content below it, and a #model or #coda link, stays put as the views mount. A failed
+   view drops the reservation: its note is short. */
+.lazyview--map:has(.loading) {
+  min-height: 890px;
+}
+.lazyview--profiles:has(.loading) {
+  min-height: 1195px;
+}
+.lazyview--impact:has(.loading) {
+  min-height: 415px;
+}
+@media (max-width: 700px) {
+  .lazyview--map:has(.loading) {
+    min-height: 800px;
+  }
+  .lazyview--profiles:has(.loading) {
+    min-height: 1075px;
+  }
+  .lazyview--impact:has(.loading) {
+    min-height: 420px;
+  }
+}
+@media (max-width: 480px) {
+  .lazyview--map:has(.loading) {
+    min-height: 940px;
+  }
+  .lazyview--profiles:has(.loading) {
+    min-height: 1120px;
+  }
+  .lazyview--impact:has(.loading) {
+    min-height: 530px;
+  }
+}
 .loading {
   padding-block: 4rem;
   color: var(--text-secondary);

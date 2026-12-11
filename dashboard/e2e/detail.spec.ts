@@ -142,10 +142,35 @@ test("charts and the map name the selected scenario; changes are announced", asy
   await expect(page.getByRole("img", { name: /^Today: monthly/ })).toBeVisible();
 });
 
-test("a link to a section scrolls there once the data has loaded", async ({ page }) => {
-  await page.goto("/#payoff");
-  await expect(page.locator("#payoff")).toBeInViewport({ timeout: 20_000 });
-});
+// Every nav target plus the coda. The detail views load lazily above #model and #coda, so a
+// link there must still land on its heading once they have mounted.
+for (const width of [390, 1440]) {
+  for (const id of ["today", "fork", "payoff", "detail", "model", "coda"]) {
+    test(`a link to #${id} lands on it at ${width} px once everything has loaded`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto(`/#${id}`);
+      await expect(page.locator(`#${id}`)).toBeInViewport({ timeout: 20_000 });
+      await page.waitForLoadState("networkidle");
+      await page.waitForTimeout(1500); // lazy views and charts settle
+      const { top, masthead, atBottom } = await page.evaluate((target) => {
+        const el = document.getElementById(target);
+        const mast = document.querySelector<HTMLElement>(".masthead");
+        const doc = document.documentElement;
+        return {
+          top: el?.getBoundingClientRect().top ?? Number.NaN,
+          masthead: mast?.offsetHeight ?? 0,
+          atBottom: window.scrollY + window.innerHeight >= doc.scrollHeight - 2,
+        };
+      }, id);
+      expect(top).toBeGreaterThanOrEqual(0);
+      // The coda is the last section: the page may end before its top reaches the header.
+      if (!atBottom) expect(top).toBeLessThanOrEqual(masthead + 120);
+    });
+  }
+}
 
 test("choosing Today in the detail views leaves a note on the 2050 switchers", async ({ page }) => {
   await page.goto("/");

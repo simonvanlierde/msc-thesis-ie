@@ -132,12 +132,13 @@ function Profiles({
 
 /** A lazy view, fetched and mounted only once it is within about a screen of the viewport,
  *  so the page does not download MapLibre or open a WebGL context for readers who never
- *  scroll that far. */
-function LazyView({ label, children }: { label: string; children: ReactNode }) {
+ *  scroll that far. While it loads, CSS holds its final height (`.lazyview--<name>`), so a
+ *  link to #model or #coda below it does not slide away as the views mount. */
+function LazyView({ name, label, children }: { name: string; label: string; children: ReactNode }) {
   const [ref, near] = useInView<HTMLDivElement>("100% 0px");
   const fallback = <ViewFallback label={label} />;
   return (
-    <div ref={ref}>
+    <div ref={ref} className={`lazyview lazyview--${name}`}>
       <ViewBoundary label={label}>
         <Suspense fallback={fallback}>{near ? children : fallback}</Suspense>
       </ViewBoundary>
@@ -350,7 +351,7 @@ export function App() {
                 label="Scenario"
               />
 
-              <LazyView label="the map">
+              <LazyView name="map" label="the map">
                 <MapView
                   buurten={buurten.data}
                   failed={buurten.failed}
@@ -360,10 +361,10 @@ export function App() {
                   onRetry={buurten.retry}
                 />
               </LazyView>
-              <LazyView label="the profiles">
+              <LazyView name="profiles" label="the profiles">
                 <Profiles data={data} temporal={temporal} scenario={scenario} palette={palette} />
               </LazyView>
-              <LazyView label="the impact charts">
+              <LazyView name="impact" label="the impact charts">
                 <LcaView data={data} scenario={scenario} palette={palette} />
               </LazyView>
             </Act>
