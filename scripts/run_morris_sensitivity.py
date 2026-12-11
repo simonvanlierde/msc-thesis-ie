@@ -23,6 +23,7 @@ THERMAL_BOUNDS = {
     "T_thresh_C": (23.0, 26.0),
     "uhi_scale": (0.5, 1.5),
     "delta_T_summer_C": (0.0, 1.27),
+    "solar_shading_factor": (0.5, 1.0),  # SAP 2012 Table 6d, heavy to no overshading
 }
 GRID_PARAMETER = "carbon_intensity_electric_grid_kgCO2eq_kWh"
 BOUNDS = {**THERMAL_BOUNDS, GRID_PARAMETER: (0.029, 0.2622)}

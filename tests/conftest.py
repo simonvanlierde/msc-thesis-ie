@@ -43,7 +43,9 @@ def global_parameters() -> dict[str, float]:
         "uhi_fallback_C": 1.0,
         "weather_station": 330,
         "ground_albedo": 0.2,
-        "solar_shading_factor": 0.7,
+        "solar_shading_factor": 0.9,
+        "window_frame_factor": 0.7,
+        "solar_incidence_factor": 0.9,
     }
 
 

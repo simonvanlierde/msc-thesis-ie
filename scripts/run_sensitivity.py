@@ -45,7 +45,8 @@ class SASpec:
     unit: str = ""
 
 
-# The 15 SAs the paper draft leans on. Ranges copied from the corresponding main.ipynb cells.
+# The 15 SAs the paper draft leans on, ranges copied from the corresponding main.ipynb cells, plus the
+# solar shading factor over SAP 2012 Table 6d's range (heavy to no overshading).
 SA_SPECS: list[SASpec] = [
     SASpec("carbon_intensity_electric_grid_kgCO2eq_kWh", "global", 0, 1, "grid carbon intensity", "kgCO2eq/kWh"),
     SASpec("gwp_refrigerant_kgCO2eq_kg", "global", 0, 20000, "refrigerant GWP", "kgCO2eq/kg"),
@@ -60,6 +61,7 @@ SA_SPECS: list[SASpec] = [
     SASpec("uhi_scale", "global", 0, 3, "UHI scale factor", "x reference"),
     SASpec(PEAK_COOLING_CAP_PARAMETER, "global", 80, 99, "peak-cooling percentile cap", "percentile"),
     SASpec("delta_T_summer_C", "global", -2, 8, "summer temperature shift", "degC"),
+    SASpec("solar_shading_factor", "global", 0.5, 1.0, "solar shading factor", "-"),
     SASpec("SEER", "cooling_tech", 0.5, 3, "SEER", "x reference"),
     SASpec("refrigerant_leakage_rate_relative", "cooling_tech", 0.05, 2, "refrigerant leakage rate", "x reference"),
     SASpec("material_density_kg_kW", "cooling_tech", 0.2, 4, "material intensity", "x reference"),

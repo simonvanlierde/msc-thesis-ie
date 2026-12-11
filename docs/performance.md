@@ -167,6 +167,7 @@ parameters and one BLAS thread. The one-minute load average was 126-195 on 12 co
 The stage rows include imports and file input and output. On the fixture the GeoParquet read in
 `lca` costs more than it saves, mostly the pyarrow import; on the full stock the earlier profile
 measured 1.51 to 0.48 CPU-s for the read and 2.18 to 0.50 CPU-s for the write. The Morris screen
-now prepares building parameters and time series once and runs its thermal points as one sweep,
-which also removes the per-point solar and internal-gain work. The published GeoPackage and CSV
+now prepares building parameters and time series once per solar shading value and runs the thermal
+points that share it as one sweep, which also removes the per-point internal-gain work. The Morris
+row was measured before `solar_shading_factor` joined the screen. The published GeoPackage and CSV
 are identical to those from a GeoPackage intermediate (`assert_frame_equal`, `check_exact=True`).

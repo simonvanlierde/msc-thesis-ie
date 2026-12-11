@@ -29,12 +29,17 @@ uhi_fallback_C = 1.0
 # for mixed ground without snow (pvlib's default; Duffie and Beckman, Solar Engineering of
 # Thermal Processes). Fresh snow would be 0.7, but snow cover is rare and irrelevant for cooling.
 ground_albedo = 0.2
-# Share of the unobstructed facade irradiance that reaches the windows, for the overshading by
-# neighbouring buildings and trees. SAP 2012 (Building Research Establishment, version 9.92,
-# Table 6d), summer solar access factor for "more than average" overshading (60-80% of the sky
-# blocked), chosen here for the dense street canyons of The Hague. Range: 0.5 (heavy, >80%
-# blocked) to 0.9 (average or unknown, 20-60%). See docs/decisions/solar-facade-irradiance.md.
-solar_shading_factor = 0.7
+# Solar gain per window follows SAP 2012 (Building Research Establishment, version 9.92, section 6.1):
+# G = 0.9 x A_w x S x g x FF x Z, with A_w the whole opening (f_window + f_wall = 1) and S the facade
+# irradiance. See docs/decisions/solar-facade-irradiance.md.
+# Z: share of the unobstructed facade irradiance that reaches the windows. SAP 2012 Table 6d summer
+# solar access factor for "average or unknown" overshading (20-60% of the sky blocked). Range 0.5
+# (heavy, >80% blocked) to 1.0 (very little, <20%).
+solar_shading_factor = 0.9
+# FF: glazed share of the window opening. SAP 2012 Table 6c, wood and PVC-U frames (metal: 0.8).
+window_frame_factor = 0.7
+# Ratio of the typical average transmittance to that at normal incidence (the 0.9 in SAP 2012 eq. 6).
+solar_incidence_factor = 0.9
 
 [units]
 weather_data_start_year = "yr"
@@ -45,6 +50,8 @@ uhi_day_fraction = "-"
 uhi_fallback_C = "deg C"
 ground_albedo = "-"
 solar_shading_factor = "-"
+window_frame_factor = "-"
+solar_incidence_factor = "-"
 delta_T_winter_C = "°C"
 delta_T_spring_C = "°C"
 delta_T_summer_C = "°C"

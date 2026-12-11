@@ -35,8 +35,8 @@ PEREZ_EPSILON_BIN_EDGES = (1.065, 1.23, 1.5, 1.95, 2.8, 4.5, 6.2)
 def solar_position(times_ut: pd.DatetimeIndex, latitude: float, longitude: float) -> tuple[np.ndarray, np.ndarray]:
     """Return the solar zenith and azimuth (degrees, azimuth clockwise from north) at naive UT timestamps.
 
-    NOAA general solar position (Spencer 1971 series for declination and equation of time), accurate to
-    about 0.2 degrees, which is well inside the hourly resolution of the model.
+    NOAA general solar position (Spencer 1971 series for declination and equation of time), within 0.6 degrees
+    of NREL SPA (pvlib's default), which is well inside the hourly resolution of the model.
     """
     day_of_year = times_ut.day_of_year.to_numpy()
     hour = (times_ut.hour + times_ut.minute / 60).to_numpy()

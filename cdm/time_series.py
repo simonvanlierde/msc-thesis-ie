@@ -243,21 +243,23 @@ def add_facade_solar_radiation(
     weather_series_df: pd.DataFrame,
     station: int,
     ground_albedo: float,
-    solar_shading_factor: float,
+    window_factor: float,
 ) -> pd.DataFrame:
-    """Add the hourly solar irradiance on vertical facades for the eight compass directions.
+    """Add the hourly solar irradiance on vertical facades for the eight compass directions, per m2 of window opening.
 
     Global horizontal irradiance is transposed onto each facade (``cdm.solar.facade_irradiance``) and
-    multiplied by one obstruction factor for the overshading of urban windows.
+    multiplied by ``window_factor``, the product of everything between the unobstructed facade and the
+    glazing at normal incidence: overshading, frame share and the non-normal-incidence correction.
+    The window's own ``g_window`` applies downstream (``cdm.thermodynamic.calc_Q_solar_radiation``).
 
     Args:
         weather_series_df (pd.DataFrame): Weather DataFrame with ``P_sol_total_W_m2`` and a naive UT ``date``.
         station (int): KNMI station number; sets the site latitude and longitude.
         ground_albedo (float): Ground reflectance, -.
-        solar_shading_factor (float): Share of the unobstructed facade irradiance that reaches the windows, -.
+        window_factor (float): Share of the unobstructed facade irradiance that reaches the glazing, -.
 
     Returns:
-        pd.DataFrame: Weather DataFrame with ``P_sol_<direction>_W_m2`` columns, W/m2 of window.
+        pd.DataFrame: Weather DataFrame with ``P_sol_<direction>_W_m2`` columns, W per m2 of window opening.
     """
     if station not in KNMI_STATION_COORDINATES:
         msg = f"No coordinates for KNMI station {station}; add them to KNMI_STATION_COORDINATES."
@@ -271,7 +273,7 @@ def add_facade_solar_radiation(
         ground_albedo,
     )
     for direction, values in irradiance.items():
-        weather_series_df[f"P_sol_{direction}_W_m2"] = solar_shading_factor * values
+        weather_series_df[f"P_sol_{direction}_W_m2"] = window_factor * values
     return weather_series_df
 
 
@@ -345,7 +347,10 @@ def create_time_series(
         time_series_df,
         int(global_parameters["weather_station"]),
         global_parameters["ground_albedo"],
-        global_parameters["solar_shading_factor"],
+        # SAP 2012 section 6.1: G = 0.9 x A_w x S x g x FF x Z. f_window is the whole opening, so FF applies.
+        global_parameters["solar_shading_factor"]
+        * global_parameters["window_frame_factor"]
+        * global_parameters["solar_incidence_factor"],
     )
 
     # Add seasonal temperature boosts to time series DataFrame

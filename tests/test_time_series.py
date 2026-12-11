@@ -50,6 +50,8 @@ def backup_year_series() -> tuple[pd.DataFrame, dict]:
         "weather_data_start_year": 2019,
         "weather_data_end_year": 2022,
         "solar_shading_factor": 1.0,
+        "window_frame_factor": 1.0,
+        "solar_incidence_factor": 1.0,
     }
     with patch("requests.post", side_effect=requests.exceptions.Timeout), warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
