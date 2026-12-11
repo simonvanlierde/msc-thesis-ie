@@ -14,6 +14,7 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The pipeline drops the unused `fetch_knmi_soil_zip` target, its `knmi-soil` source and the backup soil-temperature CSV, and the unused `ventilation_efficiency` (`parameters.toml`) and `pressure_drop_Pa` (`parameters_building_type.csv`) inputs. The scenario overview figure script moved from `docs/` to `scripts/`: run it with `uv run python -m scripts.make_overview_figure`.
 - `paper_numbers.json` renames `peak_power_kW` and `peak_power_capped_kW` to `sum_of_building_peaks_kW` and `sum_of_building_peaks_capped_kW`. They add each building's own peak, so they size equipment but overstate the city's peak.
 - `paper_numbers.py` reads the percentile cap from `parameters.toml` (and stores it as `peak_cooling_percentile_cap`), so results built with another cap no longer fail with a `KeyError` on the `_98th_percentile_` columns.
 - `add_uhi_to_buildings` raises a `ValueError` when the buildings' CRS differs from the UHI raster's, instead of sampling the wrong cells. RD New with NAP heights (EPSG:7415) counts as a match.

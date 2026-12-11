@@ -47,7 +47,6 @@ PARAMETER_COLUMNS_TO_DROP_AFTER_CALCULATIONS = (
     "int_heat_gain_appliances_W_m2",
     "MBR_length_m",
     "MBR_width_m",
-    "pressure_drop_Pa",
     "Rc_floor_m2K_W",
     "Rc_roof_m2K_W",
     "Rc_wall_m2K_W",

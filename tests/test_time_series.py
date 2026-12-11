@@ -1,6 +1,5 @@
 """Unit tests for the weather and time-series construction helpers."""
 
-import zipfile
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -92,57 +91,6 @@ def test_add_presence_load_factors_rejects_a_schedule_that_is_not_24_hours(tmp_p
     time_series_df = pd.DataFrame({"date": pd.date_range("2022-07-15", periods=24, freq="h")})
     with pytest.raises(ValueError, match="24 hourly rows"):
         ts.add_presence_load_factors(time_series_df, str(factors_path))
-
-
-def test_read_dynamic_subsurface_temperature(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Force the local backup by pointing at a KNMI zip that was never fetched.
-    monkeypatch.setattr(ts, "KNMI_SUBSURFACE_ZIP", str(tmp_path / "missing.zip"))
-
-    path = tmp_path / "subsurface.csv"
-    header_skip = "\n".join(f"# comment line {i}" for i in range(16))
-    rows = "\n".join(
-        f"260,20200601,{hour}, 53, 56, 55, 58, {value}"
-        for hour, value in zip([6, 12, 18, 24], [100, 110, 120, 130], strict=True)
-    )
-    path.write_text(f"{header_skip}\n# STN,YYYYMMDD,HH,  TB1,  TB2,  TB3,  TB4,  TB5\n{rows}\n")
-
-    with pytest.warns(UserWarning, match="backup"):
-        result = ts.read_dynamic_subsurface_temperature(
-            str(path),
-            start_year=2020,
-            end_year=2020,
-            measurement_depth_cm=100,
-        )
-
-    # Four 6-hourly TB5 readings, each repeated to hourly resolution and divided by 10.
-    assert len(result) == 24
-    assert result[0] == pytest.approx(10.0)
-    assert result[-1] == pytest.approx(13.0)
-
-
-def test_read_dynamic_subsurface_temperature_reads_fetched_zip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    text = "# STN,YYYYMMDD,HH,  TB1,  TB2,  TB3,  TB4,  TB5\n" + "\n".join(
-        f"260,20200601,{hour}, 53, 56, 55, 58, {value}"
-        for hour, value in zip([6, 12, 18, 24], [100, 110, 120, 130], strict=True)
-    )
-    fetched = tmp_path / "knmi-soil.zip"
-    with zipfile.ZipFile(fetched, "w") as archive:
-        archive.writestr("bodemtemps_260.txt", text)
-    monkeypatch.setattr(ts, "KNMI_SUBSURFACE_ZIP", str(fetched))
-
-    # The backup path does not exist: reading it would fail, so the fetched zip must be used.
-    result = ts.read_dynamic_subsurface_temperature(str(tmp_path / "absent.csv"), start_year=2020, end_year=2020)
-
-    assert result[0] == pytest.approx(10.0)
-    assert len(result) == 24
-
-
-def test_read_dynamic_subsurface_temperature_rejects_bad_depth(tmp_path: Path) -> None:
-    path = tmp_path / "subsurface.csv"
-    path.write_text("\n".join(f"# line {i}" for i in range(20)))
-
-    with pytest.raises(ValueError, match="measurement_depth"):
-        ts.read_dynamic_subsurface_temperature(str(path), start_year=2020, end_year=2020, measurement_depth_cm=42)
 
 
 def test_get_raw_weather_data_falls_back_to_local_file_on_timeout(

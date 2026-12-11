@@ -5,7 +5,6 @@
 
 import io
 import warnings
-import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -15,10 +14,6 @@ import requests
 from cdm.uhi import add_UHI_fraction
 
 MIN_RESPONSE_LINES_FOR_DATA = 15  # Below this line count, the KNMI API returned only header info and no data
-
-# 6-hourly soil temperature for De Bilt (station 260), the nearest station with ground-temperature records.
-# `sourceledger fetch --only knmi-soil` (sources.toml) downloads it here.
-KNMI_SUBSURFACE_ZIP = "data/raw/knmi-soil.zip"
 
 
 def _parse_knmi_response(text: str) -> pd.DataFrame:
@@ -367,96 +362,3 @@ def create_time_series(
 
     # Convert the time series DataFrame to a dictionary of numpy arrays
     return {column: time_series_df[column].to_numpy() for column in time_series_df.columns}
-
-
-def _parse_knmi_subsurface(text: str) -> pd.DataFrame:
-    """Parse KNMI 6-hourly soil-temperature text, locating the header row (the line naming YYYYMMDD) dynamically."""
-    lines = text.splitlines()
-    # The real column row lists both STN and YYYYMMDD; this avoids the prose "YYYYMMDD = datum" metadata line
-    header_index = next(index for index, line in enumerate(lines) if "STN" in line and "YYYYMMDD" in line)
-    columns = [name.strip() for name in lines[header_index].lstrip("# ").split(",")]
-    data = "\n".join(line for line in lines[header_index + 1 :] if line.strip())
-    subsurface = pd.read_csv(io.StringIO(data), names=columns, skipinitialspace=True)
-    return subsurface.loc[:, [column for column in subsurface.columns if column]]  # drop the empty trailing column
-
-
-def _read_knmi_subsurface_zip(path: str) -> str:
-    """Return the ASCII contents of the single data file in the fetched KNMI soil-temperature zip."""
-    with zipfile.ZipFile(path) as archive:
-        return archive.read(archive.namelist()[0]).decode("utf-8", errors="replace")
-
-
-def read_dynamic_subsurface_temperature(
-    subsurface_temperature_path: str,
-    start_year: int,
-    end_year: int,
-    measurement_depth_cm: int = 100,
-) -> np.ndarray:
-    """Reads the dynamic subsurface temperature data from a csv file and converts it to a numpy array.
-
-    Args:
-        subsurface_temperature_path (str): The path to the csv file containing the dynamic subsurface temperature data.
-        start_year (int): The starting year of the desired time series.
-        end_year (int): The ending year of the desired time series.
-        measurement_depth_cm (int, optional): The depth at which the subsurface temperature is measured, in cm. Defaults to 100.
-
-    Returns:
-        np.ndarray: The numpy array containing the dynamic subsurface temperature data at a depth of 100 cm, in °C.
-    """
-    # Measurement depth mapping
-    depth_mapping = {5: 1, 10: 2, 20: 3, 50: 4, 100: 5}
-
-    # Check if the provided measurement_depth is valid
-    if measurement_depth_cm not in depth_mapping:
-        msg = "Invalid measurement_depth. Choose from 5, 10, 20, 50, or 100 cm."
-        raise ValueError(msg)
-
-    # Read the fetched De Bilt soil temperatures, falling back to the committed backup file
-    # if the zip is absent or can't be parsed (not fetched, bad zip, or the format drifting).
-    used_backup = False
-    try:
-        subsurface_temperature_df = _parse_knmi_subsurface(_read_knmi_subsurface_zip(KNMI_SUBSURFACE_ZIP))
-    except (
-        OSError,
-        zipfile.BadZipFile,
-        pd.errors.ParserError,
-        ValueError,
-        StopIteration,
-    ) as error:
-        warnings.warn(
-            f"KNMI subsurface temperature zip unavailable or unparsable ({error}); using local backup file.",
-            stacklevel=2,
-        )
-        subsurface_temperature_df = _parse_knmi_subsurface(Path(subsurface_temperature_path).read_text())
-        used_backup = True
-
-    # Read in string as datetime, then restrict to the requested years and drop leap days
-    subsurface_temperature_df["date"] = pd.to_datetime(
-        subsurface_temperature_df["YYYYMMDD"].astype(str),
-        format="%Y%m%d",
-        errors="coerce",
-    )
-    subsurface_temperature_df = subsurface_temperature_df[
-        (subsurface_temperature_df["date"].dt.year >= start_year)
-        & (subsurface_temperature_df["date"].dt.year <= end_year)
-    ]
-    subsurface_temperature_df = subsurface_temperature_df[
-        subsurface_temperature_df["date"].dt.strftime("%m-%d") != "02-29"
-    ].reset_index(drop=True)
-
-    # Never silently model the wrong period: refuse a backup that does not cover the requested years
-    if used_backup:
-        available_years = {int(year) for year in subsurface_temperature_df["date"].dt.year.unique()}
-        requested_years = set(range(start_year, end_year + 1))
-        if not requested_years <= available_years:
-            msg = (
-                f"The local backup subsurface file covers years {sorted(available_years)}, but the model requested "
-                f"{start_year}-{end_year}. Download the matching KNMI data or adjust the requested years."
-            )
-            raise ValueError(msg)
-
-    # Repeat the 6-hourly values to hourly time-steps and convert from 0.1 °C to °C
-    ground_temperature_series = (
-        subsurface_temperature_df[f"TB{depth_mapping[measurement_depth_cm]}"].repeat(6).reset_index(drop=True)
-    )
-    return (ground_temperature_series.astype("float") / 10).to_numpy()

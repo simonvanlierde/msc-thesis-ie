@@ -4,17 +4,18 @@ from pathlib import Path
 from sourceledger.manifest import load_manifest
 
 from cdm.constants import SCENARIOS
+from scripts.local_imports import local_imports
 
 configfile: "config/sources.yaml"
 
 # Target-only rules: no shell command, so never dispatch them to a cluster/executor.
 localrules: all, cooling_mix, notebooks
 
-SUBSET = config.get("building_subset", "full")
+SUBSET = config["building_subset"]
 # main.ipynb's figures run on a representative sample of this many buildings (the full stock's
 # hourly series do not fit in memory); only used when building_subset is "sample".
-SAMPLE_SIZE = int(config.get("sample_size", 5000))
-SAMPLE_SEED = int(config.get("sample_seed", 0))
+SAMPLE_SIZE = int(config["sample_size"])
+SAMPLE_SEED = int(config["sample_seed"])
 
 PARAMETER_DIR = "data/input/parameters"
 PARAMETERS_TOML = f"{PARAMETER_DIR}/parameters.toml"
@@ -27,7 +28,7 @@ RAW_DIR = config.get("raw_dir", "data/raw")
 
 # All pipeline products go under RESULTS_DIR, leaving the committed reference
 # outputs in data/output/ and docs/ untouched.
-RESULTS_DIR = config.get("results_dir", "results")
+RESULTS_DIR = config["results_dir"]
 RESULTS_GEODATA_DIR = f"{RESULTS_DIR}/geodata"
 INTERMEDIATE_DIR = f"{RESULTS_DIR}/intermediate"
 LOG_DIR = f"{RESULTS_DIR}/logs"
@@ -67,7 +68,6 @@ CBS_BUURTEN = f"{RAW_DIR}/cbs/buurten_{CITY_SLUG}.gpkg"
 SOURCES_MANIFEST = "sources.toml"
 RIVM_UHI_ZIP = "data/raw/rivm-uhi.zip"
 HABIB_UHI_ARCHIVE = "data/raw/habib-uhi"
-KNMI_SOIL_ZIP = "data/raw/knmi-soil.zip"
 # gis.ipynb reads this exact path (a clip of the national raster). The rule
 # materialises it, so the notebook's one external raster becomes reproducible.
 UHI_RASTER = config.get("rivm_uhi_raster", "data/input/geodata/UHI_effect_TheHague.tif")
@@ -79,11 +79,19 @@ HABIB_UHI_CACHE_DIR = f"{RAW_DIR}/habib_uhi"
 HABIB_UHI_RASTER = config.get("habib_uhi_raster", "data/input/geodata/UHImax_habib_TheHague_5m.tif")
 
 # The model rules call ``cdm`` through a shell command, so Snakemake's ``code``
-# rerun-trigger (which only hashes run:/script: bodies) cannot see it. Declare the
-# model sources as inputs so editing the model re-runs the rules that use it.
+# rerun-trigger (which only hashes run:/script: bodies) cannot see it. Each rule declares
+# the repository modules its script imports (model_src=local_imports(script)), so editing
+# a module re-runs only the rules that reach it.
 # Every executable rule also tracks uv.lock: shell jobs do not use a Snakemake-managed
 # environment, so software-env cannot detect dependency changes.
-MODEL_SRC = sorted(str(path) for path in Path("cdm").glob("*.py"))
+# Inputs every heat-balance run reads; rules add their buildings, script and model_src.
+MODEL_INPUTS = {
+    "environment": "uv.lock",
+    "parameters": [PARAMETERS_TOML, *PARAMETER_GROUP_FILES],
+    "weather": WEATHER_CSV,
+    "solar_fractions": f"{PARAMETER_DIR}/multidirectional_solar_radiation_fractions.csv",
+    "presence_load_factors": f"{PARAMETER_DIR}/presence_load_factors.csv",
+}
 
 # sourceledger takes a lock on data/raw, so a second concurrent fetch would exit at once.
 workflow.global_resources.setdefault("sourceledger", 1)
@@ -124,7 +132,7 @@ rule paper_figures:
         subset=SUBSET,
         figures_dir=FIGURES_DIR,
     shell:
-        "python scripts/make_paper_figures.py --input-dir {params.results_dir} --subset {params.subset} --figures-dir {params.figures_dir} > {log} 2>&1"
+        "python -m scripts.make_paper_figures --input-dir {params.results_dir} --subset {params.subset} --figures-dir {params.figures_dir} > {log} 2>&1"
 
 
 # The JSON is the artifact (unrounded); the txt is the rendered report the draft is
@@ -147,7 +155,7 @@ rule paper_numbers:
         subset=SUBSET,
     shell:
         """
-        python scripts/paper_numbers.py \
+        python -m scripts.paper_numbers \
           --results-dir {params.results_dir} \
           --subset {params.subset} \
           --buildings {input.buildings} \
@@ -208,7 +216,7 @@ rule fetch_bag_residences:
         BAG_RESIDENCES,
     params:
         base_url=config["pdok_bag"]["base_url"],
-        collection=config["pdok_bag"]["collections"]["residences"],
+        collection=config["pdok_bag"]["collection"],
     log:
         f"{LOG_DIR}/fetch_bag_residences.log",
     shell:
@@ -388,23 +396,6 @@ rule fetch_habib_archive:
         "sourceledger fetch --only habib-uhi > {log} 2>&1 && touch {output}"
 
 
-rule fetch_knmi_soil_zip:
-    # De Bilt soil temperatures for main.ipynb. KNMI rewrites this file daily, so it has no pin.
-    resources:
-        sourceledger=1,
-    input:
-        environment="uv.lock",
-        manifest=ancient(SOURCES_MANIFEST),
-    output:
-        update(KNMI_SOIL_ZIP),
-    params:
-        source=lambda wildcards: archive_fetch_params("knmi-soil"),
-    log:
-        f"{LOG_DIR}/fetch_knmi_soil_zip.log",
-    shell:
-        "sourceledger fetch --only knmi-soil > {log} 2>&1 && touch {output}"
-
-
 rule fetch_uhi_raster:
     # Only needed by run_gis_notebook, never by `all`.
     retries: NETWORK_RETRIES
@@ -459,23 +450,18 @@ rule provide_ep_online_energy_labels:
     log:
         f"{LOG_DIR}/provide_ep_online_energy_labels.log",
     shell:
-        "python scripts/gis/ensure_energy_labels.py --labels {output} > {log} 2>&1"
+        "python -m scripts.gis.ensure_energy_labels --labels {output} > {log} 2>&1"
 
 
 rule fetch_weather:
     retries: NETWORK_RETRIES
-    # NOTE: no full model_src input, even though fetch_weather.py imports
-    # cdm.time_series. It only calls the KNMI downloader, and listing MODEL_SRC here
-    # would re-download the series on every model edit. script/time_series are listed
-    # below so a code change -- or a stale pre-wind-speed CSV under --rerun-triggers
-    # mtime -- still retriggers the fetch. Widen to MODEL_SRC if get_raw_weather_data
-    # ever starts transforming more of the data.
+    # model_src holds only the modules fetch_weather.py imports, so a heat-balance edit
+    # does not re-download the series, while a change to the KNMI reader still does.
     input:
         environment="uv.lock",
         script="scripts/gis/fetch_weather.py",
         backup="data/input/parameters/raw_weather_data_2018_2022_HvH.csv",
-        time_series="cdm/time_series.py",
-        uhi="cdm/uhi.py",
+        model_src=local_imports("scripts/gis/fetch_weather.py"),
     output:
         WEATHER_CSV,
     params:
@@ -486,7 +472,7 @@ rule fetch_weather:
         f"{LOG_DIR}/fetch_weather.log",
     shell:
         """
-        python scripts/gis/fetch_weather.py \
+        python -m scripts.gis.fetch_weather \
           --station {params.station} \
           --start-year {params.start_year} \
           --end-year {params.end_year} \
@@ -494,8 +480,8 @@ rule fetch_weather:
         """
 
 
-# Always builds the full stock; the optional sample is selected downstream. Only the
-# imported geometry helper is an input, so heat-balance edits do not rebuild geodata.
+# Always builds the full stock; the optional sample is selected downstream. model_src is only
+# the imported geometry helper, so heat-balance edits do not rebuild geodata.
 rule prepare_bag_geodata:
     input:
         environment="uv.lock",
@@ -504,7 +490,7 @@ rule prepare_bag_geodata:
         energy_labels=EP_ONLINE_LABELS,
         boundary=BOUNDARY_GEOJSON,
         script="scripts/gis/prepare_pdok_model_geodata.py",
-        geometric="cdm/geometric.py",
+        model_src=local_imports("scripts/gis/prepare_pdok_model_geodata.py"),
     output:
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_nouhi_full.gpkg",
     params:
@@ -519,7 +505,7 @@ rule prepare_bag_geodata:
     threads: 1
     shell:
         """
-        python scripts/gis/prepare_pdok_model_geodata.py \
+        python -m scripts.gis.prepare_pdok_model_geodata \
           --height-manifest {input.height_manifest} \
           --bag-residences {input.residences} \
           --energy-labels {input.energy_labels} \
@@ -540,8 +526,8 @@ rule add_uhi_to_buildings:
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_full.gpkg",
     params:
         layer="BAG_buildings_full",
-        uhi_fallback_c=config.get("uhi_fallback_c", 1.0),
-        uhi_buffer_m=config.get("uhi_buffer_m", 30),
+        uhi_fallback_c=config["uhi_fallback_c"],
+        uhi_buffer_m=config["uhi_buffer_m"],
     log:
         f"{LOG_DIR}/add_uhi_to_buildings.log",
     benchmark:
@@ -549,7 +535,7 @@ rule add_uhi_to_buildings:
     threads: 1
     shell:
         """
-        python scripts/gis/add_uhi_to_buildings.py \
+        python -m scripts.gis.add_uhi_to_buildings \
           --buildings {input.buildings} \
           --buildings-layer {params.layer} \
           --uhi-raster {input.uhi_habib} \
@@ -567,7 +553,7 @@ rule subsample_buildings:
         environment="uv.lock",
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_full.gpkg",
         script="scripts/subsample_buildings.py",
-        model_src=MODEL_SRC,
+        model_src=local_imports("scripts/subsample_buildings.py"),
     output:
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_sample.gpkg",
     params:
@@ -579,7 +565,7 @@ rule subsample_buildings:
         f"{LOG_DIR}/subsample_buildings.log",
     shell:
         """
-        python scripts/subsample_buildings.py \
+        python -m scripts.subsample_buildings \
           --buildings {input.buildings} \
           --buildings-layer {params.input_layer} \
           --output {output.buildings} \
@@ -591,14 +577,10 @@ rule subsample_buildings:
 
 rule thermodynamic_model:
     input:
-        environment="uv.lock",
+        **MODEL_INPUTS,
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_{SUBSET}.gpkg",
-        parameters=[PARAMETERS_TOML, *PARAMETER_GROUP_FILES],
-        weather=WEATHER_CSV,
-        solar_fractions=f"{PARAMETER_DIR}/multidirectional_solar_radiation_fractions.csv",
-        presence_load_factors=f"{PARAMETER_DIR}/presence_load_factors.csv",
         script="scripts/run_cdm_stage.py",
-        model_src=MODEL_SRC,
+        model_src=local_imports("scripts/run_cdm_stage.py"),
     output:
         cooling_demand=f"{INTERMEDIATE_DIR}/buildings_with_cooling_demand_{{scenario}}_{SUBSET}.gpkg",
     params:
@@ -613,7 +595,7 @@ rule thermodynamic_model:
     shell:
         """
         OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
-          python scripts/run_cdm_stage.py cooling-demand \
+          python -m scripts.run_cdm_stage cooling-demand \
           --workers {threads} \
           --scenario {wildcards.scenario} \
           --buildings {input.buildings} \
@@ -632,7 +614,7 @@ rule lca:
         cooling_demand=f"{INTERMEDIATE_DIR}/buildings_with_cooling_demand_{{scenario}}_{SUBSET}.gpkg",
         parameters=PARAMETERS_TOML,
         script="scripts/run_cdm_stage.py",
-        model_src=MODEL_SRC,
+        model_src=local_imports("scripts/run_cdm_stage.py"),
     output:
         geodata=f"{RESULTS_GEODATA_DIR}/buildings_with_CDM_results_{{scenario}}_{SUBSET}.gpkg",
         csv=f"{RESULTS_DIR}/CDM_results_{{scenario}}_{SUBSET}.csv",
@@ -646,7 +628,7 @@ rule lca:
     threads: 1
     shell:
         """
-        python scripts/run_cdm_stage.py lca \
+        python -m scripts.run_cdm_stage lca \
           --scenario {wildcards.scenario} \
           --cooling-demand {input.cooling_demand} \
           --cooling-demand-layer {params.cooling_demand_layer} \
@@ -660,7 +642,7 @@ rule scenario_overview_figure:
     input:
         environment="uv.lock",
         csvs=expand(f"{RESULTS_DIR}/CDM_results_{{scenario}}_{SUBSET}.csv", scenario=SCENARIOS),
-        script="docs/make_overview_figure.py",
+        script="scripts/make_overview_figure.py",
     output:
         f"{FIGURES_DIR}/scenario_overview.png",
     # A params entry, not {SUBSET}: shell strings cannot see module globals when workflow/cities.smk imports this rule.
@@ -670,19 +652,15 @@ rule scenario_overview_figure:
         f"{LOG_DIR}/scenario_overview_figure{SUBSET_SUFFIX}.log",
     shell:
         # Derive the input dir from a declared input rather than the global, so provenance stays accurate.
-        "python docs/make_overview_figure.py --input-dir $(dirname {input.csvs[0]}) --subset {params.subset} --output {output} > {log} 2>&1"
+        "python -m scripts.make_overview_figure --input-dir $(dirname {input.csvs[0]}) --subset {params.subset} --output {output} > {log} 2>&1"
 
 
 rule cooling_mix_sensitivity:
     input:
-        environment="uv.lock",
+        **MODEL_INPUTS,
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_{SUBSET}.gpkg",
-        parameters=[PARAMETERS_TOML, *PARAMETER_GROUP_FILES],
-        weather=WEATHER_CSV,
-        solar_fractions=f"{PARAMETER_DIR}/multidirectional_solar_radiation_fractions.csv",
-        presence_load_factors=f"{PARAMETER_DIR}/presence_load_factors.csv",
         script="scripts/run_cooling_mix_sensitivity.py",
-        model_src=MODEL_SRC,
+        model_src=local_imports("scripts/run_cooling_mix_sensitivity.py"),
     output:
         table=f"{RESULTS_DIR}/cooling_mix_elasticities_table.csv",
         # The sweep writes two image files per technology pair; declare the directory so
@@ -697,7 +675,7 @@ rule cooling_mix_sensitivity:
     threads: 1
     shell:
         """
-        python scripts/run_cooling_mix_sensitivity.py \
+        python -m scripts.run_cooling_mix_sensitivity \
           --scenario SQ \
           --buildings {input.buildings} \
           --buildings-layer {params.buildings_layer} \
@@ -712,20 +690,16 @@ rule cooling_mix_sensitivity:
 # Curated sensitivity analysis of the configured stock. Opt-in; pulled by `notebooks`.
 rule sensitivity:
     input:
-        environment="uv.lock",
+        **MODEL_INPUTS,
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_{SUBSET}.gpkg",
-        parameters=[PARAMETERS_TOML, *PARAMETER_GROUP_FILES],
-        weather=WEATHER_CSV,
-        solar_fractions=f"{PARAMETER_DIR}/multidirectional_solar_radiation_fractions.csv",
-        presence_load_factors=f"{PARAMETER_DIR}/presence_load_factors.csv",
         script="scripts/run_sensitivity.py",
-        model_src=MODEL_SRC,
+        model_src=local_imports("scripts/run_sensitivity.py"),
     output:
         summary=f"{RESULTS_DIR}/sensitivity_summary.csv",
         figures=directory(f"{RESULTS_DIR}/figures/SA_curated"),
     params:
         buildings_layer=f"BAG_buildings_{SUBSET}",
-        steps=int(config.get("sa_steps", 21)),
+        steps=int(config["sa_steps"]),
     log:
         f"{LOG_DIR}/sensitivity.log",
     benchmark:
@@ -750,15 +724,10 @@ rule sensitivity:
 
 rule sensitivity_morris:
     input:
-        environment=rules.sensitivity.input.environment,
-        buildings=rules.sensitivity.input.buildings,
-        parameters=rules.sensitivity.input.parameters,
-        weather=rules.sensitivity.input.weather,
-        solar_fractions=rules.sensitivity.input.solar_fractions,
-        presence_load_factors=rules.sensitivity.input.presence_load_factors,
+        **MODEL_INPUTS,
+        buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_{SUBSET}.gpkg",
         script="scripts/run_morris_sensitivity.py",
-        runner="scripts/run_cdm_stage.py",
-        model_src=MODEL_SRC,
+        model_src=local_imports("scripts/run_morris_sensitivity.py"),
     output:
         f"{RESULTS_DIR}/sensitivity_morris.csv",
     params:
@@ -789,15 +758,11 @@ rule sensitivity_morris:
 
 rule run_main_notebook:
     input:
-        environment="uv.lock",
+        **MODEL_INPUTS,
         # Use the representative sample for a faster notebook run regardless of SUBSET.
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_sample.gpkg",
-        parameters=[PARAMETERS_TOML, *PARAMETER_GROUP_FILES],
-        weather=WEATHER_CSV,
-        solar_fractions=f"{PARAMETER_DIR}/multidirectional_solar_radiation_fractions.csv",
-        presence_load_factors=f"{PARAMETER_DIR}/presence_load_factors.csv",
         notebook="main.ipynb",
-        model_src=MODEL_SRC,
+        model_src=local_imports("main.ipynb"),
     output:
         notebook=f"{RESULTS_DIR}/notebooks/main.executed.ipynb",
         # The notebook's figures now write here (repointed off the old data/output/ fork), so
@@ -822,13 +787,20 @@ rule run_main_notebook:
         """
 
 
+DASHBOARD_SCRIPTS = [
+    "dashboard/scripts/build_scenarios.py",
+    "dashboard/scripts/build_choropleth.py",
+    "dashboard/scripts/build_temporal.py",
+]
+
+
 # The dashboard's precomputed JSON is committed (the site deploys without a pipeline run), so
 # this is opt-in and not part of `all`: `snakemake dashboard_data` builds it under
 # DASHBOARD_STAGE_DIR, then copies it over the committed files, and reports it as out-of-date
 # whenever the model, parameters or results move underneath it.
 rule dashboard_build:
     input:
-        environment="uv.lock",
+        **MODEL_INPUTS,
         # Pinned to the full stock (not SUBSET), like run_gis_notebook: the dashboard ships the
         # whole city, and the build scripts resolve `*_full` filenames themselves.
         cdm_csvs=expand(f"{RESULTS_DIR}/CDM_results_{{scenario}}_full.csv", scenario=SCENARIOS),
@@ -840,16 +812,8 @@ rule dashboard_build:
         # build_temporal re-runs the heat balance on a building sample, so it reads the parameters
         # and the model directly.
         buurten=CBS_BUURTEN,
-        weather=WEATHER_CSV,
-        solar_fractions=f"{PARAMETER_DIR}/multidirectional_solar_radiation_fractions.csv",
-        presence_load_factors=f"{PARAMETER_DIR}/presence_load_factors.csv",
-        parameters=[PARAMETERS_TOML, *PARAMETER_GROUP_FILES],
-        scripts=[
-            "dashboard/scripts/build_scenarios.py",
-            "dashboard/scripts/build_choropleth.py",
-            "dashboard/scripts/build_temporal.py",
-        ],
-        model_src=MODEL_SRC,
+        scripts=DASHBOARD_SCRIPTS,
+        model_src=local_imports(*DASHBOARD_SCRIPTS),
     output:
         scenarios=f"{DASHBOARD_STAGE_DIR}/scenarios.json",
         choropleth=f"{DASHBOARD_STAGE_DIR}/cooling_by_buurt.geojson",
@@ -863,12 +827,12 @@ rule dashboard_build:
     shell:
         """
         {{
-          python dashboard/scripts/build_scenarios.py \
+          python -m dashboard.scripts.build_scenarios \
             --results-dir {params.results_dir} --out {output.scenarios}
-          python dashboard/scripts/build_choropleth.py \
+          python -m dashboard.scripts.build_choropleth \
             --divisions {input.buurten} --city "{params.city}" \
             --geodata-dir {params.geodata_dir} --out {output.choropleth}
-          python dashboard/scripts/build_temporal.py \
+          python -m dashboard.scripts.build_temporal \
             --geodata-dir {params.geodata_dir} --results-dir {params.results_dir} \
             --weather-csv {input.weather} --out {output.temporal}
         }} > {log} 2>&1
@@ -906,7 +870,7 @@ rule run_gis_notebook:
         buurten=CBS_BUURTEN,
         boundary=BOUNDARY_GEOJSON,
         notebook="gis.ipynb",
-        model_src=MODEL_SRC,
+        model_src=local_imports("gis.ipynb"),
     output:
         notebook=f"{RESULTS_DIR}/notebooks/gis.executed.ipynb",
         figures=directory(f"{RESULTS_DIR}/figures/gis"),

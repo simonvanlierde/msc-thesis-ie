@@ -3,6 +3,8 @@
 # Needs EP_ONLINE_API_KEY (see docs/pipeline.md).
 #   snakemake --configfile config/smoke.yaml --cores 1
 #
+# Snakemake merges this file over config/sources.yaml, so it holds only the settings that differ.
+#
 # The full DAG now routes through add_uhi_to_buildings -> fetch_uhi_habib, which one-time
 # downloads the ~4.5 GB national UHImax zip (fetched by sourceledger into data/raw/) even for this
 # smoke municipality, whose buildings all land on the 1.0 K uhi_fallback_c. Subsequent runs
@@ -17,29 +19,3 @@ city:
 weather:
   start_year: 2020
   end_year: 2020
-
-pdok_boundary:
-  base_url: https://api.pdok.nl/kadaster/bestuurlijkegebieden/ogc/v1
-  collection: gemeentegebied
-  license: Public Domain Mark 1.0
-
-pdok_bag:
-  base_url: https://api.pdok.nl/kadaster/bag/ogc/v2
-  collections:
-    buildings: pand
-    residences: verblijfsobject
-  license: Public Domain Mark 1.0
-  source_url: https://api.pdok.nl/kadaster/bag/ogc/v2/api
-
-pdok_3d_basisvoorziening:
-  base_url: https://api.pdok.nl/kadaster/3d-basisvoorziening/ogc/v1
-  height_collection: hoogtestatistieken_gebouwen
-  year: 2025
-  license: CC BY 4.0
-  source_url: https://api.pdok.nl/kadaster/3d-basisvoorziening/ogc/v1/api
-
-ep_online:
-  energy_labels_csv: data/raw/ep_online/current/energy_labels.csv
-  source_url: https://www.ep-online.nl/PublicData
-
-building_subset: full

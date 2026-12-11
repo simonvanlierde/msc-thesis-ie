@@ -6,7 +6,7 @@ greenhouse-gas emissions across the modelled scenarios.
 
 Run from the repository root:
 
-    uv run python docs/make_overview_figure.py
+    uv run python -m scripts.make_overview_figure
 """
 
 import argparse
@@ -18,7 +18,7 @@ import pandas as pd
 REPO_ROOT = Path(__file__).resolve().parent.parent
 # Defaults reproduce the committed README figure from the reference results.
 DEFAULT_INPUT_DIR = REPO_ROOT / "data" / "output"
-DEFAULT_FIGURE_PATH = Path(__file__).resolve().parent / "scenario_overview.png"
+DEFAULT_FIGURE_PATH = REPO_ROOT / "docs" / "scenario_overview.png"
 
 # Scenario file suffix -> human-readable label (in display order).
 SCENARIOS = {
@@ -82,7 +82,7 @@ def main() -> None:
     fig.tight_layout()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.output, dpi=150, bbox_inches="tight")
-    print(f"Saved figure to {args.output}")
+    print(f"Saved figure to {args.output}")  # noqa: T201 -- intentional user-facing console output
 
 
 if __name__ == "__main__":

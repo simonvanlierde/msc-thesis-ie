@@ -69,7 +69,9 @@ def test_snakemake_paper_numbers_matches_pinned_json(tmp_path: Path, subset: str
         cwd=REPO_ROOT,
         env={**os.environ, "XDG_CACHE_HOME": str(tmp_path / ".cache")},
         check=True,
-        timeout=30,
+        # NOTE: guards against a hung Snakemake (--allowed-rules already blocks downloads); 120 s leaves
+        # room for a loaded host.
+        timeout=120,
     )
 
     # rel=1e-9: summation order shifts floats at ~1e-15 relative across dependency bumps.

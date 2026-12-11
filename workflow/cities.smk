@@ -19,7 +19,6 @@ def city_config(slug, settings):
             "raw_dir": f"data/raw/cities/{slug}",
             "dashboard_data_dir": f"results/cities/{slug}/dashboard_data",
             "habib_uhi_raster": f"data/raw/cities/{slug}/uhi/habib.tif",
-            "rivm_uhi_raster": f"data/raw/cities/{slug}/uhi/rivm.tif",
             "weather": config["weather"],
         },
     )
