@@ -62,9 +62,10 @@ REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-onl
 # The synthetic stock carries no UHI_max_C, so it takes the citywide uhi_fallback_C = 1 K. The BAG fixture
 # carries the raster-sampled Habib UHI_max_C. The real-stock reference predates the per-building UHI.
 # Synthetic stock updated for the presence schedule on the local clock (residential +1.2%, office +0.3%).
-REFERENCE_SYNTHETIC_KWH = {"office": 33_955_527.08, "residential": 42_639_321.74}
+# Office goldens re-pinned for SQ office density 0.07 -> 0.067 people/m2 (office -1.3%).
+REFERENCE_SYNTHETIC_KWH = {"office": 33_521_106.38, "residential": 42_639_321.74}
 REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 12_289_401.45
-REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_706_288.05, "residential": 6_289_879.08}
+REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_624_044.92, "residential": 6_289_879.08}
 
 # Skip cleanly if the real parameter / weather inputs are not checked out.
 REQUIRED_INPUTS = [

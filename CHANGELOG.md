@@ -23,6 +23,8 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The sensitivity analysis intensities (kWh/m2, W/m2, kg/m2) are now floor-area weighted, as in `paper_numbers.json`. They were unweighted means over buildings, which let small buildings dominate: 16.4 instead of 17.5 kWh/m2 on the 200-building synthetic test stock. Its totals now also scale by `stock_weight` on a sample. Both match `paper_numbers.json` for SQ only, since the future scenarios' CSVs also scale for stock growth.
 - The occupancy, lighting and appliance schedule now follows the Dutch clock. It is wall-clock time, but it was applied to the KNMI hours (UT) as they were, so it ran 1 hour late in winter and 2 hours late in summer. The morning block of homes landed at 09:00-11:00 in summer, which put the residential summer peak at 10:00. The dashboard's hour-of-day profiles by season now also use the local hour.
+- The abiotic resource depletion (ADP) intensity of cooling equipment is now 2.6e-5 kg Sb-eq/kg, as in thesis Tables 53 and 59. The model has used 2.6e-4 since its first commit, so every published ADP figure (`ADP_kgSbeq`, the thesis results in `data/output/` and the v1.1.0 release) is 10 times too high. GHG, mass and CSI do not change.
+- The status quo office density is now 0.067 people/m² (15 m² per person), as in thesis Table 53 and the four future scenarios. It was 0.07, so status quo offices carried 4.5% more people than the scenarios they are compared with. Office cooling demand drops by about 1.3% on the test stocks.
 
 ## [1.1.0] - 2026-12-01
 
