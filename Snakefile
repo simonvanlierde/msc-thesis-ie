@@ -83,6 +83,14 @@ HABIB_UHI_RASTER = config.get("habib_uhi_raster", "data/input/geodata/UHImax_hab
 # Every executable rule also tracks uv.lock: shell jobs do not use a Snakemake-managed
 # environment, so software-env cannot detect dependency changes.
 MODEL_SRC = sorted(str(path) for path in Path("cdm").glob("*.py"))
+# Inputs every heat-balance run reads; rules add their buildings, script and model_src.
+MODEL_INPUTS = {
+    "environment": "uv.lock",
+    "parameters": [PARAMETERS_TOML, *PARAMETER_GROUP_FILES],
+    "weather": WEATHER_CSV,
+    "solar_fractions": f"{PARAMETER_DIR}/multidirectional_solar_radiation_fractions.csv",
+    "presence_load_factors": f"{PARAMETER_DIR}/presence_load_factors.csv",
+}
 
 # sourceledger takes a lock on data/raw, so a second concurrent fetch would exit at once.
 workflow.global_resources.setdefault("sourceledger", 1)
@@ -569,12 +577,8 @@ rule subsample_buildings:
 
 rule thermodynamic_model:
     input:
-        environment="uv.lock",
+        **MODEL_INPUTS,
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_{SUBSET}.gpkg",
-        parameters=[PARAMETERS_TOML, *PARAMETER_GROUP_FILES],
-        weather=WEATHER_CSV,
-        solar_fractions=f"{PARAMETER_DIR}/multidirectional_solar_radiation_fractions.csv",
-        presence_load_factors=f"{PARAMETER_DIR}/presence_load_factors.csv",
         script="scripts/run_cdm_stage.py",
         model_src=MODEL_SRC,
     output:
@@ -653,12 +657,8 @@ rule scenario_overview_figure:
 
 rule cooling_mix_sensitivity:
     input:
-        environment="uv.lock",
+        **MODEL_INPUTS,
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_{SUBSET}.gpkg",
-        parameters=[PARAMETERS_TOML, *PARAMETER_GROUP_FILES],
-        weather=WEATHER_CSV,
-        solar_fractions=f"{PARAMETER_DIR}/multidirectional_solar_radiation_fractions.csv",
-        presence_load_factors=f"{PARAMETER_DIR}/presence_load_factors.csv",
         script="scripts/run_cooling_mix_sensitivity.py",
         model_src=MODEL_SRC,
     output:
@@ -690,12 +690,8 @@ rule cooling_mix_sensitivity:
 # Curated sensitivity analysis of the configured stock. Opt-in; pulled by `notebooks`.
 rule sensitivity:
     input:
-        environment="uv.lock",
+        **MODEL_INPUTS,
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_{SUBSET}.gpkg",
-        parameters=[PARAMETERS_TOML, *PARAMETER_GROUP_FILES],
-        weather=WEATHER_CSV,
-        solar_fractions=f"{PARAMETER_DIR}/multidirectional_solar_radiation_fractions.csv",
-        presence_load_factors=f"{PARAMETER_DIR}/presence_load_factors.csv",
         script="scripts/run_sensitivity.py",
         model_src=MODEL_SRC,
     output:
@@ -728,12 +724,8 @@ rule sensitivity:
 
 rule sensitivity_morris:
     input:
-        environment=rules.sensitivity.input.environment,
-        buildings=rules.sensitivity.input.buildings,
-        parameters=rules.sensitivity.input.parameters,
-        weather=rules.sensitivity.input.weather,
-        solar_fractions=rules.sensitivity.input.solar_fractions,
-        presence_load_factors=rules.sensitivity.input.presence_load_factors,
+        **MODEL_INPUTS,
+        buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_{SUBSET}.gpkg",
         script="scripts/run_morris_sensitivity.py",
         runner="scripts/run_cdm_stage.py",
         model_src=MODEL_SRC,
@@ -767,13 +759,9 @@ rule sensitivity_morris:
 
 rule run_main_notebook:
     input:
-        environment="uv.lock",
+        **MODEL_INPUTS,
         # Use the representative sample for a faster notebook run regardless of SUBSET.
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_sample.gpkg",
-        parameters=[PARAMETERS_TOML, *PARAMETER_GROUP_FILES],
-        weather=WEATHER_CSV,
-        solar_fractions=f"{PARAMETER_DIR}/multidirectional_solar_radiation_fractions.csv",
-        presence_load_factors=f"{PARAMETER_DIR}/presence_load_factors.csv",
         notebook="main.ipynb",
         model_src=MODEL_SRC,
     output:
@@ -806,7 +794,7 @@ rule run_main_notebook:
 # whenever the model, parameters or results move underneath it.
 rule dashboard_build:
     input:
-        environment="uv.lock",
+        **MODEL_INPUTS,
         # Pinned to the full stock (not SUBSET), like run_gis_notebook: the dashboard ships the
         # whole city, and the build scripts resolve `*_full` filenames themselves.
         cdm_csvs=expand(f"{RESULTS_DIR}/CDM_results_{{scenario}}_full.csv", scenario=SCENARIOS),
@@ -818,10 +806,6 @@ rule dashboard_build:
         # build_temporal re-runs the heat balance on a building sample, so it reads the parameters
         # and the model directly.
         buurten=CBS_BUURTEN,
-        weather=WEATHER_CSV,
-        solar_fractions=f"{PARAMETER_DIR}/multidirectional_solar_radiation_fractions.csv",
-        presence_load_factors=f"{PARAMETER_DIR}/presence_load_factors.csv",
-        parameters=[PARAMETERS_TOML, *PARAMETER_GROUP_FILES],
         scripts=[
             "dashboard/scripts/build_scenarios.py",
             "dashboard/scripts/build_choropleth.py",
