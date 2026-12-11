@@ -42,6 +42,14 @@ Itard (2015). It has no thermal mass: every hour stands alone. A flow is positiv
 the building. Each flow is in W, so its value for one hour is also the energy in Wh. Index `b` is
 the building, `h` the hour and `d` one of the eight compass directions N, NE, ..., NW.
 
+The equations below follow the flow-by-flow functions (`calc_Q_*` in `cdm/thermodynamic.py`),
+which the code still runs for hourly outputs. For the annual metrics, `_net_heat` computes the same
+sum as one matrix product: per-building coefficients times an hourly basis, both built in float64
+and multiplied in float32. A sweep or Morris point that sets one of seven parameters
+(`_PROMOTING_PARAMETERS`) to a NumPy float64 gets a float64 product. Per building, the float32
+result is within 2.9e-6 of a float64 run on the test stocks
+([performance report](reports/performance.md)).
+
 ### Temperature difference
 
 The outdoor-minus-threshold temperature drives transmission, infiltration and ventilation
@@ -74,7 +82,8 @@ coefficients. The roof area equals the ground floor area `floor_area_ground_m2` 
 term is constant: it uses the fixed subsurface temperature `T_sub_C` (°C) per scenario.
 
 The ground under the floor is one temperature per scenario, `T_sub_C`, from 11.8 °C in SQ to
-13.1 °C in 2050 High, and it is the same in every hour (`cdm/thermodynamic.py`, lines 96 and 111).
+13.1 °C in 2050 High, and it is the same in every hour (`cdm/thermodynamic.py`: lines 96 and 111 in `calc_Q_transmission`,
+line 538 in `_net_heat`).
 Since `T_sub_C` is below every `T_thresh_C`, the floor always takes heat out of the building. The
 SQ value is the 2018–2022 mean of the KNMI De Bilt soil temperature at 1 m. The model does not
 use the measured shallow soil series: they are taken under grass, and the ground under a slab
