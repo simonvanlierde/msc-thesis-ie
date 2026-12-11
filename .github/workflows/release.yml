@@ -33,6 +33,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the default branch's history, for the check below
+
+      # Zenodo archives the metadata in .zenodo.json when the draft is published and never
+      # updates a version afterwards, so the tag must name the version the files carry, on
+      # a commit that is on the default branch.
+      - name: refuse a tag off the default branch or with other version metadata
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$GITHUB_SHA" "origin/$DEFAULT_BRANCH" ||
+            { echo "::error::$GITHUB_REF_NAME is not on $DEFAULT_BRANCH"; exit 1; }
+          v=${GITHUB_REF_NAME#v}
+          for found in \
+            "pyproject.toml $(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')" \
+            ".zenodo.json $(jq -r .version .zenodo.json)" \
+            "CITATION.cff $(sed -n 's/^version: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' CITATION.cff)"; do
+            [ "${found#* }" = "$v" ] || { echo "::error::${found% *} says version ${found#* }, the tag $v"; exit 1; }
+          done
 
       # Validate and save the notes before anything is exported or attested.
       # The release job checks the notes against this hash.
@@ -44,6 +63,7 @@ jobs:
         with:
           name: release-notes
           path: ${{ runner.temp }}/notes.md
+          overwrite: true # a re-run of this job uploads it again
 
       # Both SBOMs list locked runtime dependencies only. No cache in this workflow: an
       # entry written from any branch is restorable here.
@@ -84,6 +104,7 @@ jobs:
           name: sbom
           path: ${{ runner.temp }}/sbom/
           if-no-files-found: error
+          overwrite: true # a re-run of this job uploads it again
 
   # A signed build-provenance attestation over both SBOMs: `gh attestation verify <file>
   # --repo simonvanlierde/msc-thesis-ie`. The OpenID Connect token reaches every step in
