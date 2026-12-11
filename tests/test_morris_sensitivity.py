@@ -6,7 +6,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from cdm.sensitivity_analysis import (
+    HEAT_BALANCE_SWEEP_PARAMETERS,
+    cooling_demand_from_static_parameters,
+    global_sensitivity_step,
+)
 from scripts import run_morris_sensitivity as morris
+from tests.test_sensitivity_analysis import _fixture_static_parameters
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -45,39 +51,39 @@ def test_morris_rejects_nonfinite_responses(monkeypatch: pytest.MonkeyPatch) -> 
         morris.screen({}, "SQ", trajectories=2, seed=42)
 
 
-def test_morris_reuses_demand_for_matching_thermal_inputs(monkeypatch: pytest.MonkeyPatch) -> None:
-    thermal_calls = []
+def test_morris_runs_one_heat_balance_sweep_over_unique_thermal_inputs(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert set(morris.THERMAL_BOUNDS) <= HEAT_BALANCE_SWEEP_PARAMETERS
+    sweeps = []
 
-    def demand(
-        _buildings: pd.DataFrame,
-        _weather: pd.DataFrame,
-        parameters: dict,
-        *_inputs: object,
-        **_kw: object,
-    ) -> float:
-        thermal_calls.append(parameters["T_thresh_C"])
-        return parameters["T_thresh_C"]
+    def sweep(points: list[dict], _static: dict) -> list[float]:
+        sweeps.append([point["T_thresh_C"] for point in points])
+        return [point["T_thresh_C"] for point in points]
 
     def impact(_name: str, grid: float, _parameters: dict, _static: dict, cooling: float) -> dict[str, float]:
         return {"response": cooling + grid}
 
-    monkeypatch.setattr(morris, "run_cooling_demand_stage", demand)
+    monkeypatch.setattr(morris, "iter_heat_balance_sweep", sweep)
     monkeypatch.setattr(morris, "global_sensitivity_step", impact)
-    static = {
-        "buildings": pd.DataFrame(),
-        "raw_weather_data": pd.DataFrame(),
-        "global_parameters": {},
-        "building_type_parameters": [],
-        "energy_class_parameters": [],
-        "multi_directional_solar_radiation_fractions_path": "",
-        "presence_load_factors_path": "",
-        "workers": 1,
-    }
     design = np.array([[23.0, 0.5, 0.0, 0.1], [26.0, 0.5, 0.0, 0.1], [23.0, 0.5, 0.0, 0.2]])
 
-    result = morris.evaluate_design(design, static)
-    assert thermal_calls == [23.0, 26.0]
+    result = morris.evaluate_design(design, {"global_parameters": {}})
+    assert sweeps == [[23.0, 26.0]]
     assert result["response"].to_list() == pytest.approx([23.1, 26.1, 23.2], abs=1e-12)
+
+
+def test_morris_sweep_matches_a_full_run_per_point(tmp_path: Path) -> None:
+    stock = gpd.read_file("tests/fixtures/bag_2000.gpkg", layer="buildings").head(3)
+    static = _fixture_static_parameters(tmp_path, stock)
+    static["workers"] = 1
+    design = np.array([[23.0, 0.5, 0.0, 0.1], [26.0, 1.5, 1.27, 0.1], [23.0, 0.5, 0.0, 0.2]])
+
+    def full_run(row: np.ndarray) -> dict[str, float]:
+        parameters = {**static["global_parameters"], **dict(zip(morris.THERMAL_BOUNDS, row[:-1], strict=True))}
+        demand = cooling_demand_from_static_parameters(static, parameters, static["building_type_parameters"])
+        return global_sensitivity_step(morris.GRID_PARAMETER, row[-1], parameters, static, demand)
+
+    expected = pd.DataFrame([full_run(row) for row in design])
+    pd.testing.assert_frame_equal(morris.evaluate_design(design, static), expected, check_exact=True)
 
 
 def test_morris_cli_on_buildings_and_hourly_weather(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
