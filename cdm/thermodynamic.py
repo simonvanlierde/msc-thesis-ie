@@ -316,6 +316,46 @@ def _uncapped_demand_metrics(Q_net: np.ndarray) -> tuple[np.ndarray, np.ndarray,
     return Q_cooling_demand_Wh, E_cooling_avg_kWh, P_cooling_peak_avg_kW
 
 
+def _percentile_rank(n_percentile: float) -> tuple[int, float]:
+    """Return the lower hour index and interpolation fraction of NumPy's linear percentile within a year."""
+    if not 0 <= n_percentile <= _PERCENTILE_SCALE:
+        msg = f"Percentiles must be in the range [0, 100], got {n_percentile}."
+        raise ValueError(msg)
+    rank = (HOURS_PER_YEAR - 1) * (n_percentile / _PERCENTILE_SCALE)
+    lower = int(rank)
+    return lower, rank - lower
+
+
+def _linear_percentile(years: np.ndarray, lower: int, fraction: float) -> np.ndarray:
+    """Match NumPy's scalar linear percentile, including float32 rounding on each operation.
+
+    ``years`` must hold each year's hours partitioned (or sorted) at ``lower``, ``lower + 1`` and the
+    last hour, so a NaN anywhere in the year sits in the last hour and makes the percentile NaN.
+    """
+    left = years[..., lower]
+    right = years[..., min(lower + 1, HOURS_PER_YEAR - 1)]
+    delta = right - left
+    remainder = 1 - fraction
+    peak = left + delta * fraction if fraction < remainder else right - delta * remainder
+    return np.where(np.isnan(years[..., -1]), np.nan, peak)
+
+
+def _cap_years_in_place(years: np.ndarray, n_percentile: float) -> tuple[np.ndarray, np.ndarray]:
+    """Return each year's peak percentile and its demand total capped at it, partitioning ``years`` in place.
+
+    After the partition, the hours up to the lower rank keep their values and every later hour
+    contributes the cap, so no capped (n_buildings, n_hours) copy is needed. The partition permutes
+    the hours within each year; callers pass a block they no longer read in time order.
+    """
+    lower, fraction = _percentile_rank(n_percentile)
+    years.partition(sorted({lower, min(lower + 1, HOURS_PER_YEAR - 1), HOURS_PER_YEAR - 1}), axis=-1)
+    peak = _linear_percentile(years, lower, fraction)
+    # The hour-axis sum accumulates in float64, where a float32 cap times at most 8,760 hours is exact.
+    energy = years[..., : lower + 1].sum(axis=-1, dtype=ACCUM_DTYPE)
+    energy += peak.astype(ACCUM_DTYPE) * (HOURS_PER_YEAR - lower - 1)
+    return peak, energy
+
+
 # Cooling demand profile calculation functions
 
 
@@ -332,6 +372,7 @@ def calc_cooling_demand_percentile(
         Q_cooling_demand_Wh (np.ndarray): The hourly cooling demand time series (Wh), for any number of years.
         n_percentile (float, optional): The percentile that the peak cooling power demand (kW) should be capped at. Defaults to 98.
         include_time_series: (bool, optional): Whether to include the time series of the cooling demand metrics in the return values. Defaults to False.
+            When False, the hours of each year in a contiguous ``Q_cooling_demand_Wh`` are reordered in place.
 
     Returns:
         Q_cooling_sorted_Wh (np.ndarray | None): The hourly cooling demand series (Wh), sorted by size within each year.
@@ -343,22 +384,23 @@ def calc_cooling_demand_percentile(
     years = Q_cooling_demand_Wh.shape[-1] // HOURS_PER_YEAR
     Q_cooling_demand_years = Q_cooling_demand_Wh.reshape(*Q_cooling_demand_Wh.shape[:-1], years, HOURS_PER_YEAR)
 
-    # Peak percentile of the cooling power demand per year (Wh), then averaged across years (kW).
-    # When the hourly series are not returned, np.percentile is allowed to partition the block in place
-    # instead of copying it (one full (n_buildings, n_hours) array per chunk). That permutes the hours
-    # within each year, which the only later reader -- the capped sum along that same axis -- ignores.
-    P_cooling_peak_percentile_per_year_Wh = np.percentile(
-        Q_cooling_demand_years,
-        n_percentile,
-        axis=-1,
-        overwrite_input=not include_time_series,
-    )
-    P_cooling_peak_percentile_kW = P_cooling_peak_percentile_per_year_Wh.mean(axis=-1, dtype=ACCUM_DTYPE) / 1000
+    if include_time_series:
+        P_cooling_peak_percentile_per_year_Wh = np.percentile(Q_cooling_demand_years, n_percentile, axis=-1)
+        Q_cooling_capped_years = np.minimum(
+            Q_cooling_demand_years,
+            P_cooling_peak_percentile_per_year_Wh[..., np.newaxis],
+        )
+        # The 8760-term hour-axis sum accumulates in float64.
+        E_cooling_capped_per_year_Wh = Q_cooling_capped_years.sum(axis=-1, dtype=ACCUM_DTYPE)
+    else:
+        P_cooling_peak_percentile_per_year_Wh, E_cooling_capped_per_year_Wh = _cap_years_in_place(
+            Q_cooling_demand_years,
+            n_percentile,
+        )
 
-    # Cap each year at its own peak percentile, then average the annual capped energy totals (kWh).
-    # As above, the 8760-term hour-axis sum accumulates in float64.
-    Q_cooling_capped_years = np.minimum(Q_cooling_demand_years, P_cooling_peak_percentile_per_year_Wh[..., np.newaxis])
-    E_cooling_capped_at_percentile_kWh = Q_cooling_capped_years.sum(axis=-1, dtype=ACCUM_DTYPE).mean(axis=-1) / 1000
+    # Average each year's peak percentile (kW) and capped energy total (kWh) across the years.
+    P_cooling_peak_percentile_kW = P_cooling_peak_percentile_per_year_Wh.mean(axis=-1, dtype=ACCUM_DTYPE) / 1000
+    E_cooling_capped_at_percentile_kWh = E_cooling_capped_per_year_Wh.mean(axis=-1) / 1000
 
     # The full hourly series are only sorted/materialized when explicitly requested (memory + speed)
     if include_time_series:
@@ -654,21 +696,12 @@ def _capped_metrics_for_caps(
 ) -> dict[int, tuple[np.ndarray, np.ndarray]]:
     years = demand.reshape(len(demand), -1, HOURS_PER_YEAR)
     years.sort(axis=-1)
-    has_nan = np.isnan(years[..., -1])
     energy_below_cap = np.zeros(years.shape[:-1], dtype=ACCUM_DTYPE)
     first_unsummed_hour = 0
     results = {}
     for cap in ascending_caps:
-        # Match NumPy's scalar linear percentile, including float32 rounding on each operation.
-        rank = (HOURS_PER_YEAR - 1) * (cap / _PERCENTILE_SCALE)
-        lower = int(rank)
-        fraction = rank - lower
-        left = years[..., lower]
-        right = years[..., min(lower + 1, HOURS_PER_YEAR - 1)]
-        delta = right - left
-        remainder = 1 - fraction
-        peak = left + delta * fraction if fraction < remainder else right - delta * remainder
-        peak = np.where(has_nan, np.nan, peak)
+        lower, fraction = _percentile_rank(cap)
+        peak = _linear_percentile(years, lower, fraction)
 
         # Sorted hours at or below the lower rank keep their original values. Each other hour
         # contributes the cap, so we only have to sum the range added since the previous cap.

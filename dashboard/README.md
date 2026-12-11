@@ -16,7 +16,7 @@ cooling demand, and stacked bars split life-cycle climate emissions by stage.
 
 ```bash
 cd dashboard
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev          # http://localhost:5183
 pnpm check        # typecheck + lint + coverage + build
 pnpm test         # unit tests (data transforms)
