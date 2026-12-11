@@ -22,6 +22,7 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The heat balance runs as one float32 matrix product per chunk, which takes about 1.8 times less CPU. This is a numerical change, not a model change: per-building results move by at most 7e-6 relative and stock totals by at most 2e-8. See [performance](docs/reports/performance.md#heat-balance-as-one-matrix-product).
 - The cooling-demand intermediate is now `results/intermediate/buildings_with_cooling_demand_{scenario}_{subset}.parquet` (GeoParquet), so the `thermodynamic_model` and `lca` rules run again once. The published results keep their format.
 - The Morris screen and the lighting sweep share the prepared building parameters and time series across their points.
+- The Morris screen also varies the ground temperature under the floor, `T_sub_C`, over 10-16 °C, so its rank shows whether the constant 11.8 °C needs a seasonal model.
 
 ### Fixed
 

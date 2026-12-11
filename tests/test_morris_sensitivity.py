@@ -62,7 +62,9 @@ def test_morris_runs_one_heat_balance_sweep_over_unique_thermal_inputs(monkeypat
 
     monkeypatch.setattr(morris, "iter_heat_balance_sweep", sweep)
     monkeypatch.setattr(morris, "global_sensitivity_step", impact)
-    design = np.array([[23.0, 0.5, 0.0, 0.9, 0.1], [26.0, 0.5, 0.0, 0.9, 0.1], [23.0, 0.5, 0.0, 0.9, 0.2]])
+    design = np.array(
+        [[23.0, 0.5, 0.0, 0.9, 11.8, 0.1], [26.0, 0.5, 0.0, 0.9, 11.8, 0.1], [23.0, 0.5, 0.0, 0.9, 11.8, 0.2]],
+    )
 
     result = morris.evaluate_design(design, {"global_parameters": {}})
     assert sweeps == [[23.0, 26.0]]
@@ -74,12 +76,14 @@ def test_morris_sweep_matches_a_full_run_per_point(tmp_path: Path) -> None:
     static = _fixture_static_parameters(tmp_path, stock)
     static["workers"] = 1
     # Row 3 changes only the shading factor, which scales the facade solar gain in the time series.
+    # Row 4 changes only the ground temperature, which sets the floor transmission.
     design = np.array(
         [
-            [23.0, 0.5, 0.0, 0.9, 0.1],
-            [26.0, 1.5, 1.27, 0.9, 0.1],
-            [23.0, 0.5, 0.0, 0.9, 0.2],
-            [23.0, 0.5, 0.0, 0.5, 0.1],
+            [23.0, 0.5, 0.0, 0.9, 11.8, 0.1],
+            [26.0, 1.5, 1.27, 0.9, 11.8, 0.1],
+            [23.0, 0.5, 0.0, 0.9, 11.8, 0.2],
+            [23.0, 0.5, 0.0, 0.5, 11.8, 0.1],
+            [23.0, 0.5, 0.0, 0.9, 16.0, 0.1],
         ],
     )
 
@@ -92,6 +96,7 @@ def test_morris_sweep_matches_a_full_run_per_point(tmp_path: Path) -> None:
     result = morris.evaluate_design(design, static)
     pd.testing.assert_frame_equal(result, expected, check_exact=True)
     assert result.iloc[3].to_numpy() != pytest.approx(result.iloc[0].to_numpy())
+    assert result.iloc[4].to_numpy() != pytest.approx(result.iloc[0].to_numpy())
 
 
 def test_morris_cli_on_buildings_and_hourly_weather(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

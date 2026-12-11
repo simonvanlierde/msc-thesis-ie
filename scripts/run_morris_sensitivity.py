@@ -1,4 +1,4 @@
-"""Screen four cooling-model inputs with the Morris method."""
+"""Screen six cooling-model inputs with the Morris method."""
 
 from __future__ import annotations
 
@@ -24,6 +24,8 @@ THERMAL_BOUNDS = {
     "uhi_scale": (0.5, 1.5),
     "delta_T_summer_C": (0.0, 1.27),
     "solar_shading_factor": (0.5, 1.0),  # SAP 2012 Table 6d, heavy to no overshading
+    # Constant ground temperature under the floor; 11.8 is the De Bilt 2018-2022 1 m soil mean.
+    "T_sub_C": (10.0, 16.0),
 }
 GRID_PARAMETER = "carbon_intensity_electric_grid_kgCO2eq_kWh"
 BOUNDS = {**THERMAL_BOUNDS, GRID_PARAMETER: (0.029, 0.2622)}

@@ -42,7 +42,7 @@ uv run snakemake --cores all paper
 # One-at-a-time sensitivity analysis of the SQ scenario (21 steps per parameter; the cap sweep runs 20 whole percentiles).
 uv run snakemake --cores 4 sensitivity
 
-# Morris screening of five inputs varied together (results/sensitivity_morris.csv).
+# Morris screening of six inputs varied together (results/sensitivity_morris.csv).
 uv run snakemake --cores 4 sensitivity_morris
 
 # Rebuild the dashboard data in dashboard/public/data from the scenario results.
