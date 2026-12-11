@@ -76,7 +76,6 @@ def run_cooling_demand_stage(
     global_parameters: dict[str, float],
     building_type_parameters: list[dict[str, float]],
     energy_class_parameters: list[dict[str, float]],
-    multi_directional_solar_radiation_fractions_path: str,
     presence_load_factors_path: str,
     *,
     workers: int | None = None,
@@ -94,7 +93,6 @@ def run_cooling_demand_stage(
         global_parameters (dict[str, float]): The dictionary containing the global parameters for the cooling demand model.
         building_type_parameters (list[dict[str, float]]): The list containing the building type parameter dictionaries for the cooling demand model.
         energy_class_parameters (list[dict[str, float]]): The list containing the energy class parameter dictionaries for the cooling demand model.
-        multi_directional_solar_radiation_fractions_path (str): The path to the csv file containing the multi-directional solar radiation fractions.
         presence_load_factors_path (str): The path to the csv file containing the presence load factors.
         workers: Threads computing building chunks. None uses the model default.
 
@@ -107,7 +105,6 @@ def run_cooling_demand_stage(
         global_parameters,
         building_type_parameters,
         energy_class_parameters,
-        multi_directional_solar_radiation_fractions_path,
         presence_load_factors_path,
     )
     buildings = calc_cooling_demand_metrics_for_df(buildings, time_series, global_parameters, workers=workers)
@@ -120,7 +117,6 @@ def _prepare_cooling_demand(
     global_parameters: dict[str, float],
     building_type_parameters: list[dict[str, float]],
     energy_class_parameters: list[dict[str, float]],
-    multi_directional_solar_radiation_fractions_path: str,
     presence_load_factors_path: str,
 ) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
     buildings = add_parameters_to_buildings(
@@ -133,7 +129,6 @@ def _prepare_cooling_demand(
     time_series = create_time_series(
         global_parameters,
         raw_weather_data,
-        multi_directional_solar_radiation_fractions_path,
         presence_load_factors_path,
     )
 
@@ -188,7 +183,6 @@ def run_CDM_model_for_SA(
     building_type_parameters: list[dict[str, float]],
     energy_class_parameters: list[dict[str, float]],
     cooling_technology_parameters: list[dict[str, float]],
-    multi_directional_solar_radiation_fractions_path: str,
     presence_load_factors_path: str,
 ) -> tuple[pd.DataFrame, dict[str, dict[str, float]]]:
     """run_CDM_model_for_SA is a wrapper function that runs the cooling demand model for a sensitivity analysis.
@@ -200,7 +194,6 @@ def run_CDM_model_for_SA(
         building_type_parameters (list[dict[str, float]]): The list containing the building type parameter dictionaries for the cooling demand model.
         energy_class_parameters (list[dict[str, float]]): The list containing the energy class parameter dictionaries for the cooling demand model.
         cooling_technology_parameters (list[dict[str, float]]): The list containing the cooling technology parameter dictionaries for the cooling demand model.
-        multi_directional_solar_radiation_fractions_path (str): The path to the csv file containing the multi-directional solar radiation fractions.
         presence_load_factors_path (str): The path to the csv file containing the presence load factors.
 
     Returns:
@@ -212,7 +205,6 @@ def run_CDM_model_for_SA(
         global_parameters,
         building_type_parameters,
         energy_class_parameters,
-        multi_directional_solar_radiation_fractions_path,
         presence_load_factors_path,
     )
 
@@ -236,7 +228,6 @@ def cooling_demand_from_static_parameters(
         global_parameters,
         building_type_parameters,
         static_parameters["energy_class_parameters"],
-        static_parameters["multi_directional_solar_radiation_fractions_path"],
         static_parameters["presence_load_factors_path"],
         workers=static_parameters.get("workers"),
     )
@@ -252,7 +243,6 @@ def _prepare_static_cooling_demand(
         global_parameters,
         static_parameters["building_type_parameters"],
         static_parameters["energy_class_parameters"],
-        static_parameters["multi_directional_solar_radiation_fractions_path"],
         static_parameters["presence_load_factors_path"],
     )
 

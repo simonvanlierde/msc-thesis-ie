@@ -89,7 +89,6 @@ MODEL_INPUTS = {
     "environment": "uv.lock",
     "parameters": [PARAMETERS_TOML, *PARAMETER_GROUP_FILES],
     "weather": WEATHER_CSV,
-    "solar_fractions": f"{PARAMETER_DIR}/multidirectional_solar_radiation_fractions.csv",
     "presence_load_factors": f"{PARAMETER_DIR}/presence_load_factors.csv",
 }
 
@@ -599,7 +598,6 @@ rule thermodynamic_model:
           --scenario {wildcards.scenario} \
           --buildings {input.buildings} \
           --buildings-layer {params.buildings_layer} \
-          --solar-fractions {input.solar_fractions} \
           --presence-load-factors {input.presence_load_factors} \
           --weather-csv {input.weather} \
           --output {output.cooling_demand} > {log} 2>&1
@@ -675,7 +673,6 @@ rule cooling_mix_sensitivity:
           --scenario SQ \
           --buildings {input.buildings} \
           --buildings-layer {params.buildings_layer} \
-          --solar-fractions {input.solar_fractions} \
           --presence-load-factors {input.presence_load_factors} \
           --weather-csv {input.weather} \
           --image-dir {output.figures} \
@@ -708,7 +705,6 @@ rule sensitivity:
           --scenario SQ \
           --buildings {input.buildings} \
           --buildings-layer {params.buildings_layer} \
-          --solar-fractions {input.solar_fractions} \
           --presence-load-factors {input.presence_load_factors} \
           --weather-csv {input.weather} \
           --image-dir {output.figures} \
@@ -742,7 +738,6 @@ rule sensitivity_morris:
           --scenario SQ \
           --buildings {input.buildings} \
           --buildings-layer {params.buildings_layer} \
-          --solar-fractions {input.solar_fractions} \
           --presence-load-factors {input.presence_load_factors} \
           --weather-csv {input.weather} \
           --trajectories {params.trajectories} \

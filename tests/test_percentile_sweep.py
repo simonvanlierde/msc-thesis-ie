@@ -71,7 +71,6 @@ def test_partitioned_cap_is_bitwise_equal_on_bag_fixture(monkeypatch: pytest.Mon
             inputs["global_parameters"],
             inputs["building_type_parameters"],
             inputs["energy_class_parameters"],
-            inputs["multi_directional_solar_radiation_fractions_path"],
             inputs["presence_load_factors_path"],
         )
 

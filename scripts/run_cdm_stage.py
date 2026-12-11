@@ -67,7 +67,6 @@ def run_cooling_demand(args: argparse.Namespace) -> None:
     time_series = create_time_series(
         global_parameters,
         raw_weather_data,
-        args.solar_fractions,
         args.presence_load_factors,
     )
     buildings = calc_cooling_demand_metrics_for_df(
@@ -122,7 +121,6 @@ def parse_args() -> argparse.Namespace:
     cooling.add_argument("--scenario", choices=SCENARIOS, required=True)
     cooling.add_argument("--buildings", required=True)
     cooling.add_argument("--buildings-layer", required=True)
-    cooling.add_argument("--solar-fractions", required=True)
     cooling.add_argument("--presence-load-factors", required=True)
     cooling.add_argument("--weather-csv", required=True)
     cooling.add_argument("--output", required=True, help="GeoParquet file the lca stage reads")

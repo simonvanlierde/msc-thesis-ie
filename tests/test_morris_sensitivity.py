@@ -62,7 +62,7 @@ def test_morris_runs_one_heat_balance_sweep_over_unique_thermal_inputs(monkeypat
 
     monkeypatch.setattr(morris, "iter_heat_balance_sweep", sweep)
     monkeypatch.setattr(morris, "global_sensitivity_step", impact)
-    design = np.array([[23.0, 0.5, 0.0, 0.1], [26.0, 0.5, 0.0, 0.1], [23.0, 0.5, 0.0, 0.2]])
+    design = np.array([[23.0, 0.5, 0.0, 0.9, 0.1], [26.0, 0.5, 0.0, 0.9, 0.1], [23.0, 0.5, 0.0, 0.9, 0.2]])
 
     result = morris.evaluate_design(design, {"global_parameters": {}})
     assert sweeps == [[23.0, 26.0]]
@@ -73,7 +73,15 @@ def test_morris_sweep_matches_a_full_run_per_point(tmp_path: Path) -> None:
     stock = gpd.read_file("tests/fixtures/bag_2000.gpkg", layer="buildings").head(3)
     static = _fixture_static_parameters(tmp_path, stock)
     static["workers"] = 1
-    design = np.array([[23.0, 0.5, 0.0, 0.1], [26.0, 1.5, 1.27, 0.1], [23.0, 0.5, 0.0, 0.2]])
+    # Row 3 changes only the shading factor, which scales the facade solar gain in the time series.
+    design = np.array(
+        [
+            [23.0, 0.5, 0.0, 0.9, 0.1],
+            [26.0, 1.5, 1.27, 0.9, 0.1],
+            [23.0, 0.5, 0.0, 0.9, 0.2],
+            [23.0, 0.5, 0.0, 0.5, 0.1],
+        ],
+    )
 
     def full_run(row: np.ndarray) -> dict[str, float]:
         parameters = {**static["global_parameters"], **dict(zip(morris.THERMAL_BOUNDS, row[:-1], strict=True))}
@@ -81,7 +89,9 @@ def test_morris_sweep_matches_a_full_run_per_point(tmp_path: Path) -> None:
         return global_sensitivity_step(morris.GRID_PARAMETER, row[-1], parameters, static, demand)
 
     expected = pd.DataFrame([full_run(row) for row in design])
-    pd.testing.assert_frame_equal(morris.evaluate_design(design, static), expected, check_exact=True)
+    result = morris.evaluate_design(design, static)
+    pd.testing.assert_frame_equal(result, expected, check_exact=True)
+    assert result.iloc[3].to_numpy() != pytest.approx(result.iloc[0].to_numpy())
 
 
 def test_morris_cli_on_buildings_and_hourly_weather(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -116,8 +126,6 @@ def test_morris_cli_on_buildings_and_hourly_weather(tmp_path: Path, monkeypatch:
             "buildings",
             "--weather-csv",
             str(weather),
-            "--solar-fractions",
-            "data/input/parameters/multidirectional_solar_radiation_fractions.csv",
             "--presence-load-factors",
             "data/input/parameters/presence_load_factors.csv",
             "--trajectories",
@@ -130,7 +138,7 @@ def test_morris_cli_on_buildings_and_hourly_weather(tmp_path: Path, monkeypatch:
     )
     assert morris.main() == 0
     table = pd.read_csv(output)
-    assert len(table) == 20
+    assert len(table) == 5 * len(morris.BOUNDS)  # five outputs per parameter
     assert (table["scenario"] == "SQ").all()
     assert np.isfinite(table[list(morris.INDICES)].to_numpy()).all()
     grid = table[table["parameter"] == morris.GRID_PARAMETER].set_index("output")
@@ -150,8 +158,6 @@ def test_morris_cli_rejects_output_over_model_parameters(monkeypatch: pytest.Mon
             "buildings",
             "--weather-csv",
             "unused.csv",
-            "--solar-fractions",
-            "unused-solar.csv",
             "--presence-load-factors",
             "unused-presence.csv",
             "--output",

@@ -44,7 +44,7 @@ def test_model_stage_reaches_the_heat_balance_but_not_the_plot_helpers(monkeypat
     monkeypatch.chdir(ROOT)
     sources = local_imports("scripts/run_cdm_stage.py")
 
-    assert {"cdm/__init__.py", "cdm/thermodynamic.py", "cdm/uhi.py"} <= set(sources)
+    assert {"cdm/__init__.py", "cdm/solar.py", "cdm/thermodynamic.py", "cdm/uhi.py"} <= set(sources)
     assert "cdm/figures_sensitivity.py" not in sources
     assert "scripts/run_cdm_stage.py" not in sources
     # `python -m scripts.run_cdm_stage` runs the package __init__ first.

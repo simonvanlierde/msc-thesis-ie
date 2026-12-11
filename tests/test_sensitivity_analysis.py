@@ -15,7 +15,7 @@ import requests
 
 from cdm import sensitivity_analysis, thermodynamic
 from cdm.parameters import add_parameters_to_buildings
-from cdm.readers import PRESENCE_LOAD_FACTORS_CSV, SOLAR_FRACTIONS_CSV, load_parameters, read_buildings
+from cdm.readers import PRESENCE_LOAD_FACTORS_CSV, load_parameters, read_buildings
 from cdm.sensitivity_analysis import (
     IMPACT_ONLY_GLOBAL_PARAMETERS,
     calculate_elasticity_for_SA_results,
@@ -91,7 +91,6 @@ def _fixture_static_parameters(tmp_path: Path, stock: gpd.GeoDataFrame) -> dict:
         read_buildings(source, "BAG_buildings_full"),
         weather,
         params,
-        str(SOLAR_FRACTIONS_CSV),
         str(PRESENCE_LOAD_FACTORS_CSV),
     )
 
@@ -326,8 +325,6 @@ def test_curated_impact_sweeps_reuse_demand(
             "unused",
             "--buildings-layer",
             "unused",
-            "--solar-fractions",
-            static["multi_directional_solar_radiation_fractions_path"],
             "--presence-load-factors",
             static["presence_load_factors_path"],
             "--weather-csv",

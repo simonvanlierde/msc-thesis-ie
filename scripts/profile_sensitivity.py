@@ -19,7 +19,7 @@ from unittest.mock import patch
 import requests
 
 from cdm.parameters import add_parameters_to_buildings
-from cdm.readers import PRESENCE_LOAD_FACTORS_CSV, SOLAR_FRACTIONS_CSV, load_parameters, read_buildings
+from cdm.readers import PRESENCE_LOAD_FACTORS_CSV, load_parameters, read_buildings
 from cdm.sensitivity_analysis import sweep_points
 from cdm.time_series import get_raw_weather_data
 from scripts.build_dataset_release import build_release
@@ -70,7 +70,6 @@ def sensitivity(
         buildings,
         weather,
         params,
-        str(SOLAR_FRACTIONS_CSV),
         str(PRESENCE_LOAD_FACTORS_CSV),
     )
     # Progress threads distort the call profile and are not useful in batch output.

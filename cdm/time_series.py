@@ -11,9 +11,14 @@ import numpy as np
 import pandas as pd
 import requests
 
+from cdm.solar import facade_irradiance
 from cdm.uhi import add_UHI_fraction
 
 MIN_RESPONSE_LINES_FOR_DATA = 15  # Below this line count, the KNMI API returned only header info and no data
+
+# Latitude (deg N) and longitude (deg E) per KNMI station, from KNMI's AWS station metadata
+# (https://cdn.knmi.nl/knmi/map/page/klimatologie/gegevens/AWS_stationsmetadata.txt).
+KNMI_STATION_COORDINATES = {330: (51.992, 4.122)}  # Hoek van Holland
 
 
 def _parse_knmi_response(text: str) -> pd.DataFrame:
@@ -234,38 +239,41 @@ def add_seasonal_solar_radiation_boosts(
     return weather_series_df
 
 
-def add_multidirectional_solar_radiation(
+def add_facade_solar_radiation(
     weather_series_df: pd.DataFrame,
-    multidirectional_solar_radiation_fractions_path: str,
+    station: int,
+    ground_albedo: float,
+    window_factor: float,
 ) -> pd.DataFrame:
-    """Add multidirectional solar radiation to weather DataFrame.
+    """Add the hourly solar irradiance on vertical facades for the eight compass directions, per m2 of window opening.
+
+    Global horizontal irradiance is transposed onto each facade (``cdm.solar.facade_irradiance``) and
+    multiplied by ``window_factor``, the product of everything between the unobstructed facade and the
+    glazing at normal incidence: overshading, frame share and the non-normal-incidence correction.
+    The window's own ``g_window`` applies downstream (``cdm.thermodynamic.calc_Q_solar_radiation``).
 
     Args:
-        weather_series_df (pd.DataFrame): Weather DataFrame containing the solar radiation in W/m2.
-        multidirectional_solar_radiation_fractions_path (str): Path to file containing multidirectional solar radiation fractions for one year.
+        weather_series_df (pd.DataFrame): Weather DataFrame with ``P_sol_total_W_m2`` and a naive UT ``date``.
+        station (int): KNMI station number; sets the site latitude and longitude.
+        ground_albedo (float): Ground reflectance, -.
+        window_factor (float): Share of the unobstructed facade irradiance that reaches the glazing, -.
 
     Returns:
-        pd.DataFrame: Weather DataFrame containing the multidirectional solar radiation in W/m2 for each hour in the time series.
+        pd.DataFrame: Weather DataFrame with ``P_sol_<direction>_W_m2`` columns, W per m2 of window opening.
     """
-    # Read in multidirectional solar radiation fractions
-    multidirectional_solar_radiation_fractions = pd.read_csv(multidirectional_solar_radiation_fractions_path)
-
-    # Determine the amount of years of the weather DataFrame
-    years = len(weather_series_df["date"].dt.year.unique())
-
-    # Repeat the multidirectional solar radiation fractions for the amount of years
-    multidirectional_solar_radiation_fractions = pd.concat(
-        [multidirectional_solar_radiation_fractions] * years,
-    ).reset_index(drop=True)
-
-    directions = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]  # Define the eight compass directions
-
-    # Create a new column for each of the eight compass directions (N, NE, E, etc.) multiplying the "Q" radiation with the multidirectional solar radiation fraction in that direction
-    for direction in directions:
-        weather_series_df[f"P_sol_{direction}_W_m2"] = (
-            weather_series_df["P_sol_total_W_m2"] * multidirectional_solar_radiation_fractions[direction]
-        )
-
+    if station not in KNMI_STATION_COORDINATES:
+        msg = f"No coordinates for KNMI station {station}; add them to KNMI_STATION_COORDINATES."
+        raise ValueError(msg)
+    latitude, longitude = KNMI_STATION_COORDINATES[station]
+    irradiance = facade_irradiance(
+        weather_series_df["P_sol_total_W_m2"].to_numpy(),
+        weather_series_df["date"],
+        latitude,
+        longitude,
+        ground_albedo,
+    )
+    for direction, values in irradiance.items():
+        weather_series_df[f"P_sol_{direction}_W_m2"] = window_factor * values
     return weather_series_df
 
 
@@ -299,7 +307,6 @@ def add_presence_load_factors(time_series_df: pd.DataFrame, presence_load_factor
 def create_time_series(
     global_parameters: dict[str, float],
     raw_weather_df: pd.DataFrame,
-    multidirectional_solar_radiation_fractions_path: str,
     presence_load_factors_path: str,
 ) -> dict[str, np.ndarray]:
     """Assembles the hourly model time series (weather, solar and presence factors) into a dictionary of numpy arrays.
@@ -307,7 +314,6 @@ def create_time_series(
     Args:
         global_parameters (dict[str, float]): The dictionary containing the global parameters for the cooling demand model.
         raw_weather_df (pd.DataFrame): DataFrame containing the raw weather data.
-        multidirectional_solar_radiation_fractions_path (str): Path to file containing multidirectional solar radiation fractions for one year.
         presence_load_factors_path (str): Path to file containing presence load factors for one day.
 
     Returns:
@@ -336,10 +342,15 @@ def create_time_series(
     # Add seasonal solar radiation boosts to time series DataFrame
     time_series_df = add_seasonal_solar_radiation_boosts(time_series_df, delta_P_solar_summer, delta_P_solar_RoY)
 
-    # Add multidirectional solar radiation to time series DataFrame
-    time_series_df = add_multidirectional_solar_radiation(
+    # Add the solar irradiance on the facades of the eight compass directions
+    time_series_df = add_facade_solar_radiation(
         time_series_df,
-        multidirectional_solar_radiation_fractions_path,
+        int(global_parameters["weather_station"]),
+        global_parameters["ground_albedo"],
+        # SAP 2012 section 6.1: G = 0.9 x A_w x S x g x FF x Z. f_window is the whole opening, so FF applies.
+        global_parameters["solar_shading_factor"]
+        * global_parameters["window_frame_factor"]
+        * global_parameters["solar_incidence_factor"],
     )
 
     # Add seasonal temperature boosts to time series DataFrame

@@ -145,7 +145,7 @@ def test_habib_pin_or_url_change_schedules_its_fetch(workflow: Path, field: str)
 
 
 @pytest.mark.parametrize("workflow", ["run_main_notebook", "dashboard_data"], indirect=True)
-@pytest.mark.parametrize("parameter", ["presence_load_factors.csv", "multidirectional_solar_radiation_fractions.csv"])
+@pytest.mark.parametrize("parameter", ["presence_load_factors.csv", "parameters.toml"])
 def test_optional_targets_track_load_inputs(workflow: Path, parameter: str, request: pytest.FixtureRequest) -> None:
     target = request.node.callspec.params["workflow"]
     with (workflow / "data/input/parameters" / parameter).open("a") as stream:

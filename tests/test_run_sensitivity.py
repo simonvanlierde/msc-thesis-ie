@@ -7,7 +7,7 @@ from scripts import run_sensitivity as rs
 
 def test_sa_specs_are_well_formed() -> None:
     specs = rs.SA_SPECS
-    assert len(specs) == 15
+    assert len(specs) == 16
     kinds = {s.kind for s in specs}
     assert kinds == {"global", "cooling_tech", "market_penetration"}
     # exactly one market-penetration and the expected cooling-tech vars

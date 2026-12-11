@@ -27,7 +27,6 @@ PARAMETERS_TOML = PARAMETER_DIR / "parameters.toml"
 PARAMETER_TABLES = {
     kind: PARAMETER_DIR / f"parameters_{kind}.csv" for kind in ("building_type", "energy_class", "cooling_technology")
 }
-SOLAR_FRACTIONS_CSV = PARAMETER_DIR / "multidirectional_solar_radiation_fractions.csv"
 PRESENCE_LOAD_FACTORS_CSV = PARAMETER_DIR / "presence_load_factors.csv"
 
 

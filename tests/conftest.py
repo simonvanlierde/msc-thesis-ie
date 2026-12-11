@@ -41,6 +41,11 @@ def global_parameters() -> dict[str, float]:
         "building_stock_growth_office_old": 0.20,
         "uhi_scale": 1.0,
         "uhi_fallback_C": 1.0,
+        "weather_station": 330,
+        "ground_albedo": 0.2,
+        "solar_shading_factor": 0.9,
+        "window_frame_factor": 0.7,
+        "solar_incidence_factor": 0.9,
     }
 
 
