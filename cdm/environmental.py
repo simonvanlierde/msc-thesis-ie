@@ -35,9 +35,9 @@ def calculate_environmental_parameters_for_cooling_technologies(
     adp_intensity_cooling_equipment_kgSbeq_kg = global_parameters[
         "adp_intensity_cooling_equipment_kgSbeq_kg"
     ]  # Abiotic depletion potential of the cooling equipment in kg Sb-eq per kg cooling equipment
-    csi_intensity_cooling_equipment_kgSbeq_kg = global_parameters[
-        "csi_intensity_cooling_equipment_kgSbeq_kg"
-    ]  # Critical scarcity index of the cooling equipment in kg Sb-eq per kg cooling equipment
+    csi_intensity_cooling_equipment_kgSieq_kg = global_parameters[
+        "csi_intensity_cooling_equipment_kgSieq_kg"
+    ]  # Crustal scarcity indicator of the cooling equipment in kg Si-eq per kg cooling equipment
 
     # Convert the cooling technology parameters to a DataFrame
     df_cooling_technologies = pd.DataFrame(cooling_technology_parameters)
@@ -84,9 +84,9 @@ def calculate_environmental_parameters_for_cooling_technologies(
         / df_cooling_technologies["average_lifetime_yr"]
     )
 
-    # Calculate the annualized crustal scarcity index (CSI) from the production phase of the cooling technology in kg Sb-eq per kW of installation power
+    # Calculate the annualized crustal scarcity indicator (CSI) from the production phase of the cooling technology in kg Si-eq per kW of installation power
     df_cooling_technologies["CSI_kgSieq_kW"] = (
-        csi_intensity_cooling_equipment_kgSbeq_kg
+        csi_intensity_cooling_equipment_kgSieq_kg
         * df_cooling_technologies["material_density_kg_kW"]
         / df_cooling_technologies["average_lifetime_yr"]
     )
@@ -152,7 +152,7 @@ def calculate_impacts_from_peak_cooling_power_demand(buildings: pd.DataFrame, ca
     # Calculate the abiotic depletion potential (ADP) from the production of cooling equipment in kg Sb-eq
     buildings["ADP_kgSbeq"] = peak_cooling_power_demand_kW * buildings["avg_ADP_kgSbeq_kW"]
 
-    # Calculate the crustal scarcity index (CSI) from the production of cooling equipment in kg Sb-eq
+    # Calculate the crustal scarcity indicator (CSI) from the production of cooling equipment in kg Si-eq
     buildings["CSI_kgSieq"] = peak_cooling_power_demand_kW * buildings["avg_CSI_kgSieq_kW"]
 
     return buildings

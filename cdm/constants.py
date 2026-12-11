@@ -80,7 +80,7 @@ REQUIRED_GLOBAL_PARAMETERS = frozenset(
         "carbon_intensity_EoL_kgCO2eq_kg",
         "carbon_intensity_electric_grid_kgCO2eq_kWh",
         "carbon_intensity_production_kgCO2eq_kg",
-        "csi_intensity_cooling_equipment_kgSbeq_kg",
+        "csi_intensity_cooling_equipment_kgSieq_kg",
         "delta_P_solar_RoY",
         "delta_P_solar_summer",
         "delta_T_autumn_C",

@@ -19,7 +19,7 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `paper_numbers.py` reads the percentile cap from `parameters.toml` (and stores it as `peak_cooling_percentile_cap`), so results built with another cap no longer fail with a `KeyError` on the `_98th_percentile_` columns.
 - `add_uhi_to_buildings` raises a `ValueError` when the buildings' CRS differs from the UHI raster's, instead of sampling the wrong cells. RD New with NAP heights (EPSG:7415) counts as a match.
 - The multi-city workflow replaces `workflow/two_cities.smk` and `config/cities/*.yaml`, and writes under `results/cities/` and `data/raw/cities/`. To reuse inputs fetched by the two-city prototype, move `data/raw/two-cities/` to `data/raw/cities/`.
-- The heat balance runs as one float32 matrix product per chunk, which takes about 1.8 times less CPU. This is a numerical change, not a model change: per-building results move by at most 7e-6 relative and stock totals by at most 2e-8. See [performance](docs/performance.md#heat-balance-as-one-matrix-product).
+- The heat balance runs as one float32 matrix product per chunk, which takes about 1.8 times less CPU. This is a numerical change, not a model change: per-building results move by at most 7e-6 relative and stock totals by at most 2e-8. See [performance](docs/reports/performance.md#heat-balance-as-one-matrix-product).
 - The cooling-demand intermediate is now `results/intermediate/buildings_with_cooling_demand_{scenario}_{subset}.parquet` (GeoParquet), so the `thermodynamic_model` and `lca` rules run again once. The published results keep their format.
 - The Morris screen and the lighting sweep share the prepared building parameters and time series across their points.
 
@@ -49,7 +49,7 @@ Known issues, to be fixed in the next release: residences inside two overlapping
 - Dashboard data tables for neighbourhoods and hourly heatwave values.
 - Neighbourhood search box on the dashboard map to jump to, highlight, and read any neighbourhood's value.
 - The pipeline records checksums for the RIVM and Habib heat-island archives, the KNMI soil-temperature archive and the 3D height tiles. See the [pipeline input table](docs/pipeline.md#stages).
-- A Morris screening target, `snakemake sensitivity_morris`, for four jointly varied inputs, written to `results/sensitivity_morris.csv`. The new `sa_morris_trajectories`, `sa_morris_seed` and `sa_step_workers` settings and the `--step-workers` and `--workers` flags control it. See the [workload notes](docs/sensitivity-workload.md#morris-screening).
+- A Morris screening target, `snakemake sensitivity_morris`, for four jointly varied inputs, written to `results/sensitivity_morris.csv`. The new `sa_morris_trajectories`, `sa_morris_seed` and `sa_step_workers` settings and the `--step-workers` and `--workers` flags control it. See the [workload notes](docs/reports/sensitivity-workload.md#morris-screening).
 - A privacy section on the dashboard's accessibility page: no cookies or analytics, and map tiles come from CARTO.
 - The dashboard footer and social card name the author.
 - A `.zenodo.json`, so the Zenodo software record links the thesis and the 2023 dataset.
@@ -60,7 +60,7 @@ Known issues, to be fixed in the next release: residences inside two overlapping
 - The archives now live at `data/raw/rivm-uhi.zip` and `data/raw/habib-uhi`, and the config keys `rivm_uhi.*` and `habib_uhi.{files_api,archive_file_name,doi,license,source_url}` are gone. To reuse archives from an older checkout without downloading 6.45 GB again, run `uv run sourceledger record habib-uhi data/raw/habib_uhi/UHI_NL.zip` and `uv run sourceledger record rivm-uhi <the zip in data/raw/rivm_uhi/>`; both check the sha256 pin. Then delete the old copies, but keep the extracted `UHImax_*.tif` files.
 - The urban heat island correction cut status quo cooling demand from 1,118 to 527 GWh; the committed `data/output/` files still hold the 2023 results.
 - Updated dashboard copy, social card, and READMEs to match the current model outputs (12-fold 2050 emissions spread, 64,393 buildings, Habib et al. 2025 urban heat island figures) and clarify data provenance, scenario trade-offs, and smoke-run requirements.
-- The sensitivity workflow runs building chunks in parallel and reuses cooling demand across sweeps that only change impact factors. See the [workload notes](docs/sensitivity-workload.md).
+- The sensitivity workflow runs building chunks in parallel and reuses cooling demand across sweeps that only change impact factors. See the [workload notes](docs/reports/sensitivity-workload.md).
 - The percentile-cap sweep shares one hourly heat balance across its caps, and the threshold, UHI and summer-temperature sweeps share solar and internal heat gains across their points.
 - The office people-density sweep recomputes only the 638 offices at each point, which makes it 15 to 20 times faster on the full stock.
 - The lighting sweep reuses transmission, infiltration, ventilation and solar heat across its points, which roughly halves its run time.

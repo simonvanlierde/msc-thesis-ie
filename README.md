@@ -29,9 +29,10 @@ electricity, greenhouse-gas emissions, and materials, today and across illustrat
 These numbers come from the current model run, and the dashboard shows the same dataset. The
 current run uses 2025 building data, 2021–2025 weather with an air-temperature urban heat island
 map (Habib et al., 2025), and the 2025 Dutch electricity grid (262 g CO₂-eq/kWh).
-`scripts/paper_numbers.py` prints the same metrics from `results/`. The published 2024 thesis (and
-the archived files in `data/output/`) used older 2018–2022 weather, an older grid, and a
-surface-temperature heat-island method, so its numbers differ.
+`scripts/paper_numbers.py` prints the same metrics from `results/`. The 2024 thesis (and its
+results in `data/output/`) used 2018–2022 weather, the 2019 grid and a surface-temperature
+heat-island method, so its numbers differ. The [methods page](docs/methods.md#changes-since-the-2024-thesis)
+lists every change and the model fixes that a rerun will add to these numbers.
 
 ![Cooling demand and emissions across scenarios](docs/scenario_overview.png)
 
@@ -51,9 +52,10 @@ The model sorts ~64,000 buildings from the Dutch building register (BAG) into ar
 hourly heat-balance model on each building with Royal Netherlands Meteorological Institute (KNMI)
 weather and a 5 m urban heat island raster, and estimates life-cycle impacts on climate change,
 abiotic resource depletion, and crustal scarcity for both operational electricity and cooling
-equipment. The
-[2024 thesis](https://repository.tudelft.nl/record/uuid:32222863-536f-464a-b8c6-6c2283a7249a)
-documents the equations and assumptions in full.
+equipment. [docs/methods.md](docs/methods.md) gives the equations as the code runs them, every
+input with its licence, the changes since the
+[2024 thesis](https://repository.tudelft.nl/record/uuid:32222863-536f-464a-b8c6-6c2283a7249a), and
+the model's limits.
 
 ## Quick start
 
@@ -76,8 +78,8 @@ The Snakemake pipeline fetches current inputs from PDOK (the Dutch public geodat
 4TU.ResearchData, and EP-Online (the Dutch building energy-label register). Running either the
 Schiermonnikoog smoke profile or the full model requires a free `EP_ONLINE_API_KEY` in `.env` (see
 [docs/pipeline.md](docs/pipeline.md)) and downloads about 6 GB once (~1.5 GB energy-label CSV and
-~4.5 GB national heat-island archive, cached under `data/raw/`). The archived 2024 thesis dataset
-on Zenodo ([10.5281/zenodo.8344580](https://doi.org/10.5281/zenodo.8344580)) does not match the
+~4.5 GB national heat-island archive, cached under `data/raw/`). The 2024 thesis dataset on
+Zenodo ([10.5281/zenodo.8344580](https://doi.org/10.5281/zenodo.8344580)) does not match the
 current pipeline inputs; an updated dataset release is not yet published.
 
 ```bash
@@ -89,46 +91,49 @@ uv run --with jupyterlab jupyter lab                         # open main.ipynb a
 A successful smoke run writes scenario CSVs and geodata under `results/smoke/` without touching
 `results/` or `data/output/`.
 
+## Documentation
+
+For researchers:
+
+- [docs/methods.md](docs/methods.md): equations, inputs and licences, changes since the 2024
+  thesis, and limitations.
+- [docs/architecture.md](docs/architecture.md): how the model package, pipeline and dashboard fit
+  together.
 - [docs/pipeline.md](docs/pipeline.md): pipeline rules, opt-in targets, Docker container, city and
   weather settings, and the EP-Online key setup.
-- [docs/development.md](docs/development.md): repository layout, checks, benchmarks, and git hooks.
+- [docs/cities.md](docs/cities.md): running other municipalities, locally or on a Slurm cluster.
+
+For contributors:
+
+- [docs/development.md](docs/development.md): repository layout, checks, benchmarks, profiling and
+  releases.
 - [dashboard/README.md](dashboard/README.md): dashboard data builders, caveats, accessibility, and
   deploy.
+- [docs/interface.md](docs/interface.md): dashboard links that open a chosen scenario.
 
 ## Development
 
-To run the Python checks and test suite without installing Node, install
-[uv](https://docs.astral.sh/uv/) and run from the repository root:
+Install [uv](https://docs.astral.sh/uv/), [just](https://just.systems/), Node.js 26 and the pnpm
+version listed in `dashboard/package.json`. Then run from the repository root:
 
 ```sh
 uv sync --locked
-uv run --locked ruff check .
-uv run --locked ty check
-uv run --locked --group dataset pytest
-```
-
-The test suite covers the heat-balance physics, UHI scaling, life-cycle calculations, and pinned
-numerical checks. To run the model offline on the committed 2,000-building sample, install
-[just](https://just.systems/) and run:
-
-```sh
 just smoke
-```
-
-To run the full repository suite including the dashboard and the Snakemake
-dry run, also install Node.js 26 and the pnpm version listed in `dashboard/package.json`:
-
-```sh
 pnpm -C dashboard install --frozen-lockfile
 just check
 ```
+
+`just smoke` runs the model offline on the committed 2,000-building sample. `just check` runs lint,
+types, the Snakemake dry run, the Python tests and the dashboard checks. Without Node, run the
+Python tests alone with `uv run --locked --group dataset pytest`.
 
 See [docs/development.md](docs/development.md) for hooks, benchmarks, and figure generation, and
 [CONTRIBUTING.md](.github/CONTRIBUTING.md) for pull requests and bug reports.
 
 ## Citation
 
-If you use this work, please cite the thesis and the dataset (see [`CITATION.cff`](CITATION.cff)).
+If you use this software, cite the version you ran (see [`CITATION.cff`](CITATION.cff)). Cite the
+2024 thesis for the method, and the 2024 thesis dataset only if you use the thesis results.
 To cite the code itself, use the software entry in `CITATION.cff` ("Cite this repository" on GitHub). Version 1.1.0 is [10.5281/zenodo.24728676](https://doi.org/10.5281/zenodo.24728676); [10.5281/zenodo.24728675](https://doi.org/10.5281/zenodo.24728675) always resolves to the latest version.
 
 The thesis:

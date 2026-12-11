@@ -1,5 +1,7 @@
 # Profile sensitivity runs and full-stock memory
 
+*Measurement report, November–December 2026. Timings describe the code and hosts at that time; rerun the commands before relying on them.*
+
 Run these commands from the repository root with the locked dependencies.
 The diagnostic results below record the Python version used for each measurement.
 The profiler runs the production sensitivity drivers without plotting or retaining scientific outputs.

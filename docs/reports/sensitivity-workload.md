@@ -1,5 +1,7 @@
 # Where the sensitivity run spends its time
 
+*Measurement report, November–December 2026. Timings describe the code and hosts at that time; rerun the commands before relying on them.*
+
 This page profiles the curated sensitivity run (`scripts/run_sensitivity.py`, Snakemake rule
 `sensitivity`) on the full stock, to decide how to parallelise it.
 It extends [performance.md](performance.md), which profiled two of the 15 sweeps for one weather year.
@@ -47,7 +49,7 @@ It also did not cover the post-processing.
 
 ## Reproduce
 
-One analysis, 5-year window, 21 steps, full stock (prefix and environment as in `docs/performance.md`):
+One analysis, 5-year window, 21 steps, full stock (prefix and environment as in `docs/reports/performance.md`):
 
 ```sh
 uv run --locked --group dataset python -m scripts.profile_sensitivity \

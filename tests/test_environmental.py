@@ -19,7 +19,7 @@ def global_parameters() -> dict[str, float]:
         "carbon_intensity_production_kgCO2eq_kg": 5.0,
         "carbon_intensity_EoL_kgCO2eq_kg": 1.0,
         "adp_intensity_cooling_equipment_kgSbeq_kg": 0.01,
-        "csi_intensity_cooling_equipment_kgSbeq_kg": 0.02,
+        "csi_intensity_cooling_equipment_kgSieq_kg": 0.02,
     }
 
 

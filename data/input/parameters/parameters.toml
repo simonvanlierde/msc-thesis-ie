@@ -1,22 +1,32 @@
 # Cooling-demand model global parameters.
 # [base] holds values shared by all scenarios; [scenario.*] holds only the per-scenario overrides.
+# Comments name each value's source; "thesis" is the 2024 thesis (Appendix D, Tables 52 and 53).
+# docs/methods.md lists the full references and the sources of the parameter CSVs.
 
 [base]
+# Assumption: the five most recent full years, at the coastal Hoek van Holland station (330), as in
+# the thesis. Voorschoten (215) is nearer the city centre and has full T and Q for 2021-2025; the
+# thesis gives no reason for choosing 330.
 weather_data_start_year = 2021.0
 weather_data_end_year = 2025.0
 weather_station = 330.0
-people_per_hh = 2.01
-air_heat_capacity = 1006.0
-air_density = 1.2
+people_per_hh = 2.01  # The Hague Municipality (2023), mean household size
+air_heat_capacity = 1006.0  # The Engineering Toolbox (2004), dry air at room conditions
+air_density = 1.2  # The Engineering Toolbox (2004), dry air at room conditions
+# Assumptions (thesis): old/new and low/high-rise cutoffs of the building types.
 building_type_age_cutoff_yr = 2003.0
 building_type_height_cutoff_m = 17.5
-peak_cooling_percentile_cap = 98.0
+peak_cooling_percentile_cap = 98.0  # Assumption (thesis): equipment sized to the 98th-percentile hour
+# van Bueren et al. (2012): inside and outside surface heat transfer coefficients.
 alfa_i = 7.5
 alfa_o = 27.5
 int_heat_gain_pp_W = 120.0
+# van Bueren et al. (2012): heat from people (above) and lighting.
 int_heat_gain_light_W_m2 = 6.0
+# Per kg of cooling equipment, from four ecoinvent ventilation-system processes used as a proxy
+# (thesis section 3.2.3.2): ADP with CML, CSI after Arvidsson et al. (2020), carbon with ReCiPe (H).
 adp_intensity_cooling_equipment_kgSbeq_kg = 2.6e-5  # thesis Table 53; Table 59 per-kW values back-calculate to 2.6-2.7e-5
-csi_intensity_cooling_equipment_kgSbeq_kg = 1625.0
+csi_intensity_cooling_equipment_kgSieq_kg = 1625.0
 carbon_intensity_production_kgCO2eq_kg = 4.15
 carbon_intensity_EoL_kgCO2eq_kg = 0.3
 # Share of the nocturnal UHI ceiling realized in daytime hours (canopy UHI peaks at night).
@@ -74,7 +84,7 @@ int_heat_gain_light_W_m2 = "W/m2"
 carbon_intensity_electric_grid_kgCO2eq_kWh = "kg CO2eq/kWh"
 gwp_refrigerant_kgCO2eq_kg = "kg CO2eq/kg"
 adp_intensity_cooling_equipment_kgSbeq_kg = "kg Sb-eq/kg"
-csi_intensity_cooling_equipment_kgSbeq_kg = "kg Si-eq/kg"
+csi_intensity_cooling_equipment_kgSieq_kg = "kg Si-eq/kg"
 carbon_intensity_production_kgCO2eq_kg = "kg CO2eq/kg"
 carbon_intensity_EoL_kgCO2eq_kg = "kg CO2eq/kg"
 building_stock_growth_residential_new = "-"
@@ -92,16 +102,22 @@ carbon_intensity_electric_grid_kgCO2eq_kWh = 0.2622
 # climate-scenario update (per D6/D7). The seasonal delta_T_* boosts below already carry the
 # scenario climate signal.
 uhi_scale = 1.0
+# The climate shifts below are zero in SQ. In the other scenarios they follow the KNMI'14 climate
+# scenarios (Attema et al., 2014), per season and for summer / rest-of-year radiation.
 delta_T_winter_C = 0.0
 delta_T_spring_C = 0.0
 delta_T_summer_C = 0.0
 delta_T_autumn_C = 0.0
 delta_P_solar_summer = 0.0
 delta_P_solar_RoY = 0.0
-T_thresh_C = 25.0
+T_thresh_C = 25.0  # Assumption (thesis): indoor temperature at which cooling switches on
 people_density_office = 0.067  # thesis Table 53: 15 m2 per person, as in every other scenario
+# KNMI De Bilt soil temperature, 1 m, 2018-2022 mean (11.82 degC).
+# The other scenarios add the annual-mean air warming of KNMI'14 (Attema et al., 2014).
 T_sub_C = 11.8
-gwp_refrigerant_kgCO2eq_kg = 1603.0
+gwp_refrigerant_kgCO2eq_kg = 1603.0  # R-134a, Hodnebrog et al. (2020)
+# Growth of the post-2003 residential stock: te Riele et al. (2019). Shrinkage of the pre-2003
+# office stock: Manders and Kool (2015). Both are zero in SQ.
 building_stock_growth_residential_new = 0.0
 building_stock_growth_office_old = 0.0
 
@@ -114,10 +130,12 @@ delta_T_autumn_C = 0.29
 delta_P_solar_summer = 0.0053
 delta_P_solar_RoY = 0.0006
 T_thresh_C = 25.0
-people_density_office = 0.067
+people_density_office = 0.067  # Assumption (thesis Table 53): 15 m2 of office floor per person
 T_sub_C = 12.1
+# Grid carbon intensity of the future scenarios, based on Hammingh et al. (2021), den Ouden et al.
+# (2020) and van der Niet and Bruinsma (2022) (thesis Table 52).
 carbon_intensity_electric_grid_kgCO2eq_kWh = 0.159
-gwp_refrigerant_kgCO2eq_kg = 809.0
+gwp_refrigerant_kgCO2eq_kg = 809.0  # R-32, Hodnebrog et al. (2020) (thesis Table 52)
 building_stock_growth_residential_new = 0.5
 building_stock_growth_office_old = -0.28
 

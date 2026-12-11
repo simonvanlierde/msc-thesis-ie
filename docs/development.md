@@ -14,22 +14,22 @@ The Dockerfile installs these build dependencies and removes them after installa
 | `cdm/` | The model package. Each module's docstring says what it covers. |
 | `main.ipynb` | End-to-end notebook: cooling demand, environmental impacts, sensitivity analysis, result figures. |
 | `gis.ipynb` | Preparation of the BAG geospatial data and spatial visualisations. |
-| `Snakefile`, `config/` | The reproducible pipeline and its city / weather configuration ([pipeline.md](pipeline.md)). |
-| `data/input/parameters/` | All model input parameters, organised per scenario. |
-| `data/output/` | Reference results of the 2023 thesis model (before the urban heat island correction), per building type and energy label. They pin `scripts/paper_numbers.py`; they are not the current model output. |
+| `Snakefile`, `workflow/`, `config/`, `profiles/` | The pipeline, the multi-city workflow, the city and weather settings, and the Slurm profile ([pipeline.md](pipeline.md), [cities.md](cities.md)). |
+| `sources.toml` | The pinned file downloads, with their licences ([methods.md](methods.md#inputs)). |
+| `data/input/parameters/` | All model input parameters, organised per scenario. Sources: [methods.md](methods.md#parameter-tables-and-their-sources). |
+| `data/raw/` | Fetched inputs, ignored by Git. `data/fetches.jsonl` logs each fetch. |
+| `data/output/` | The 2024 thesis results (before the urban heat island correction), per building type and energy label. They pin `scripts/paper_numbers.py`; they are not the current model output. |
 | `dashboard/` | The interactive web dashboard ([its README](../dashboard/README.md)). |
 | `scripts/` | Data acquisition and pipeline entry points. |
-| `docs/` | The headline figure and the script that regenerates it. |
-| `tests/` | Unit tests for the geometric, thermodynamic and environmental functions. |
+| `docs/` | The guides, the [decision records](decisions/hamilton-pilot.md), the [measurement reports](reports/performance.md), the pipeline DAG, and the headline figure. |
+| `tests/` | Unit tests for the model, plus integration, multi-city, notebook-path, dashboard-figure, dataset and docs tests. |
 | `benchmarks/` | CodSpeed performance benchmarks of the pipeline stages. |
 
 ## Checks
 
 ```bash
-uv run ruff check .            # lint
-uv run ruff format .           # format
-uv run ty check                # type check
-uv run pytest                  # tests
+just check                     # lint, format check, types, Snakemake dry run, tests, dashboard
+just --list                    # every recipe, including fmt, smoke and licenses
 uv run prek install            # git hooks
 ```
 
@@ -87,8 +87,9 @@ The [CodSpeed workflow](../.github/workflows/codspeed.yml) measures them with CP
 push to `main` and every pull request that touches the Python code or its inputs, and reports
 performance changes on the PR.
 
-For real-stock sensitivity profiles and peak-memory measurements, use the commands in
-[performance.md](performance.md) and [sensitivity-workload.md](sensitivity-workload.md). These complement the synthetic CI benchmarks.
+For real-stock sensitivity profiles and peak-memory measurements, use the commands in the
+measurement reports [performance.md](reports/performance.md) and
+[sensitivity-workload.md](reports/sensitivity-workload.md). These complement the synthetic CI benchmarks.
 
 ## Regenerating the figures
 

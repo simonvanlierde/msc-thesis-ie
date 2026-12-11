@@ -1,7 +1,9 @@
 import { pct } from "../lib/format";
-import { THESIS_URL } from "../lib/links";
+import { REPO_URL, THESIS_URL } from "../lib/links";
 import type { ScenariosData } from "../lib/types";
 import { Act } from "./Act";
+
+const METHODS_URL = `${REPO_URL}/blob/main/docs/methods.md`;
 
 interface Step {
   title: string;
@@ -65,8 +67,9 @@ export function HowItWorks({ data }: { data: ScenariosData }) {
       <h2 id="model-h">How the model works</h2>
       <p className="lede">
         Every number on this page comes from one hourly calculation across ~64,000 buildings in The
-        Hague. Full equations, validation and sensitivity analyses are in chapter 3 of the{" "}
-        <a href={THESIS_URL}>2024 thesis</a>.
+        Hague. Equations, inputs and changes since the thesis are on{" "}
+        <a href={METHODS_URL}>the methods page</a>; validation and sensitivity analyses are in
+        chapter 3 of the <a href={THESIS_URL}>2024 thesis</a>.
       </p>
 
       <ol className="chain">

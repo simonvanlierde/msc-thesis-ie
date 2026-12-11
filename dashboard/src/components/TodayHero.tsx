@@ -99,7 +99,8 @@ export function TodayHero({ data }: Props) {
       </p>
       <p className="note hero__now">
         Baseline: 2025 building register, 2021–2025 KNMI weather, 2025 Dutch grid (262 g
-        CO₂-eq/kWh), and 2020 thesis cooling shares. Numbers differ from the 2024 thesis.
+        CO₂-eq/kWh), and cooling-equipment shares based on a 2021 TNO survey. Numbers differ from
+        the 2024 thesis.
       </p>
 
       <div className="tiles">
