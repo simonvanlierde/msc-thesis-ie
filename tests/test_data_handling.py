@@ -22,7 +22,7 @@ from cdm.parameters import (
     determine_building_type,
     determine_energy_label_to_class_mappings,
 )
-from cdm.readers import read_buildings, read_global_parameters, read_parameter_specific_data
+from cdm.readers import PARAMETERS_TOML, read_buildings, read_global_parameters, read_parameter_specific_data
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -96,6 +96,17 @@ def test_read_global_parameters_merges_base_and_scenario(tmp_path: Path) -> None
     assert parameters["T_thresh_C"] == pytest.approx(25.0)  # scenario override wins over [base]
     # List-valued parameters (energy class ranges) are kept as native lists.
     assert parameters["energy_class_ranges"] == [[0, 1], [1, 2]]
+
+
+@pytest.mark.parametrize("scenario", ["SQ", "2030", "2050_L", "2050_M", "2050_H"])
+@pytest.mark.parametrize(
+    ("key", "thesis_value"),
+    [
+        ("adp_intensity_cooling_equipment_kgSbeq_kg", 2.6e-5),  # thesis Tables 53 and 59
+    ],
+)
+def test_parameters_toml_matches_thesis(scenario: str, key: str, thesis_value: float) -> None:
+    assert read_global_parameters(PARAMETERS_TOML, scenario)[key] == pytest.approx(thesis_value)
 
 
 def test_read_parameter_specific_data_keeps_mixed_value_types(tmp_path: Path) -> None:
