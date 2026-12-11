@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import scenarios from "../public/data/scenarios.json";
@@ -121,4 +121,27 @@ it("keeps the page up when the chosen scenario is missing from scenarios.json", 
   render(<App />);
   // Either the story or the page fallback, never a blank page.
   expect(await screen.findByText(/choose the path to 2050|could not show the page/i)).toBeVisible();
+});
+
+it("opens on the ?scenario= path and writes a new pick back, keeping other params and the #hash", async () => {
+  vi.stubGlobal("fetch", serve(bodies));
+  // jsdom has no scrollIntoView; the App calls it for the #hash once the data is in. A no-op
+  // stub is safe to leave for later tests.
+  Element.prototype.scrollIntoView = vi.fn();
+  window.history.replaceState(null, "", "/?x=1&scenario=2050-h#detail");
+  try {
+    const { container } = render(<App />);
+    await screen.findByRole("heading", { name: /choose the path/i });
+    const radio = (key: string) =>
+      container.querySelector<HTMLInputElement>(`input[name="scenario"][value="${key}"]`);
+    expect(radio("2050_H")).toBeChecked();
+    expect(radio("2050_M")).not.toBeChecked();
+
+    fireEvent.click(radio("2050_L") as HTMLInputElement);
+    expect(radio("2050_L")).toBeChecked();
+    expect(window.location.search).toBe("?x=1&scenario=2050-l");
+    expect(window.location.hash).toBe("#detail");
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
 });

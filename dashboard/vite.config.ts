@@ -32,10 +32,19 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
     coverage: {
       provider: "v8",
-      include: ["src/lib/**/*.ts"],
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/test/**", "src/main.tsx", "src/**/*.d.ts"],
       reporter: ["text", "html", "lcov"],
       // The measured level, rounded down: raise these when coverage rises, never lower them.
-      thresholds: { statements: 97, branches: 88, functions: 98, lines: 99 },
+      // Components are mostly covered by the e2e suite, which reports no coverage, so the
+      // whole-tree floor sits well below the src/lib one.
+      thresholds: {
+        statements: 66.7,
+        branches: 51.9,
+        functions: 68.1,
+        lines: 66.9,
+        "src/lib/**": { statements: 97, branches: 88, functions: 98, lines: 99 },
+      },
     },
   },
 });
