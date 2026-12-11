@@ -239,7 +239,9 @@ def test_office_density_sweep_recomputes_only_offices(tmp_path: Path, monkeypatc
     # Three residential buildings once plus two offices per point, two buildings per chunk.
     assert sum(len(args[0]) for args, _ in heat_balance.call_args_list) == 3 + 2 * 3
     assert actual.iloc[0].ne(actual.iloc[-1]).all()
-    pd.testing.assert_frame_equal(actual, reference, check_exact=True)
+    # The offices-only recompute runs a smaller float32 matrix product than the full-stock reference,
+    # and BLAS may round the last digit differently per row count (seen on CI, 6e-9 relative).
+    pd.testing.assert_frame_equal(actual, reference, check_exact=False, rtol=1e-6, atol=0)
 
 
 @pytest.mark.parametrize(
