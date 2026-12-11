@@ -257,7 +257,7 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
 
   return (
     <section ref={container} id="when" aria-labelledby="when-h">
-      <h3 id="when-h">
+      <h3 id="when-h" tabIndex={-1}>
         When cooling is needed <span className="h-scenario">· {rowLabel(scenario)}</span>
       </h3>
       <p className="lede">

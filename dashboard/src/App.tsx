@@ -15,14 +15,15 @@ import { HowItWorks } from "./components/HowItWorks";
 import { NearTerm } from "./components/NearTerm";
 import { PathSwitch } from "./components/PathSwitch";
 import { Payoff } from "./components/Payoff";
-import { TodayHero } from "./components/TodayHero";
+import { RetryButton, RetryNote } from "./components/RetryNote";
+import { TodayHero, Wordmark } from "./components/TodayHero";
 import { ViewBoundary } from "./components/ViewBoundary";
-import { type Datasets, loadDatasets } from "./lib/data";
-import { getPalette } from "./lib/palette";
+import { loadBuurten, loadScenarios, loadTemporal } from "./lib/data";
+import { getPalette, type Palette } from "./lib/palette";
 import { scenarioLabel } from "./lib/scenarioMeta";
 import { parseScenarioParam, withScenarioParam } from "./lib/scenarioParam";
 import { elecFactors } from "./lib/transform";
-import type { ScenarioKey } from "./lib/types";
+import type { ScenarioKey, ScenariosData, TemporalData } from "./lib/types";
 import { useInView } from "./lib/useInView";
 import { useScrollSpy } from "./lib/useScrollSpy";
 import { useTheme } from "./lib/useTheme";
@@ -41,6 +42,93 @@ function ViewFallback({ label }: { label: string }) {
     <p className="loading" role="status">
       Loading {label}…
     </p>
+  );
+}
+
+/** A dataset loaded on its own, with its own failure and retry. Only scenarios gate the
+ *  first render; a failed map or profile download stays inside that view. */
+interface Dataset<T> {
+  data: T | null;
+  failed: boolean;
+  /** A load is in flight: the first one, or a retry. */
+  loading: boolean;
+  retry: () => void;
+}
+
+function useDataset<T>(load: () => Promise<T>): Dataset<T> {
+  const [state, setState] = useState<{ data: T | null; failed: boolean; loading: boolean }>({
+    data: null,
+    failed: false,
+    loading: true,
+  });
+  const [attempt, setAttempt] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the retry trigger
+  useEffect(() => {
+    let current = true; // a superseded load (a retry, StrictMode's second run) is ignored
+    setState((s) => ({ ...s, loading: true }));
+    load()
+      .then((data) => current && setState({ data, failed: false, loading: false }))
+      .catch((e: unknown) => {
+        if (!current) return;
+        // biome-ignore lint/suspicious/noConsole: the only place a load failure surfaces for debugging
+        console.error("Could not load the thesis data", e);
+        setState((s) => ({ ...s, failed: true, loading: false }));
+      });
+    return () => {
+      current = false;
+    };
+  }, [load, attempt]);
+  const retry = useCallback(() => setAttempt((a) => a + 1), []);
+  return { ...state, retry };
+}
+
+const THESIS_URL = "https://repository.tudelft.nl/record/uuid:32222863-536f-464a-b8c6-6c2283a7249a";
+const REPO_URL = "https://github.com/simonvanlierde/msc-thesis-ie";
+
+/** The page-wide failure: the title, what went wrong, one action, and the way to the
+ *  thesis and code, which do not depend on this page. */
+function PageError({ message, action }: { message: string; action: ReactNode }) {
+  return (
+    <div className="errbox wrap" role="alert">
+      <Wordmark />
+      <p>{message}</p>
+      {action}
+      <p>
+        Read the <a href={THESIS_URL}>2024 thesis</a> or the{" "}
+        <a href={REPO_URL}>model code on GitHub</a>.
+      </p>
+    </div>
+  );
+}
+
+/** The profiles view. Derives its electricity factors here, under the view's boundary, so a
+ *  scenario missing from scenarios.json breaks this view, not the page. */
+function Profiles({
+  data,
+  temporal,
+  scenario,
+  palette,
+}: {
+  data: ScenariosData;
+  temporal: Dataset<TemporalData>;
+  scenario: ScenarioKey;
+  palette: Palette;
+}) {
+  // Per-scenario: SEER and market penetration both move between the paths.
+  const elec = useMemo(() => elecFactors(data.scenarios[scenario].archetypes), [data, scenario]);
+  if (!temporal.data)
+    return (
+      <RetryNote
+        loadingText="Loading the profiles…"
+        failed={temporal.failed}
+        retrying={temporal.loading}
+        message="Could not load the profiles."
+        onRetry={temporal.retry}
+        focusTarget="#when-h"
+      />
+    );
+  return (
+    <TemporalView temporal={temporal.data} scenario={scenario} elec={elec} palette={palette} />
   );
 }
 
@@ -104,8 +192,11 @@ function useHeroPassed(active: boolean) {
 }
 
 export function App() {
-  const [data, setData] = useState<Datasets | null>(null);
-  const [failed, setFailed] = useState(false);
+  const scenarios = useDataset(loadScenarios);
+  const temporal = useDataset(loadTemporal);
+  const buurten = useDataset(loadBuurten);
+  const data = scenarios.data;
+  const failed = scenarios.failed && !data;
   // Opens on the middle 2050 path so the payoff and detail land on a future, not the present —
   // the fork is pre-set, and choosing another path is the page's central interaction.
   // A shared link's ?scenario= wins over that default, so the sender's chosen path survives.
@@ -124,16 +215,11 @@ export function App() {
   }, []);
   const [mode, toggleTheme] = useTheme();
   const palette = useMemo(() => getPalette(mode), [mode]);
-  const activeSection = useScrollSpy(NAV_IDS, data !== null);
-  const heroPassed = useHeroPassed(data !== null);
+  const ready = data !== null;
+  const activeSection = useScrollSpy(NAV_IDS, ready);
+  const heroPassed = useHeroPassed(ready);
   const mastRef = useMastheadHeight();
-  // Per-scenario: SEER and market penetration both move between the paths.
-  const elec = useMemo(
-    () => (data ? elecFactors(data.scenarios.scenarios[scenario].archetypes) : null),
-    [data, scenario],
-  );
 
-  const ready = data !== null && !failed;
   // The sections mount only after the data arrives, so the browser's own jump to a
   // #fragment has already found nothing. Redo it once, on the first load.
   const hashScrolled = useRef(false);
@@ -149,18 +235,6 @@ export function App() {
     }
     if (id) document.getElementById(id)?.scrollIntoView();
   }, [ready]);
-
-  const load = useCallback(() => {
-    setFailed(false);
-    loadDatasets()
-      .then(setData)
-      .catch((e: unknown) => {
-        // biome-ignore lint/suspicious/noConsole: the only place a load failure surfaces for debugging
-        console.error("Could not load the thesis data", e);
-        setFailed(true);
-      });
-  }, []);
-  useEffect(load, [load]);
 
   return (
     <>
@@ -185,29 +259,32 @@ export function App() {
             <strong>The Hague only.</strong> The open model pipeline can also run for other Dutch
             municipalities using a city configuration profile (see the repository docs).
           </div>
-          {ready && (
-            <nav aria-label="Sections">
-              {NAV.map((n) => (
-                <a
-                  key={n.id}
-                  href={`#${n.id}`}
-                  aria-current={activeSection === n.id ? "true" : undefined}
-                >
-                  {n.label}
-                </a>
-              ))}
-            </nav>
-          )}
-          {/* The visual label names the target theme, so the accessible name is the action;
-              aria-pressed would contradict a label that flips with the state. */}
-          <button
-            type="button"
-            className="iconbtn"
-            onClick={toggleTheme}
-            aria-label={mode === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-          >
-            {mode === "dark" ? "☀ Light" : "☾ Dark"}
-          </button>
+          {/* One end group, so the theme button ends the row with or without the links. */}
+          <div className="masthead__end">
+            {ready && (
+              <nav aria-label="Sections">
+                {NAV.map((n) => (
+                  <a
+                    key={n.id}
+                    href={`#${n.id}`}
+                    aria-current={activeSection === n.id ? "true" : undefined}
+                  >
+                    {n.label}
+                  </a>
+                ))}
+              </nav>
+            )}
+            {/* The visual label names the target theme, so the accessible name is the action;
+                aria-pressed would contradict a label that flips with the state. */}
+            <button
+              type="button"
+              className="iconbtn"
+              onClick={toggleTheme}
+              aria-label={mode === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            >
+              {mode === "dark" ? "☀ Light" : "☾ Dark"}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -215,34 +292,50 @@ export function App() {
         {announcement}
       </div>
 
-      <main id="main">
+      <main id="main" tabIndex={-1}>
         <h1 className="visually-hidden">Cooling for Comfort, Warming the World</h1>
         {failed && (
-          <div className="errbox wrap" role="alert">
-            <p>Could not load the model results. Check your connection and try again.</p>
-            <button type="button" className="iconbtn" onClick={load}>
-              Try again
-            </button>
-          </div>
+          <PageError
+            message="The model results did not load."
+            action={
+              <RetryButton
+                retrying={scenarios.loading}
+                onRetry={scenarios.retry}
+                focusTarget="#main"
+              />
+            }
+          />
         )}
         {!(data || failed) && (
-          <p className="loading wrap" role="status">
-            Loading model results…
-          </p>
+          <div className="loading wrap">
+            <Wordmark />
+            <p role="status">Loading model results…</p>
+          </div>
         )}
 
         {ready && (
-          <>
-            <TodayHero data={data.scenarios} />
-            <HowItWorks data={data.scenarios} />
-            <NearTerm data={data.scenarios} />
+          <ViewBoundary
+            label="the page"
+            fallback={
+              <PageError
+                message="Could not show the page."
+                action={
+                  <button
+                    type="button"
+                    className="iconbtn"
+                    onClick={() => window.location.reload()}
+                  >
+                    Reload
+                  </button>
+                }
+              />
+            }
+          >
+            <TodayHero data={data} />
+            <HowItWorks data={data} />
+            <NearTerm data={data} />
             <Fork scenario={scenario} onChange={chooseScenario} />
-            <Payoff
-              data={data.scenarios}
-              scenario={scenario}
-              onChange={chooseScenario}
-              palette={palette}
-            />
+            <Payoff data={data} scenario={scenario} onChange={chooseScenario} palette={palette} />
 
             <Act id="detail" variant="detail" labelledBy="detail-h">
               <h2 id="detail-h">Neighbourhoods, seasons and emissions</h2>
@@ -254,45 +347,37 @@ export function App() {
                 name="detail-path"
                 scenario={scenario}
                 onChange={chooseScenario}
-                keys={data.scenarios.meta.scenario_order}
+                keys={data.meta.scenario_order}
                 label="Scenario"
               />
 
               <LazyView label="the map">
                 <MapView
-                  buurten={data.buurten}
+                  buurten={buurten.data}
+                  failed={buurten.failed}
+                  retrying={buurten.loading}
                   scenario={scenario}
                   palette={palette}
-                  onRetry={load}
+                  onRetry={buurten.retry}
                 />
               </LazyView>
               <LazyView label="the profiles">
-                {elec && (
-                  <TemporalView
-                    temporal={data.temporal}
-                    scenario={scenario}
-                    elec={elec}
-                    palette={palette}
-                  />
-                )}
+                <Profiles data={data} temporal={temporal} scenario={scenario} palette={palette} />
               </LazyView>
               <LazyView label="the impact charts">
-                <LcaView data={data.scenarios} scenario={scenario} palette={palette} />
+                <LcaView data={data} scenario={scenario} palette={palette} />
               </LazyView>
             </Act>
 
-            <Coda data={data.scenarios} scenario={scenario} />
+            <Coda data={data} scenario={scenario} />
 
             <footer className="colophon wrap">
               <p>
                 Built from my MSc Industrial Ecology model of The Hague's building stock (Leiden
                 University &amp; TU Delft): Dutch building register (BAG), hourly heat-balance
-                model, and life-cycle assessment.{" "}
-                <a href="https://repository.tudelft.nl/record/uuid:32222863-536f-464a-b8c6-6c2283a7249a">
-                  2024 thesis
-                </a>{" "}
-                · <a href="https://doi.org/10.5281/zenodo.8344580">2024 dataset (Zenodo)</a> ·{" "}
-                <a href="https://github.com/simonvanlierde/msc-thesis-ie">Model code (GitHub)</a>.
+                model, and life-cycle assessment. <a href={THESIS_URL}>2024 thesis</a> ·{" "}
+                <a href="https://doi.org/10.5281/zenodo.8344580">2024 dataset (Zenodo)</a> ·{" "}
+                <a href={REPO_URL}>Model code (GitHub)</a>.
               </p>
               <p>
                 By{" "}
@@ -304,7 +389,7 @@ export function App() {
                 <a href={`${import.meta.env.BASE_URL}accessibility.html#privacy`}>Privacy</a>
               </p>
             </footer>
-          </>
+          </ViewBoundary>
         )}
       </main>
     </>
