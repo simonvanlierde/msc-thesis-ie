@@ -13,7 +13,7 @@ No third-party deps (stdlib csv/json) so it runs anywhere without the model env.
 """
 
 # CLI build script (not the linted scientific package): prints, asserts, deferred imports are intentional.
-# ruff: noqa: D103, E741, EXE001, PLR2004, S101, T201
+# ruff: noqa: D103, E741, EXE001, S101, T201
 from __future__ import annotations
 
 import csv
@@ -251,9 +251,8 @@ def page_figures(data: dict, params_dir: Path) -> list[tuple[Place, str]]:
         (HOW, f'fig: "{_pct(cooled_area("Residential"))}%"'),
         (HOW, f"vs {_pct(cooled_area('Office'))}% of offices"),
         (HOW, f"{min(seer):g}\N{EN DASH}{max(seer):g}"),
-        (HOW, f"{'six' if len(seer) == 6 else len(seer)} active cooling technologies"),
+        (HOW, f'fig: "{len(seer)}", figCap: "active cooling technologies'),
         (HOW, f'fig: "{base["peak_cooling_percentile_cap"]:g}%"'),
-        (HOW, f"cover {base['peak_cooling_percentile_cap']:g}% of cooling hours"),
         # Fork.tsx, LcaView.tsx, Coda.tsx (NearTerm.tsx shows the 2030 blurb from scenarioMeta.ts)
         (FORK, f"Cooling emissions vary {round(fold)}-fold"),
         (LCA, depletion_phrase),

@@ -19,25 +19,25 @@ function buildSteps(d: ScenariosData): Step[] {
   return [
     {
       title: "Heat builds up indoors",
-      body: "An hourly heat balance turns any heat above 25 °C into cooling demand, including a 5 m urban heat island ceiling per building (Habib et al., 2025; mostly +2.9 to +4.3 °C on calm, clear nights).",
+      body: "An hourly heat balance turns any heat above 25 °C into cooling demand, with a 5 m urban heat island ceiling per building (Habib et al., 2025; mostly +2.9 to +4.3 °C on calm, clear nights).",
       fig: "+3.7 °C",
       figCap: "median urban heat island ceiling across Hague buildings",
     },
     {
       title: "Passive measures and active cooling",
-      body: "Shading, ventilation, and building fabric avoid part of the heat passively; six active cooling technologies handle the rest.",
+      body: "Shading, ventilation, and building fabric avoid part of the heat passively; active cooling handles the rest.",
       fig: "6",
       figCap: "active cooling technologies in the model",
     },
     {
       title: "Cooling uses electricity",
-      body: "Cooling demand is divided by each technology's seasonal efficiency (SEER), which improves in every future scenario.",
+      body: "Demand is divided by each technology's seasonal efficiency, which improves in all future scenarios.",
       fig: "2.5–7.5",
       figCap: "units of heat removed per unit of electricity today (SEER)",
     },
     {
       title: "Only cooled buildings draw power",
-      body: "Electricity demand is scaled by the share of floor area with installed cooling, per building type.",
+      body: "Only cooled floor area counts, per building type.",
       fig: "15%",
       figCap: "of residential floor area has cooling today, vs 73% of offices",
     },
@@ -49,9 +49,9 @@ function buildSteps(d: ScenariosData): Step[] {
     },
     {
       title: "Equipment and refrigerants add more",
-      body: `Making and scrapping machines plus refrigerant leaks (${pct(ghg.refrigerant_leaks, ghgTotal, 0)} today) add embodied emissions. Equipment is sized to cover 98% of cooling hours.`,
+      body: `Making and scrapping machines plus refrigerant leaks (${pct(ghg.refrigerant_leaks, ghgTotal, 0)} today) add embodied emissions.`,
       fig: "98%",
-      figCap: "of cooling hours installed capacity covers",
+      figCap: "of cooling hours the equipment is sized for",
     },
   ];
 }

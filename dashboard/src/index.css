@@ -1010,7 +1010,7 @@ footer.colophon {
      a narrow column beside a spine; each step reads in about half the height. */
   .chain__step {
     grid-template-columns: 2rem minmax(0, 1fr);
-    padding-bottom: 0.75rem;
+    padding-bottom: 0.5rem;
   }
   .chain__step::before {
     display: none;
@@ -1240,15 +1240,6 @@ footer.colophon {
 /* Phone: only the chosen path lists its assumptions; the others keep their name and one
    line, so the three cards fit on about one screen. */
 @media (max-width: 700px) {
-  .fork__card:not(:has(input:checked)) .fork__specs {
-    display: none;
-  }
-  .fork__card:not(:has(input:checked)) .fork__summary {
-    display: inline;
-  }
-  .fork__card:not(:has(input:checked)) .fork__tag {
-    display: none;
-  }
   .fork__paths {
     gap: 0.5rem;
   }
@@ -1261,6 +1252,15 @@ footer.colophon {
   .fork__specs {
     padding-top: 0.5rem;
     gap: 0.15rem;
+  }
+  .fork__card:not(:has(input:checked)) .fork__specs {
+    display: none;
+  }
+  .fork__card:not(:has(input:checked)) .fork__summary {
+    display: inline;
+  }
+  .fork__card:not(:has(input:checked)) .fork__tag {
+    display: none;
   }
 }
 

@@ -54,7 +54,7 @@ test("phone layout reaches the 2050 choice early and stays short", async ({ page
   expect.soft(first.masthead).toBeGreaterThan(0);
   expect.soft(first.masthead).toBeLessThanOrEqual(56);
   expect.soft(heights.fork).toBeLessThanOrEqual(700);
-  expect.soft(heights.page).toBeLessThanOrEqual(7600);
+  expect.soft(heights.page).toBeLessThanOrEqual(7500);
 });
 
 test("with JavaScript off, the page still links the thesis, dataset and code", async ({

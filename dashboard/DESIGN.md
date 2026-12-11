@@ -28,7 +28,7 @@ figures. Public Sans for everything else, including stat values. Both are self-h
 - Phone (below 700 px): the masthead is one row of section links and an icon-only theme button
   (no title); only the chosen fork card lists its assumptions; the model chain drops its spine
   and runs prose at full width. `e2e/layout.spec.ts` holds the budget at 390 x 844: fork top
-  under two screens, masthead <= 56 px, fork <= 700 px, page <= 7,600 px.
+  under two screens, masthead <= 56 px, fork <= 700 px, page <= 7,500 px.
 
 ## Components
 
