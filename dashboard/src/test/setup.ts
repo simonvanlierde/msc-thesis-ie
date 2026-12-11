@@ -1,4 +1,8 @@
 import "@testing-library/jest-dom/vitest";
+import { configure } from "@testing-library/react";
+
+// findBy*/waitFor give up after 1 s by default, which a loaded CI runner or dev host can exceed.
+configure({ asyncUtilTimeout: 5000 });
 
 // `localStorage` is unreliable across the environments this suite runs in: Node's own global
 // is inert without --localstorage-file, and jsdom exposes the property as a getter-only
