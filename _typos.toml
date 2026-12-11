@@ -5,6 +5,8 @@ writeable = "writeable"
 WRITEABLE = "WRITEABLE"
 # KNMI station De Bilt.
 Bilt = "Bilt"
+# 3D Basisvoorziening column names: rf_volume_lod22 (level of detail 2.2).
+lod = "lod"
 
 # Generated data: place names such as "Lage Veld" are not typos.
 [files]

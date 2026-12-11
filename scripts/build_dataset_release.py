@@ -16,10 +16,13 @@ RD_NEW_EPSG = 28992
 
 # An allowlist prevents new model-output or restricted-source columns from leaking.
 FIELDS = {
-    "id_BAG": ("string", "BAG building identifier; may repeat for differing source footprints."),
+    "id_BAG": ("string", "BAG building identifier, one row per building."),
     "status": ("string", "BAG building status."),
     "construction_year": ("integer", "BAG year of construction."),
-    "height_m": ("number", "Roof elevation minus ground elevation, metres."),
+    "height_m": (
+        "number",
+        "Volume of the roof parts above ground over the footprint; LoD2.2 volume over footprint where no part is above ground, metres.",
+    ),
     "floor_area_ground_m2": ("number", "Footprint area, square metres."),
     "volume_m3": ("number", "Footprint area times height, cubic metres."),
     "MBR_azimuth": ("number", "Minimum bounding rectangle orientation, degrees."),
@@ -27,7 +30,10 @@ FIELDS = {
     "MBR_length_m": ("number", "Minimum bounding rectangle length, metres."),
     "end_use": ("string", "Dominant BAG residence use, weighted by floor area."),
     "floor_area_total_m2": ("number", "Summed BAG residence floor area, square metres."),
-    "number_of_residences": ("number", "Number of distinct in-use BAG residences within the building."),
+    "number_of_residences": (
+        "number",
+        "Number of distinct in-use BAG residences with a woonfunctie within the building.",
+    ),
     "UHI_max_C": ("number", "Habib UHImax, averaged within a 30 metre square radius; fallback 1 K."),
 }
 
