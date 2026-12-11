@@ -200,7 +200,7 @@ active cooling, so it adds no impact.
 | `GHG_emissions_production_phase_kgCO2eq` | `P98 · carbon_intensity_production_kgCO2eq_kg · Σ_i MPR_i · material_density_kg_kW_i / average_lifetime_yr_i` | kg CO₂-eq/yr |
 | `GHG_emissions_EoL_phase_kgCO2eq` | as production, with `carbon_intensity_EoL_kgCO2eq_kg` | kg CO₂-eq/yr |
 | `ADP_kgSbeq` | as production, with `adp_intensity_cooling_equipment_kgSbeq_kg` | kg Sb-eq/yr |
-| `CSI_kgSieq` | as production, with `csi_intensity_cooling_equipment_kgSbeq_kg` | kg Si-eq/yr |
+| `CSI_kgSieq` | as production, with `csi_intensity_cooling_equipment_kgSieq_kg` | kg Si-eq/yr |
 | `mass_cooling_equipment_kg` | `P98 · Σ_i MPR_i · material_density_kg_kW_i` | kg |
 
 `E_capped` is `E_cooling_capped_at_98th_percentile_kWh` and `P98` is

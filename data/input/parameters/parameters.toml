@@ -24,7 +24,7 @@ int_heat_gain_light_W_m2 = 6.0
 # Per kg of cooling equipment, from four ecoinvent ventilation-system processes used as a proxy
 # (thesis section 3.2.3.2): ADP with CML, CSI after Arvidsson et al. (2020), carbon with ReCiPe (H).
 adp_intensity_cooling_equipment_kgSbeq_kg = 2.6e-5  # thesis Table 53; Table 59 per-kW values back-calculate to 2.6-2.7e-5
-csi_intensity_cooling_equipment_kgSbeq_kg = 1625.0
+csi_intensity_cooling_equipment_kgSieq_kg = 1625.0
 carbon_intensity_production_kgCO2eq_kg = 4.15
 carbon_intensity_EoL_kgCO2eq_kg = 0.3
 # Share of the nocturnal UHI ceiling realized in daytime hours (canopy UHI peaks at night).
@@ -82,7 +82,7 @@ int_heat_gain_light_W_m2 = "W/m2"
 carbon_intensity_electric_grid_kgCO2eq_kWh = "kg CO2eq/kWh"
 gwp_refrigerant_kgCO2eq_kg = "kg CO2eq/kg"
 adp_intensity_cooling_equipment_kgSbeq_kg = "kg Sb-eq/kg"
-csi_intensity_cooling_equipment_kgSbeq_kg = "kg Si-eq/kg"
+csi_intensity_cooling_equipment_kgSieq_kg = "kg Si-eq/kg"
 carbon_intensity_production_kgCO2eq_kg = "kg CO2eq/kg"
 carbon_intensity_EoL_kgCO2eq_kg = "kg CO2eq/kg"
 building_stock_growth_residential_new = "-"
