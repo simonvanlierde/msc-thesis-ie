@@ -3,12 +3,14 @@
 **Residential and office cooling and its environmental impacts in The Hague, the Netherlands.**
 
 [![CI](https://github.com/simonvanlierde/msc-thesis-ie/actions/workflows/ci.yml/badge.svg)](https://github.com/simonvanlierde/msc-thesis-ie/actions/workflows/ci.yml)
-[![Dashboard](https://github.com/simonvanlierde/msc-thesis-ie/actions/workflows/dashboard.yml/badge.svg)](https://github.com/simonvanlierde/msc-thesis-ie/actions/workflows/dashboard.yml)
+[![Dashboard build](https://github.com/simonvanlierde/msc-thesis-ie/actions/workflows/dashboard.yml/badge.svg)](https://github.com/simonvanlierde/msc-thesis-ie/actions/workflows/dashboard.yml)
 [![codecov](https://codecov.io/gh/simonvanlierde/msc-thesis-ie/branch/main/graph/badge.svg)](https://codecov.io/gh/simonvanlierde/msc-thesis-ie)
 [![CodSpeed](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://app.codspeed.io/simonvanlierde/msc-thesis-ie?utm_source=badge)
 [![Dashboard](https://img.shields.io/badge/dashboard-live-brightgreen.svg)](https://simonvanlierde.com/msc-thesis-ie/)
 [![Python 3.15+](https://img.shields.io/badge/python-3.15%2B-blue.svg)](https://www.python.org/)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/simonvanlierde/msc-thesis-ie)](https://github.com/simonvanlierde/msc-thesis-ie/releases/latest)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/simonvanlierde/msc-thesis-ie/badge)](https://scorecard.dev/viewer/?uri=github.com/simonvanlierde/msc-thesis-ie)
 [![Software DOI](https://img.shields.io/badge/software-10.5281%2Fzenodo.24728675-blue.svg)](https://doi.org/10.5281/zenodo.24728675)
 [![Data DOI](https://img.shields.io/badge/data-10.5281%2Fzenodo.8344580-blue.svg)](https://doi.org/10.5281/zenodo.8344580)
 [![Thesis](https://img.shields.io/badge/thesis-TU%20Delft%20repository-blue.svg)](https://repository.tudelft.nl/record/uuid:32222863-536f-464a-b8c6-6c2283a7249a)
@@ -54,19 +56,31 @@ documents the equations and assumptions in full.
 
 ## Quick start
 
+To see a model result without an API key or the ~6 GB data download, run the status-quo scenario
+on the committed 2,000-building sample of The Hague. It prints the cooling demand per building use.
+It needs [uv](https://docs.astral.sh/uv/), [just](https://just.systems/) and a C compiler, because
+one locked dependency builds from source on Python 3.15.
+
+```bash
+git clone https://github.com/simonvanlierde/msc-thesis-ie.git
+cd msc-thesis-ie
+uv sync --locked
+just smoke
+```
+
+The sample uses real building geometry with made-up energy labels, so its totals are a check of
+the model, not an estimate for the city.
+
 The Snakemake pipeline fetches current inputs from PDOK (the Dutch public geodata service), KNMI,
 4TU.ResearchData, and EP-Online (the Dutch building energy-label register). Running either the
-smoke profile or the full model requires a free `EP_ONLINE_API_KEY` in `.env` (see
+Schiermonnikoog smoke profile or the full model requires a free `EP_ONLINE_API_KEY` in `.env` (see
 [docs/pipeline.md](docs/pipeline.md)) and downloads about 6 GB once (~1.5 GB energy-label CSV and
 ~4.5 GB national heat-island archive, cached under `data/raw/`). The archived 2024 thesis dataset
 on Zenodo ([10.5281/zenodo.8344580](https://doi.org/10.5281/zenodo.8344580)) does not match the
 current pipeline inputs; an updated dataset release is not yet published.
 
 ```bash
-git clone https://github.com/simonvanlierde/msc-thesis-ie.git
-cd msc-thesis-ie
-uv sync --locked                                             # Python environment from uv.lock
-uv run snakemake --configfile config/smoke.yaml --cores all  # smoke run on Schiermonnikoog -> results/smoke/
+uv run snakemake --configfile config/smoke.yaml --cores all  # pipeline smoke run on Schiermonnikoog -> results/smoke/
 uv run snakemake --cores all                                 # full Hague scenarios + overview figure -> results/
 uv run --with jupyterlab jupyter lab                         # open main.ipynb and gis.ipynb
 ```
@@ -93,8 +107,15 @@ uv run --locked --group dataset pytest
 ```
 
 The test suite covers the heat-balance physics, UHI scaling, life-cycle calculations, and pinned
-numerical checks. To run the full repository suite including the dashboard, also install
-[just](https://just.systems/), Node.js 26, and the pnpm version listed in `dashboard/package.json`:
+numerical checks. To run the model offline on the committed 2,000-building sample, install
+[just](https://just.systems/) and run:
+
+```sh
+just smoke
+```
+
+To run the full repository suite including the dashboard and the Snakemake
+dry run, also install Node.js 26 and the pnpm version listed in `dashboard/package.json`:
 
 ```sh
 pnpm -C dashboard install --frozen-lockfile

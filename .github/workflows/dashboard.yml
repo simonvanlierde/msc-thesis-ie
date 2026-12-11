@@ -30,14 +30,30 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: pnpm/setup@a0881977cd8ea73b1ed212236c99ca10dcc80cf4 # v3.1.1
+      - &setup-pnpm
+        uses: pnpm/setup@a0881977cd8ea73b1ed212236c99ca10dcc80cf4 # v3.1.1
         with:
-          package-json-file: dashboard/package.json
+          working-directory: dashboard
           runtime: node@26
-          cache: true
-          cache-dependency-path: dashboard/pnpm-lock.yaml
+          cache: false
           install: false
+      - &pnpm-store
+        id: pnpm-store
+        run: |
+          store=$(pnpm store path --silent)
+          echo "path=$store" >>"$GITHUB_OUTPUT"
+      - &restore-pnpm
+        id: pnpm-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('dashboard/pnpm-lock.yaml', 'dashboard/package.json', 'dashboard/pnpm-workspace.yaml') }}
       - run: pnpm install --frozen-lockfile
+      - if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && steps.pnpm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
       # Runs pnpm licenses list and checks each SPDX expression against GPL compatibility.
       - run: pnpm run licenses
       - run: pnpm check
@@ -69,13 +85,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: pnpm/setup@a0881977cd8ea73b1ed212236c99ca10dcc80cf4 # v3.1.1
-        with:
-          package-json-file: dashboard/package.json
-          runtime: node@26
-          cache: true
-          cache-dependency-path: dashboard/pnpm-lock.yaml
-          install: false
+      - *setup-pnpm
+      - *pnpm-store
+      - *restore-pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5

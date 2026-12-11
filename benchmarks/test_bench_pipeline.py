@@ -8,19 +8,25 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import numpy as np
 import pytest
 
 from cdm.aggregation import aggregate_results
 from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import read_buildings
-from cdm.sensitivity_analysis import run_impact_stage
-from cdm.thermodynamic import calc_cooling_demand_metrics_for_df
+from cdm.sensitivity_analysis import LIGHTING_SWEEP_PARAMETER, run_impact_stage
+from cdm.thermodynamic import (
+    FLOW_DTYPE,
+    calc_cooling_demand_metrics_for_df,
+    iter_cooling_demand_by_cap,
+    iter_lighting_sweep_demand,
+    iter_weather_sweep_demand,
+)
 from cdm.time_series import create_time_series
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import numpy as np
     import pandas as pd
     from pytest_codspeed import BenchmarkFixture
 
@@ -73,6 +79,56 @@ def test_calc_cooling_demand_metrics_for_df(
         ),
     )
     assert (result["E_cooling_kWh"] >= 0).all()
+
+
+# The sensitivity sweeps reuse heat flows across points, so each gets its own benchmark: a lost
+# reuse shows up here and not in the single-scenario stage above.
+SWEEP_POINTS = 3
+
+
+def test_iter_weather_sweep_demand(
+    benchmark: BenchmarkFixture,
+    buildings: pd.DataFrame,
+    time_series: dict[str, np.ndarray],
+    inputs: dict,
+) -> None:
+    parameters = inputs["global_parameters"]
+    points = [
+        (
+            {**parameters, "T_thresh_C": threshold},
+            (time_series["T_outdoor_C"] - threshold).astype(FLOW_DTYPE),
+        )
+        for threshold in parameters["T_thresh_C"] + np.arange(SWEEP_POINTS)
+    ]
+    result = benchmark(lambda: list(iter_weather_sweep_demand(buildings, time_series, points, None)))
+    assert len(result) == SWEEP_POINTS
+
+
+def test_iter_lighting_sweep_demand(
+    benchmark: BenchmarkFixture,
+    buildings: pd.DataFrame,
+    time_series: dict[str, np.ndarray],
+    inputs: dict,
+) -> None:
+    parameters = inputs["global_parameters"]
+    base = parameters[LIGHTING_SWEEP_PARAMETER]
+    points = [{**parameters, LIGHTING_SWEEP_PARAMETER: base * scale} for scale in (0.5, 1.0, 1.5)]
+    result = benchmark(lambda: list(iter_lighting_sweep_demand(buildings, time_series, points, None)))
+    assert len(result) == SWEEP_POINTS
+
+
+def test_iter_cooling_demand_by_cap_sorted(
+    benchmark: BenchmarkFixture,
+    buildings: pd.DataFrame,
+    time_series: dict[str, np.ndarray],
+    inputs: dict,
+) -> None:
+    # The cap sweep sorts each year once and shares it across caps; it does not run the partitioned cap.
+    caps = (90, 95, 98)
+    result = benchmark(
+        lambda: list(iter_cooling_demand_by_cap(buildings, time_series, inputs["global_parameters"], caps)),
+    )
+    assert [cap for cap, _ in result] == list(caps)
 
 
 def test_run_impact_stage(benchmark: BenchmarkFixture, demand: dict[bool, pd.DataFrame], inputs: dict) -> None:

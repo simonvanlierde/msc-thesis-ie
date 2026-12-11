@@ -20,6 +20,7 @@ import { scenarioLabel } from "../lib/scenarioMeta";
 import type { BuurtCollection, ScenarioKey } from "../lib/types";
 import { useInView } from "../lib/useInView";
 import { Legend } from "./Legend";
+import { RetryNote } from "./RetryNote";
 import { Segmented } from "./Segmented";
 import { TableScroll } from "./TableScroll";
 import { ValueStrip } from "./ValueStrip";
@@ -29,7 +30,10 @@ import { ValueStrip } from "./ValueStrip";
 setWorkerUrl(new URL(workerUrl, document.baseURI).href);
 
 interface Props {
+  /** Null while loading or after a failed load. */
   buurten: BuurtCollection | null;
+  failed: boolean;
+  retrying: boolean;
   scenario: ScenarioKey;
   palette: Palette;
   onRetry: () => void;
@@ -46,7 +50,7 @@ const METRIC_OPTIONS: { value: MapMetric; label: string }[] = [
 ];
 const fmt1 = (n: number) => num(n, 1);
 
-export function MapView({ buurten, scenario, palette, onRetry }: Props) {
+export function MapView({ buurten, failed, retrying, scenario, palette, onRetry }: Props) {
   const [metric, setMetric] = useState<MapMetric>("intensity");
   const [query, setQuery] = useState("");
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
@@ -259,7 +263,7 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
 
   return (
     <section id="map" aria-labelledby="map-h" ref={section}>
-      <h3 id="map-h">
+      <h3 id="map-h" tabIndex={-1}>
         Where cooling is needed <span className="h-scenario">· {scenarioLabel(scenario)}</span>
       </h3>
       <p className="lede">Cooling demand across The Hague's 112 neighbourhoods.</p>
@@ -353,12 +357,14 @@ export function MapView({ buurten, scenario, palette, onRetry }: Props) {
           </figcaption>
         </figure>
       ) : (
-        <div className="note">
-          <p role="status">Could not load neighbourhood data. You can still use the charts.</p>
-          <button type="button" className="iconbtn" onClick={onRetry}>
-            Try again
-          </button>
-        </div>
+        <RetryNote
+          loadingText="Loading neighbourhood data…"
+          failed={failed}
+          retrying={retrying}
+          message="Could not load neighbourhood data. You can still use the charts."
+          onRetry={onRetry}
+          focusTarget="#map-h"
+        />
       )}
       {buurten && view && <BuurtTable fc={buurten} scenario={scenario} metric={metric} />}
     </section>

@@ -28,6 +28,16 @@ interface Tile {
   more: string;
 }
 
+/** The thesis title lockup. Static, so the loading and error states show it too. */
+export function Wordmark() {
+  return (
+    <p className="wordmark">
+      <span>Cooling for Comfort,</span>
+      <span className="wordmark__warm">Warming the World</span>
+    </p>
+  );
+}
+
 /** Act 1: the present-day (SQ) baseline. Framed around the main finding:
  *  a small office stock causes most of the city's cooling emissions. */
 export function TodayHero({ data }: Props) {
@@ -70,10 +80,7 @@ export function TodayHero({ data }: Props) {
 
   return (
     <Act id="today" variant="today" labelledBy="today-h">
-      <p className="wordmark">
-        <span>Cooling for Comfort,</span>
-        <span className="wordmark__warm">Warming the World</span>
-      </p>
+      <Wordmark />
       <h2 id="today-h" className="visually-hidden">
         Cooling in The Hague today
       </h2>

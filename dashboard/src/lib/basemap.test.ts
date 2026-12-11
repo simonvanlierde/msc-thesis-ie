@@ -30,7 +30,10 @@ vi.mock("maplibre-gl", () => ({
 
 const light = getPalette("light");
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("loadStyle", () => {
   it("uses CARTO's style when the CDN answers", async () => {
@@ -49,6 +52,22 @@ describe("loadStyle", () => {
 
     vi.stubGlobal("fetch", () => Promise.resolve({ ok: false, status: 503 } as Response));
     await expect(loadStyle(light)).resolves.toEqual(plain);
+  });
+
+  it("falls back when the CDN hangs past the timeout", async () => {
+    const timer = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(timer.signal);
+    // A fetch that never answers, only rejects on abort, as the browser's does.
+    vi.stubGlobal(
+      "fetch",
+      (_url: string, init?: RequestInit) =>
+        new Promise((_, reject) =>
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
+        ),
+    );
+    const style = loadStyle(light);
+    timer.abort(new DOMException("timed out", "TimeoutError"));
+    await expect(style).resolves.toEqual({ style: plainStyle(light), basemap: false });
   });
 });
 

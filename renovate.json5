@@ -7,6 +7,8 @@
     "schedule:monthly",
     // Minor and patch in one PR. Majors stay separate.
     "group:allNonMajor",
+    // Bumps the `# renovate:` pins in workflows, such as PREK_VERSION in checks.yml.
+    "customManagers:githubActionsVersions",
   ],
   // The npm preset's 3-day wait would beat the 7-day minimumReleaseAge below.
   ignorePresets: ["security:minimumReleaseAgeNpm"],
@@ -28,15 +30,36 @@
   },
 
   // Renovate merges once every check on the branch passes. GitHub's own
-  // auto-merge would merge straight away, since main requires no checks. A merge
-  // by the Renovate app is a push to main like any other, so it deploys.
+  // auto-merge would merge as soon as `test` passes, the only check main requires.
+  // A merge by the Renovate app is a push to main like any other, so it deploys.
   platformAutomerge: false,
+
+  // Off by default in Renovate. The hook revs are commit SHAs with a `# frozen:`
+  // tag comment; check that the first hooks PR keeps that form.
+  "pre-commit": { enabled: true },
 
   packageRules: [
     // Majors stay manual.
     {
       matchUpdateTypes: ["minor", "patch", "pin", "digest", "lockFileMaintenance"],
       automerge: true,
+    },
+    // Template releases, from .copier-answers.yml. Their tags carry no release
+    // date, so the week's wait would hold them back for good. They stay manual:
+    // this repo has no common base with the template since #77, so `copier update`
+    // needs a hand port (it would replace pyproject.toml).
+    {
+      matchManagers: ["copier"],
+      minimumReleaseAge: null,
+      automerge: false,
+    },
+    // `_src_path` is the Copier shorthand `gh:...`, which Renovate hands to
+    // `git ls-remote` as it is: "Failed to look up git-tags package gh:... no-result".
+    // The override only changes the lookup; `copier update` still reads `_src_path`.
+    {
+      matchManagers: ["copier"],
+      matchPackageNames: ["gh:simonvanlierde/project-templates"],
+      overridePackageName: "https://github.com/simonvanlierde/project-templates",
     },
   ],
 }

@@ -2,7 +2,8 @@
 
 Python 3.15 is required. Install with `uv sync --locked`.
 Run `pnpm -C dashboard install --frozen-lockfile` for the dashboard.
-`just check` runs the Python and dashboard checks.
+`just check` runs the Python and dashboard checks and the Snakemake dry run. It skips CI's licence checks (`just licenses`).
+`just smoke` runs the model on the committed 2,000-building fixture, offline and without an EP-Online key.
 
 The locked `immutables` dependency builds from source on Python 3.15.
 Local installation needs a C compiler and C library headers.
@@ -37,10 +38,12 @@ To run those checks locally, use `uv run --group dataset pytest tests/test_datas
 The committed building fixture uses real building inputs with synthetic energy labels;
 [the fixture notes](../tests/fixtures/README.md) describe its source and limits.
 
-CI runs the same checks and a Snakemake dry run on Python 3.15 for every pull request
+CI runs the same checks on Python 3.15 for every pull request
 ([workflow](../.github/workflows/ci.yml)). On
 commit, the hooks run ruff (lint and format), the dashboard formatter and `ty`. On push, they run
 the test suite and the dashboard checks. Type errors fail both the hook and CI.
+The [checks workflow](../.github/workflows/checks.yml) runs the other hooks (typos, rumdl, zizmor,
+the YAML and TOML checks, `citesync check`) on every pull request, so a commit made without them still gets checked.
 CI measures branch coverage and fails below 50% total coverage.
 The integration test that uses the full Hague GeoPackage skips in CI because that file is local.
 Unexpected warnings fail tests. The one documented exception covers a deprecated operator in Rasterio 1.5.

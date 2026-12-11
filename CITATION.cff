@@ -27,10 +27,16 @@ url: "https://github.com/simonvanlierde/msc-thesis-ie"
 keywords:
   - industrial ecology
   - cooling demand
-  - urban heat
+  - urban heat island
+  - building energy
   - energy modelling
   - life cycle assessment
   - geospatial analysis
+  - GIS
+  - sustainability
+  - Snakemake
+  - The Hague
+  - Netherlands
 references:
   - type: thesis
     title: "Cooling for Comfort, Warming the World: Residential and Office Cooling and its Environmental Implications in The Hague"

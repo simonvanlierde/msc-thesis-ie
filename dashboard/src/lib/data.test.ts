@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadDatasets } from "./data";
+import { loadBuurten, loadScenarios, loadTemporal } from "./data";
 
 /** Fetch stub: a name→body map; a number body is that HTTP status; anything else 404s. */
 function stubFetch(bodies: Record<string, unknown>) {
@@ -20,36 +20,30 @@ function stubFetch(bodies: Record<string, unknown>) {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe("loadDatasets", () => {
-  it("loads the three datasets", async () => {
+describe("dataset loaders", () => {
+  it("load their own file", async () => {
     stubFetch({
       "scenarios.json": { s: 1 },
       "temporal.json": { t: 1 },
       "cooling_by_buurt.geojson": { b: 1 },
     });
-    await expect(loadDatasets()).resolves.toEqual({
-      scenarios: { s: 1 },
-      temporal: { t: 1 },
-      buurten: { b: 1 },
+    await expect(loadScenarios()).resolves.toEqual({ s: 1 });
+    await expect(loadTemporal()).resolves.toEqual({ t: 1 });
+    await expect(loadBuurten()).resolves.toEqual({ b: 1 });
+  });
+
+  it.each([404, 500])("throw on HTTP %i rather than hiding it as absent", async (status) => {
+    stubFetch({ "cooling_by_buurt.geojson": status });
+    await expect(loadBuurten()).rejects.toThrow(`cooling_by_buurt.geojson: ${status}`);
+  });
+
+  it("give every request a timeout signal", async () => {
+    const fetch = stubFetch({
+      "scenarios.json": {},
+      "temporal.json": {},
+      "cooling_by_buurt.geojson": {},
     });
-  });
-
-  it("tolerates missing geodata but not missing scenarios", async () => {
-    stubFetch({ "scenarios.json": { s: 1 }, "temporal.json": { t: 1 } });
-    await expect(loadDatasets()).resolves.toMatchObject({ buurten: null });
-
-    stubFetch({ "temporal.json": { t: 1 } });
-    await expect(loadDatasets()).rejects.toThrow("scenarios.json: 404");
-  });
-
-  it("fails on a geodata server error rather than hiding it as absent", async () => {
-    stubFetch({ "scenarios.json": {}, "temporal.json": {}, "cooling_by_buurt.geojson": 500 });
-    await expect(loadDatasets()).rejects.toThrow("cooling_by_buurt.geojson: 500");
-  });
-
-  it("gives every request a timeout signal", async () => {
-    const fetch = stubFetch({ "scenarios.json": {}, "temporal.json": {} });
-    await loadDatasets();
+    await Promise.all([loadScenarios(), loadTemporal(), loadBuurten()]);
     expect(fetch).toHaveBeenCalledTimes(3);
     for (const [, init] of fetch.mock.calls) expect(init?.signal).toBeInstanceOf(AbortSignal);
   });

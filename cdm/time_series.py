@@ -275,33 +275,30 @@ def add_multidirectional_solar_radiation(
 
 
 def add_presence_load_factors(time_series_df: pd.DataFrame, presence_load_factors_path: str) -> pd.DataFrame:
-    """Add presence load factors to a time series DataFrame.
+    """Add presence load factors to a time series DataFrame, keyed by the Europe/Amsterdam wall-clock hour.
+
+    The factor file holds one day of 24 rows in local wall-clock time (thesis Table 16): row r covers local
+    [r, r+1), so its ``hour`` column (1-24) is hour-ending. The ``date`` column holds the UT hour each row
+    starts at (KNMI), and each row takes the factors of its local start hour. On the spring-forward day
+    local 02:00 does not occur, so that factor row is skipped; on the fall-back day local 02:00 occurs
+    twice and both UT rows take its factors.
 
     Args:
-        time_series_df (pd.DataFrame): Time series DataFrame that the presence load factors will be added to.
+        time_series_df (pd.DataFrame): Time series DataFrame with a naive UT ``date`` column.
         presence_load_factors_path (str): Path to file containing presence load factors for one day.
 
     Returns:
         pd.DataFrame: Weather DataFrame containing the presence load factors for each hour in the time series.
     """
-    # Read in presence load factors
     presence_load_factors = pd.read_csv(presence_load_factors_path)
-
-    # The daily factor pattern is tiled to cover the series, so the series must be whole days.
-    # A partial final day would truncate the tiled frame and the index-aligned join would leave
-    # the trailing hours with NaN presence factors, silently zeroing part of the demand.
-    if len(time_series_df) % 24 != 0:
-        msg = f"time series has {len(time_series_df)} hours, not a whole number of 24-hour days; presence factors would misalign."
+    if len(presence_load_factors) != 24:  # noqa: PLR2004
+        msg = f"{presence_load_factors_path} must hold 24 hourly rows, one per local hour; it has {len(presence_load_factors)}."
         raise ValueError(msg)
 
-    # Determine the amount of days of the hourly time series
-    days = len(time_series_df) / 24
-
-    # Repeat the presence load DataFrame factors for the amount of days
-    presence_load_factors = pd.concat([presence_load_factors] * int(days)).reset_index(drop=True)
-
-    # Join the presence load factors to the weather DataFrame
-    return time_series_df.join(presence_load_factors)
+    local_hour = time_series_df["date"].dt.tz_localize("UTC").dt.tz_convert("Europe/Amsterdam").dt.hour
+    # By position, not a join: a duplicated index label would otherwise go many-to-many.
+    time_series_df[presence_load_factors.columns] = presence_load_factors.to_numpy()[local_hour.to_numpy()]
+    return time_series_df
 
 
 def create_time_series(

@@ -60,9 +60,10 @@ REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-onl
 # the pipeline. A refactor should not move either by more than TOLERANCE.
 # The synthetic stock carries no UHI_max_C, so it takes the citywide uhi_fallback_C = 1 K. The BAG fixture
 # carries the raster-sampled Habib UHI_max_C. The real-stock reference predates the per-building UHI.
-REFERENCE_SYNTHETIC_KWH = {"office": 33_859_333.93, "residential": 42_138_512.02}
+# Synthetic stock updated for the presence schedule on the local clock (residential +1.2%, office +0.3%).
+REFERENCE_SYNTHETIC_KWH = {"office": 33_955_527.08, "residential": 42_639_321.74}
 REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 12_289_401.45
-REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_719_476.21, "residential": 6_229_555.47}
+REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_706_288.05, "residential": 6_289_879.08}
 
 # Skip cleanly if the real parameter / weather inputs are not checked out.
 REQUIRED_INPUTS = [
@@ -348,4 +349,7 @@ def test_full_pipeline_sq_bag_with_synthetic_labels(monkeypatch: pytest.MonkeyPa
     # Cycle through labels in sorted BAG-id order without reading any EP-Online data.
     buildings["energy_label_int"] = np.arange(len(buildings)) % 12 + 1
     totals = _run_sq_total_cooling_demand(monkeypatch, buildings)
+    # `just smoke` runs this test with -s, so a contributor sees the model's result.
+    lines = [f"  {end_use:<12}{kwh / 1e6:8.2f} GWh/yr" for end_use, kwh in [*totals.items(), ("total", totals.sum())]]
+    print(f"\nSQ cooling demand, {len(buildings):,}-building fixture, synthetic labels:", *lines, sep="\n")  # noqa: T201
     _assert_end_uses_within_tolerance(totals, REFERENCE_BAG_SYNTHETIC_LABELS_KWH)
