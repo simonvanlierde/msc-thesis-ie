@@ -3,7 +3,7 @@
 Recipe (tests/fixtures/README.md): keep in-use residential and office pands, sort by BAG ID, sample
 2,000 rows with pandas ``random_state=42``, sort by BAG ID again. Only the open dataset columns are
 read, so no EP-Online value reaches the fixture. Also writes provenance.json and the fixture's
-SHA256SUMS line.
+SHA256SUMS line. Rebuilding from the same source gives the same bytes.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 
 import geopandas as gpd
+import pyogrio
 
 from cdm.readers import MODELLED_END_USE_FILTER
 from scripts.build_dataset_release import FIELDS, sha256
@@ -21,6 +22,8 @@ FIXTURE_DIR = Path("tests/fixtures")
 SAMPLE_ROWS = 2000
 RANDOM_STATE = 42
 LAYER = "buildings"
+# GeoPackage stamps each write in gpkg_contents.last_change; a fixed stamp makes rebuilds byte-identical.
+WRITE_DATE = "2026-12-01T00:00:00.000Z"
 
 
 def build_fixture(source: Path, layer: str, output: Path) -> gpd.GeoDataFrame:
@@ -36,6 +39,7 @@ def build_fixture(source: Path, layer: str, output: Path) -> gpd.GeoDataFrame:
         [*FIELDS, "geometry"]
     ]
     output.unlink(missing_ok=True)
+    pyogrio.set_gdal_config_options({"OGR_CURRENT_DATE": WRITE_DATE})
     sample.to_file(output, layer=LAYER, driver="GPKG")
     return sample
 

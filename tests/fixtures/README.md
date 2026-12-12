@@ -18,7 +18,7 @@ uv run python -m scripts.build_bag_fixture
 The script reads only the open dataset columns (`FIELDS` in `scripts/build_dataset_release.py`) and
 rewrites `provenance.json` and the fixture's line in `SHA256SUMS`.
 
-GeoPackage files store a write timestamp, so a rerun gives the same rows but a different SHA-256.
+The script fixes the GeoPackage write timestamp, so a rebuild from the same source gives the same SHA-256.
 The source hash and fixture hash are recorded in `SHA256SUMS` and `provenance.json`.
 
 Source credit and transformations: [the dataset card](../../data/README.md#collection-and-attribution).

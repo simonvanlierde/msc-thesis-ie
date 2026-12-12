@@ -6,7 +6,7 @@ import geopandas as gpd
 from shapely.geometry import box
 
 from scripts import build_bag_fixture
-from scripts.build_dataset_release import FIELDS
+from scripts.build_dataset_release import FIELDS, sha256
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,3 +43,11 @@ def test_fixture_samples_in_use_homes_and_offices_without_labels(
     assert fixture["id_BAG"].is_monotonic_increasing
     written = gpd.read_file(tmp_path / "bag.gpkg", layer="buildings")
     assert written["id_BAG"].tolist() == fixture["id_BAG"].tolist()
+
+    build_bag_fixture.build_fixture(source, "BAG_buildings_full", tmp_path / "again.gpkg")
+    assert sha256(tmp_path / "again.gpkg") == sha256(tmp_path / "bag.gpkg")
+
+
+def test_committed_fixture_holds_only_open_inputs() -> None:
+    columns = gpd.read_file("tests/fixtures/bag_2000.gpkg", layer="buildings").columns
+    assert list(columns) == [*FIELDS, "geometry"]
