@@ -245,7 +245,7 @@ The runs produced 15 sweep summaries and 20 finite Morris index rows.
 
 ## Morris screening
 
-`uv run snakemake --cores 4 sensitivity_morris` screens five independently varied
+`uv run snakemake --cores 4 sensitivity_morris` screens six independently varied
 inputs in the SQ scenario. It saves a CSV with the mean signed elementary effect
 (`mu`), mean absolute effect (`mu_star`), standard deviation (`sigma`), and the
 bootstrap confidence half-width for `mu_star` for each output and input pair.
@@ -259,6 +259,7 @@ screening for these bounds and this stock.
 | Urban heat island scale | 0.5–1.5 times the baseline ceiling |
 | Summer temperature shift | 0–1.27 °C |
 | Solar shading factor | 0.5–1.0 (SAP 2012 Table 6d, heavy to no overshading) |
+| Ground temperature under the floor (`T_sub_C`) | 10–16 °C (SQ 11.8 °C) |
 | Grid carbon intensity | 0.029–0.2622 kg CO₂e/kWh |
 
 The default 16 trajectories and seed 42 are configurable via

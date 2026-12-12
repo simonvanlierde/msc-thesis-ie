@@ -597,6 +597,7 @@ def calc_cooling_demand_metrics_for_chunk(
     include_time_series: bool = False,
     *,
     hourly_consumer: Callable[[dict[str, np.ndarray]], None] | None = None,
+    demand_consumer: Callable[[np.ndarray], None] | None = None,
 ) -> pd.DataFrame:
     """Calculates the cooling demand metrics for a chunk of buildings that fits in memory at once.
 
@@ -610,6 +611,8 @@ def calc_cooling_demand_metrics_for_chunk(
 
         hourly_consumer: Optional reducer called with chronological flows and demand before
             partitioning. The reducer should neither modify nor retain the supplied arrays.
+        demand_consumer: Optional reducer called with the chronological hourly demand (Wh, buildings x
+            hours) before partitioning, on either path. Same rules as ``hourly_consumer``.
 
     Returns:
         pd.DataFrame: The cooling demand metrics, indexed like ``buildings``.
@@ -631,6 +634,9 @@ def calc_cooling_demand_metrics_for_chunk(
             time_series,
             global_parameters,
         )
+
+    if demand_consumer is not None:
+        demand_consumer(Q_cooling_demand_Wh)
 
     # Determine the cooling demand metrics for the peak percentile of the cooling power demand
     (

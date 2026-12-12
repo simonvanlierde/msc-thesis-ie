@@ -6,9 +6,10 @@ from the [2024 thesis](https://repository.tudelft.nl/record/uuid:32222863-536f-4
 You can follow it without the thesis. The thesis is still the place for the literature review and
 the reasoning behind the archetypes.
 
-The headline numbers in the README and on the dashboard come from the v1.1.0 model run. The model
-fixes listed under [Changes since the 2024 thesis](#changes-since-the-2024-thesis) that landed
-after v1.1.0 are not in those numbers yet; a full-stock rerun will update them.
+The headline numbers in the README and on the dashboard come from the full-stock rerun of
+December 2026, which includes every fix listed under
+[Changes since the 2024 thesis](#changes-since-the-2024-thesis).
+[How the numbers moved since v1.1.0](#how-the-numbers-moved-since-v110) gives each fix's share.
 
 ## Model chain
 
@@ -83,8 +84,10 @@ SQ value is the 2018–2022 mean of the KNMI De Bilt soil temperature at 1 m. Th
 use the measured shallow soil series: they are taken under grass, and the ground under a slab
 follows the annual mean more than the season. EN ISO 52016-1 and ISO 13370 instead take the
 annual mean plus a seasonal sine wave with a time lag, which would make the ground warmer than
-the annual mean in summer and the floor loss smaller. `T_sub_C` is not one of the inputs the Morris
-screening varies (`scripts/run_morris_sensitivity.py`).
+the annual mean in summer and the floor loss smaller. The Morris screening varies `T_sub_C` over
+10–16 °C (`scripts/run_morris_sensitivity.py`). On the full stock its effect on SQ cooling demand
+(μ* 2.1 kWh/m²) ties with `uhi_scale` over 0.5–1.5 and is about a seventh of the shading factor's, so the
+constant is not a small simplification: a seasonal ground temperature is an open item.
 
 ### Envelope geometry
 
@@ -304,10 +307,39 @@ have no pin, so a later run can get newer data than an earlier one.
 | Heat-balance numerics (after v1.1.0) | Five flows summed hour by hour in float32 | One float32 matrix product for the annual metrics; per building within 2.9e-6 of a float64 run. The cooling-demand intermediate is GeoParquet. Not a model change | [#132](https://github.com/simonvanlierde/msc-thesis-ie/pull/132) |
 | ADP intensity and SQ office density (after v1.1.0) | Table 53 gives 2.6e-5 kg Sb-eq/kg and 0.067 people/m², but the code ran 0.00026 (10 times) and 0.07 for SQ offices | The Table 53 values: every ADP result drops tenfold, and SQ office demand drops 1.3% on the test stocks | [#136](https://github.com/simonvanlierde/msc-thesis-ie/pull/136) |
 | Unused inputs (after v1.1.0) | `ventilation_efficiency`, `pressure_drop_Pa`, KNMI soil-temperature download | Deleted; no change to results | [#133](https://github.com/simonvanlierde/msc-thesis-ie/pull/133) |
+| EP-Online labels per residence (after v1.1.0) | A residence with several labels in the export (for example at delivery and later) counted once per label: 386 extra rows and 416,000 m² of residence floor area in The Hague | One label: the latest registered, then the latest recorded, then the best class | `scripts/gis/prepare_pdok_model_geodata.py` |
 
 The thesis results in `data/output/` and the 2024 thesis dataset on Zenodo
 ([10.5281/zenodo.8344580](https://doi.org/10.5281/zenodo.8344580)) predate every row of this
 table.
+
+### How the numbers moved since v1.1.0
+
+The rerun ran the full The Hague stock once per merged change, in merge order, on fixed inputs: the
+BAG and 3D tiles fetched on 2026-12-11, the EP-Online export of 2026-12-01, KNMI 330 for 2021–2025
+and the pinned UHI rasters. Each row adds one change to the row above. Status quo (SQ), whole city;
+the peak is the sum of the buildings' own peaks.
+
+| Step | Floor area (million m²) | Cooling demand (GWh) | Change | Sum of peaks (MW) | Electricity (GWh) | GHG (kt CO₂-eq) | ADP (kg Sb-eq) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| v1.1.0 as published | 24.27 | 527.2 | | | 59.5 | 18.4 | 28.4 |
+| v1.1.0 code, new BAG and label data | 24.33 | 530.3 | +0.6% | 722 | 59.6 | 18.4 | 28.5 |
+| + BLAS thread cap, partitioned cap (#124) | 24.33 | 530.3 | 0.0% | 722 | 59.6 | 18.4 | 28.5 |
+| + presence schedule on the local clock (#126) | 24.33 | 531.8 | +0.3% | 794 | 59.6 | 18.4 | 28.6 |
+| + one building per pand (#127) | 25.20 | 476.1 | −10.5% | 824 | 53.3 | 16.9 | 31.3 |
+| + reporting fixes (#135) | 25.20 | 476.1 | 0.0% | 824 | 53.3 | 16.9 | 31.3 |
+| + ADP intensity, SQ office density (#136) | 25.20 | 473.2 | −0.6% | 823 | 52.8 | 16.8 | 3.1 |
+| + unused inputs removed (#133) | 25.20 | 473.2 | 0.0% | 823 | 52.8 | 16.8 | 3.1 |
+| + float32 matrix heat balance (#132) | 25.20 | 473.2 | 0.0% (5e-9) | 823 | 52.8 | 16.8 | 3.1 |
+| + solar gain on vertical facades (#131) | 25.20 | 807.1 | +70.6% | 1,106 | 72.5 | 23.3 | 4.4 |
+| + one EP-Online label per residence | 24.99 | 793.6 | −1.7% | 1,103 | 70.8 | 22.9 | 4.4 |
+
+Against v1.1.0, SQ cooling demand is 51% higher, electricity 19%, GHG 24%, and ADP 85% lower. The
+city's coincident peak, the highest hour of summed demand, is 1,077 MW. The future scenarios'
+demand rises by 54–61%. The new data alone (BAG and labels of December 2026) moved SQ demand by
+0.6%. The clock fix moved the summed peak by 10% but the energy by 0.3%. The pand dissolve adds
+3.6% floor area and lowers demand by 10.5%; a stock of roof parts gave every part its own
+rectangle, so walls between parts of one pand counted as facade.
 
 ## Limitations
 
@@ -334,8 +366,8 @@ table.
   Scenario climate is a seasonal step on those years, so heatwaves do not get longer or more
   frequent.
 - **Peaks.** `P_cooling_peak_*` is each building's own peak, and `paper_numbers.json` adds them up
-  as `sum_of_building_peaks_kW`. That sizes equipment; it is not the city's simultaneous peak
-  load. `cdm.hourly.coincident_peak_kW` computes that peak, but the pipeline does not report it yet.
+  as `sum_of_building_peaks_kW`. That sizes equipment. The city's simultaneous peak
+  load is `coincident_peak_kW`: the highest hour of the summed demand, averaged over the years.
 - **Cooling equipment.** The technology shares come from one survey of Dutch homes, scaled to
   offices. The equipment impacts use ventilation systems as a proxy.
 

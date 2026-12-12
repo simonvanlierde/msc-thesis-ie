@@ -12,7 +12,7 @@ interface Props {
 // "how much is a GWh or kt?", not an accounting question.
 const HOUSEHOLD_KWH = 2500; // average Dutch household electricity use per year (CBS)
 const CAR_KG_CO2 = 2000; // average Dutch petrol car: ~12,000 km/yr at ~170 g CO2/km
-const MODELLED_RESIDENTS = 486143; // residential population in the SQ model stock
+const MODELLED_RESIDENTS = 467832; // residential population in the SQ model stock
 
 /** Split a formatted quantity ("527.2 GWh") into its number and unit, so the unit can be set smaller. */
 const split = (q: string) => {
@@ -67,14 +67,14 @@ export function TodayHero({ data }: Props) {
       id: "ghg",
       ...split(ktCO2(s.totals.GHG_emissions_total_kgCO2eq)),
       label: "Life-cycle emissions / year",
-      more: `Greenhouse gases across the full life cycle of cooling: generating electricity (85%), refrigerant leaks (12%), and making and scrapping the machines (3%). That equals the yearly exhaust of about ${num(Math.round(cars / 1000) * 1000)} petrol cars, or ~${num(ghgPerResident, 0)} kg CO₂-eq per modelled resident.`,
+      more: `Greenhouse gases across the full life cycle of cooling: generating electricity (81%), refrigerant leaks (15%), and making and scrapping the machines (3%). That equals the yearly exhaust of about ${num(Math.round(cars / 1000) * 1000)} petrol cars, or ~${num(ghgPerResident, 0)} kg CO₂-eq per modelled resident.`,
     },
     {
       id: "unmet",
-      value: "54%",
+      value: "63%",
       unit: "",
       label: "Of cooling demand goes unmet",
-      more: "In the model's baseline, about 85% of Hague homes have no active cooling, so 283 GWh of heat stays indoors as discomfort, strongest in dense central neighbourhoods where the urban heat island peaks. As home cooling spreads, that unmet demand turns into electricity use and emissions.",
+      more: "In the model's baseline, about 85% of Hague homes have no active cooling, so 503 GWh of heat stays indoors as discomfort, strongest in dense central neighbourhoods where the urban heat island peaks. As home cooling spreads, that unmet demand turns into electricity use and emissions.",
     },
   ];
 
@@ -89,7 +89,7 @@ export function TodayHero({ data }: Props) {
         <em>{pct(h.ghgShare, 1, 0)}</em> of The Hague's cooling emissions.
       </p>
       <p className="lede">
-        The Hague needs {num(s.totals.E_cooling_kWh / 1e6, 0)} GWh of cooling a year; 54% goes unmet
+        The Hague needs {num(s.totals.E_cooling_kWh / 1e6, 0)} GWh of cooling a year; 63% goes unmet
         because most homes have no active cooling, leaving offices to dominate today's emissions.
       </p>
       <p className="hero__cue">

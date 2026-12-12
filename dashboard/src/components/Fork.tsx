@@ -28,7 +28,7 @@ export function Fork({ scenario, onChange }: Props) {
     <Act id="fork" variant="fork" labelledBy="fork-h">
       <h2 id="fork-h">Choose the path to 2050</h2>
       <p className="lede">
-        Cooling emissions vary 12-fold across these three paths: possible futures, not forecasts.
+        Cooling emissions vary 13-fold across these three paths: possible futures, not forecasts.
         Your choice updates the charts and map below.
       </p>
 

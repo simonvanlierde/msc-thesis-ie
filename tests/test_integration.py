@@ -26,7 +26,7 @@ import pytest
 import requests
 
 from cdm.aggregation import aggregate_results
-from cdm.hourly import coincident_peak_kW, summarize_hourly_flows
+from cdm.hourly import coincident_peak_kW, cooling_metrics_with_city_demand, summarize_hourly_flows
 from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import (
     PARAMETER_DIR,
@@ -48,7 +48,7 @@ BACKUP_WEATHER_YEARS = (2018, 2022)
 REAL_BAG_GPKG = Path(os.environ.get("CDM_REAL_BAG_GPKG", "results/geodata/BAG_buildings_with_residence_data_full.gpkg"))
 REAL_BAG_LAYER = "BAG_buildings_full"
 BAG_FIXTURE = Path(__file__).parent / "fixtures" / "bag_2000.gpkg"
-BAG_FIXTURE_ROWS = 1978  # 2,000 sampled, minus 22 with height_m <= 0 (tests/fixtures/README.md)
+BAG_FIXTURE_ROWS = 2000  # tests/fixtures/README.md
 
 SAMPLE_SIZE = 2000
 SAMPLE_SEED = 42
@@ -60,16 +60,18 @@ REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-onl
 # Golden references: total annual cooling energy demand (kWh) under SQ, captured from
 # the pipeline. A refactor should not move either by more than TOLERANCE.
 # The synthetic stock carries no UHI_max_C, so it takes the citywide uhi_fallback_C = 1 K. The BAG fixture
-# carries the raster-sampled Habib UHI_max_C. The real-stock reference predates the per-building UHI
-# and the facade solar gain.
+# carries the raster-sampled Habib UHI_max_C. The real stock is the prepared full stock of the last
+# full-stock rerun (one row per pand, EP-Online export of 2026-12-01).
 # Synthetic stock updated for the presence schedule on the local clock (residential +1.2%, office +0.3%).
 # Office goldens re-pinned for SQ office density 0.07 -> 0.067 people/m2 (office -1.3%).
 # Both stocks re-pinned for the heat balance as one float32 matrix product (every end use within 2.1e-8).
 # Both stocks re-pinned for the solar gain on vertical facades with SAP 2012's shading, frame and
 # incidence factors (synthetic: residential +67%, office +30%; BAG fixture: residential +124%, office +15%).
+# The BAG fixture and the real stock re-pinned after the full-stock rerun: the fixture is a new
+# 2,000-pand sample of the rebuilt stock (scripts/build_bag_fixture.py).
 REFERENCE_SYNTHETIC_KWH = {"office": 43_678_193.08, "residential": 71_312_383.79}
-REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 12_289_401.45
-REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 7_588_620.72, "residential": 14_100_786.32}
+REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 27_607_061.93
+REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_603_246.74, "residential": 13_581_794.06}
 
 # Skip cleanly if the real parameter / weather inputs are not checked out.
 REQUIRED_INPUTS = [
@@ -346,10 +348,38 @@ def test_coincident_peak_is_at_most_the_sum_of_building_peaks(monkeypatch: pytes
     city_hourly_Wh = np.sum(np.stack(hourly["Q_cooling_demand_Wh"].to_list()), axis=0)
     years = city_hourly_Wh.reshape(-1, 8760)
     expected_kW = years.max(axis=1).mean() / 1000
-    coincident_kW = coincident_peak_kW(hourly)
+    coincident_kW = coincident_peak_kW(city_hourly_Wh)
 
     assert coincident_kW == pytest.approx(expected_kW, rel=1e-9)
     assert 0 < coincident_kW < scalar["P_cooling_peak_kW"].sum()
+
+
+@pytest.mark.skipif(
+    not all(path.exists() for path in REQUIRED_INPUTS),
+    reason="real SQ parameter / weather inputs are not checked out",
+)
+@pytest.mark.parametrize("weighted", [False, True], ids=["full", "sample"])
+def test_stage_city_demand_matches_the_hourly_flows(monkeypatch: pytest.MonkeyPatch, weighted: bool) -> None:
+    inputs = _load_sq_inputs(monkeypatch)
+    parameters = inputs["global_parameters"]
+    stock = add_parameters_to_buildings(
+        make_synthetic_stock(n=50),
+        parameters,
+        inputs["building_type_parameters"],
+        inputs["energy_class_parameters"],
+    )
+    if weighted:
+        stock["stock_weight"] = np.linspace(1.0, 5.0, len(stock))
+    time_series = create_time_series(parameters, inputs["raw_weather_data"], inputs["presence_load_factors_path"])
+
+    staged, city_Wh = cooling_metrics_with_city_demand(stock.copy(), time_series, parameters, workers=2)
+    scalar = calc_cooling_demand_metrics_for_df(stock.copy(), time_series, parameters, workers=2)
+    _, hourly = summarize_hourly_flows(stock.copy(), time_series, parameters, workers=2)
+
+    # Same scalar path as the production stage; the hourly flows run flow by flow, so float32 rounding differs.
+    pd.testing.assert_frame_equal(staged, scalar, check_exact=True)
+    flows_Wh = np.sum(np.stack(hourly["Q_cooling_demand_Wh"].to_list()), axis=0)
+    np.testing.assert_allclose(city_Wh, flows_Wh, rtol=1e-4, atol=1e-3 * flows_Wh.max())
 
 
 @pytest.mark.skipif(
@@ -360,12 +390,6 @@ def test_full_pipeline_sq_real_bag_sample(monkeypatch: pytest.MonkeyPatch) -> No
     stock = read_buildings(REAL_BAG_GPKG, REAL_BAG_LAYER)
     assert (stock["UHI_max_C"] != 1).any(), "every building has the 1 K fallback UHI_max_C"
     buildings = stock.sample(n=SAMPLE_SIZE, random_state=SAMPLE_SEED).reset_index(drop=True)
-    if (buildings["height_m"] <= 0).any():
-        # NOTE: the local stock predates the stock prep fix and still has rows with height_m <= 0. Once it is
-        # rebuilt, the golden check below runs again and needs a re-pin.
-        with pytest.raises(ValueError, match="Building height should be positive"):
-            _run_sq_total_cooling_demand(monkeypatch, buildings)
-        return
     totals = _run_sq_total_cooling_demand(monkeypatch, buildings)
     _assert_within_tolerance(totals.sum(), REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH, REAL_BAG_TOLERANCE)
 

@@ -40,7 +40,7 @@ export function LcaView({ data, scenario, palette }: Props) {
       <h3 id="impact-h">Life-cycle climate impact</h3>
       <p className="lede">
         Electricity causes most emissions today. In the 2050 scenarios, material-depletion impacts
-        reach 3.1 to 4.0 times today's as more buildings install cooling.
+        reach 3.3 to 4.1 times today's as more buildings install cooling.
       </p>
 
       <figure

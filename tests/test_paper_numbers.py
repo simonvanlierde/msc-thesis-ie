@@ -21,7 +21,7 @@ def test_collect_reads_the_configured_cap(tmp_path: Path) -> None:
         frame.columns = frame.columns.str.replace("_98th_", "_95th_")
         frame.to_csv(tmp_path / f"CDM_results_{scenario}_full.csv", index=False)
 
-    status_quo = collect(load(tmp_path), cap=95, coverage=0.5)["status_quo"]
+    status_quo = collect(load(tmp_path), cap=95, coverage=0.5, coincident_peak=1.0)["status_quo"]
 
     assert status_quo["peak_cooling_percentile_cap"] == 95
     assert status_quo["sum_of_building_peaks_capped_kW"] < status_quo["sum_of_building_peaks_kW"]

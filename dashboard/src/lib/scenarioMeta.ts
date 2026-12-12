@@ -55,7 +55,7 @@ export const SCENARIO_META: Record<ScenarioKey, ScenarioMeta> = {
     kind: "future",
     short: "Low",
     tagline: "Adaptive comfort and clean grid",
-    blurb: "Home cooling demand rises. Citywide demand falls 7% and emissions fall 86%.",
+    blurb: "Home cooling demand rises. Citywide demand falls 2% and emissions fall 83%.",
     assumptions: {
       warming: "+0.6 °C summer (KNMI low)",
       comfort: "Cools at 26 °C",
@@ -68,7 +68,7 @@ export const SCENARIO_META: Record<ScenarioKey, ScenarioMeta> = {
     kind: "future",
     short: "Medium",
     tagline: "Status-quo policy",
-    blurb: "The growing city needs 24% more cooling. A cleaner grid cuts emissions 73%.",
+    blurb: "The growing city needs 32% more cooling. A cleaner grid cuts emissions 67%.",
     assumptions: {
       warming: "+0.9 °C summer (KNMI mid)",
       comfort: "Cools at 25 °C",
@@ -81,7 +81,7 @@ export const SCENARIO_META: Record<ScenarioKey, ScenarioMeta> = {
     kind: "future",
     short: "High",
     tagline: "High growth and stalled cleanup",
-    blurb: "Cooling demand grows 79%. Emissions reach 1.8 times today's.",
+    blurb: "Cooling demand grows 84%. Emissions reach 2.2 times today's.",
     assumptions: {
       warming: "+1.3 °C summer (KNMI high)",
       comfort: "Cools at 23 °C",

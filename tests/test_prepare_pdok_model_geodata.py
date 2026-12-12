@@ -2,11 +2,21 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import geopandas as gpd
 import pytest
 from shapely.geometry import Point, box
 
-from scripts.gis.prepare_pdok_model_geodata import _clip_to_boundary, _join_buildings_residences, _prepare_buildings
+from scripts.gis.prepare_pdok_model_geodata import (
+    _clip_to_boundary,
+    _join_buildings_residences,
+    _prepare_buildings,
+    _prepare_residences,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 RD_NEW = "EPSG:28992"
 NO_LOD22 = float("nan")
@@ -138,3 +148,46 @@ def test_clip_keeps_a_pand_on_the_boundary_whole() -> None:
     boundary = gpd.GeoDataFrame(geometry=[box(-5, -5, 12, 15)], crs=RD_NEW)
 
     assert len(_clip_to_boundary(parts, boundary)) == len(parts)
+
+
+def _label_inputs(tmp_path: Path, label_rows: str) -> tuple[Path, Path]:
+    residences = tmp_path / "vbo.gpkg"
+    gpd.GeoDataFrame(
+        {
+            "identificatie": ["vbo1", "vbo2"],
+            "oppervlakte": [80.0, 60.0],
+            "gebruiksdoel": "woonfunctie",
+            "status": "Verblijfsobject in gebruik",
+        },
+        geometry=[Point(2, 2), Point(8, 8)],
+        crs=RD_NEW,
+    ).to_file(residences)
+    labels = tmp_path / "labels.csv"
+    labels.write_text(
+        "PublicatieDatum;01-12-2026\nLaatstVerwerkteMutatievolgnummer;1\n"
+        "Registratiedatum;Opnamedatum;BAGVerblijfsobjectID;Energieklasse\n" + label_rows,
+    )
+    return residences, labels
+
+
+# Rows per residence: an older label, the latest registration, a same-day pair (vbo2: the later recorded
+# wins; vbo1's two latest tie on both dates and the better class wins, whichever comes first).
+LABEL_ROWS = {
+    "file order": "20240105;20240101;vbo1;G\n20240105;20240101;vbo1;A\n20210301;20210301;vbo1;C\n"
+    "20200101;20191201;vbo2;B\n20200101;20191215;vbo2;D\n;;vbo2;\n",
+    "reversed": "20200101;20191215;vbo2;D\n20200101;20191201;vbo2;B\n20210301;20210301;vbo1;C\n"
+    "20240105;20240101;vbo1;A\n20240105;20240101;vbo1;G\n",
+}
+
+
+@pytest.mark.parametrize("rows", LABEL_ROWS.values(), ids=LABEL_ROWS.keys())
+def test_a_residence_with_several_labels_keeps_the_latest(tmp_path: Path, rows: str) -> None:
+    prepared = _prepare_residences(*_label_inputs(tmp_path, rows)).set_index("id_BAG")
+
+    assert prepared.index.is_unique
+    assert prepared["energy_label_int"].to_dict() == {"vbo1": 6, "vbo2": 9}
+
+
+def test_a_label_date_in_another_format_stops_the_prep(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="05-01-2024"):
+        _prepare_residences(*_label_inputs(tmp_path, "05-01-2024;20240101;vbo1;A\n"))

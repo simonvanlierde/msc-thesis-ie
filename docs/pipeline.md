@@ -42,7 +42,7 @@ uv run snakemake --cores all paper
 # One-at-a-time sensitivity analysis of the SQ scenario (21 steps per parameter; the cap sweep runs 20 whole percentiles).
 uv run snakemake --cores 4 sensitivity
 
-# Morris screening of five inputs varied together (results/sensitivity_morris.csv).
+# Morris screening of six inputs varied together (results/sensitivity_morris.csv).
 uv run snakemake --cores 4 sensitivity_morris
 
 # Rebuild the dashboard data in dashboard/public/data from the scenario results.
@@ -137,7 +137,7 @@ data/raw/
 | `fetch_uhi_habib` | Extract the Habib et al. UHImax raster for the city | the national zip | `data/input/geodata/UHImax_habib_TheHague_5m.tif` |
 | `add_uhi_to_buildings` | Vectorized per-building neighbourhood-mean UHImax join | BAG geodata (no-UHI), Habib UHImax raster | `results/geodata/BAG_buildings_with_residence_data_full.gpkg` |
 | `subsample_buildings` (sample runs) | Draw the stratified building sample when `building_subset: sample` | full BAG geodata | `results/geodata/BAG_buildings_with_residence_data_sample.gpkg` |
-| `thermodynamic_model` | cooling-demand model from `main.ipynb` | processed BAG geodata, `parameters.toml` (per scenario), weather CSV, load-factor inputs | `results/intermediate/buildings_with_cooling_demand_{scenario}_full.parquet` (GeoParquet) |
+| `thermodynamic_model` | cooling-demand model from `main.ipynb` | processed BAG geodata, `parameters.toml` (per scenario), weather CSV, load-factor inputs | `results/intermediate/buildings_with_cooling_demand_{scenario}_full.parquet` (GeoParquet), `results/intermediate/city_hourly_cooling_{scenario}_full.csv` (city demand per hour, Wh) |
 | `lca` | environmental-impact and aggregation steps from `main.ipynb` | cooling-demand geodata and scenario parameters | `results/CDM_results_{scenario}_full.csv` and CDM geodata |
 | `scenario_overview_figure` | README headline figure script | scenario result CSVs | `results/figures/scenario_overview.png` |
 | `cooling_mix_sensitivity` (opt-in) | cooling-technology-mix sensitivity cells in `main.ipynb`, extracted to `scripts/run_cooling_mix_sensitivity.py` | processed BAG geodata, SQ parameters, weather CSV | `results/cooling_mix_elasticities_table.csv` |
