@@ -48,6 +48,8 @@ export interface ScenariosData {
     ghg_stages: Record<keyof GhgStages, string>;
     categories: Record<string, { label: string; unit: string }>;
     scenario_order: ScenarioKey[];
+    /** Modelled share of home and office floor area (labelled, in-use buildings). */
+    coverage_floor_area_share: number;
   };
   scenarios: Record<ScenarioKey, Scenario>;
 }

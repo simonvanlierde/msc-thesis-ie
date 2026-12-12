@@ -807,6 +807,8 @@ rule dashboard_build:
         # build_temporal re-runs the heat balance on a building sample, so it reads the parameters
         # and the model directly.
         buurten=CBS_BUURTEN,
+        # The modelled floor-area share, which the README states.
+        paper_numbers=f"{RESULTS_DIR}/paper_numbers.json",
         scripts=DASHBOARD_SCRIPTS,
         model_src=local_imports(*DASHBOARD_SCRIPTS),
     output:
@@ -823,7 +825,7 @@ rule dashboard_build:
         """
         {{
           python -m dashboard.scripts.build_scenarios \
-            --results-dir {params.results_dir} --out {output.scenarios}
+            --results-dir {params.results_dir} --paper-numbers {input.paper_numbers} --out {output.scenarios}
           python -m dashboard.scripts.build_choropleth \
             --divisions {input.buurten} --city "{params.city}" \
             --geodata-dir {params.geodata_dir} --out {output.choropleth}

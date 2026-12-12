@@ -11,9 +11,12 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `paper_numbers.json` reports `coincident_peak_kW`, the city's highest hour of summed cooling demand averaged over the weather years. The `thermodynamic_model` rule writes the city's hourly demand to `results/intermediate/city_hourly_cooling_{scenario}_{subset}.csv` for it, and `cdm.hourly.coincident_peak_kW` now takes that series.
 - `add_uhi_to_buildings` prints how many buildings got the fallback UHImax.
 - `workflow/cities.smk` runs every municipality listed in `config/cities.yaml`, now Oegstgeest, Voorschoten and Lisse, and a Slurm profile (`profiles/slurm`, account and partition from `CITIES_SLURM_ACCOUNT` and `CITIES_SLURM_PARTITION`). CI checks the three-city plan with `snakemake --profile profiles/slurm --dry-run`. The `downloads` target runs only the network jobs, for compute nodes without internet access. See [the multi-city guide](docs/cities.md).
+- `scripts/build_bag_fixture.py` rebuilds `tests/fixtures/bag_2000.gpkg` from the prepared stock by the recipe in its README. The fixture is now a sample of the one-row-per-pand stock: 2,000 rows, none dropped.
+- `scenarios.json` carries `meta.coverage_floor_area_share`, and the README states it; the drift check (`build_scenarios.py --check`) now also reads that sentence and the link-preview text in `dashboard/index.html`.
 
 ### Changed
 
+- The README, dashboard data, page copy and social card come from a full-stock rerun with every fix since v1.1.0: SQ cooling demand is 794 GWh a year (was 527), electricity 71 GWh (was 59), GHG 22.9 kt CO₂-eq (was 18.4) and ADP 4.4 kg Sb-eq (was 28.4). The [methods page](docs/methods.md#how-the-numbers-moved-since-v110) attributes the change to each fix; the facade solar gain adds 71%, the pand dissolve takes off 10%.
 - The pipeline drops the unused `fetch_knmi_soil_zip` target, its `knmi-soil` source and the backup soil-temperature CSV, and the unused `ventilation_efficiency` (`parameters.toml`) and `pressure_drop_Pa` (`parameters_building_type.csv`) inputs. The scenario overview figure script moved from `docs/` to `scripts/`: run it with `uv run python -m scripts.make_overview_figure`.
 - `paper_numbers.json` renames `peak_power_kW` and `peak_power_capped_kW` to `sum_of_building_peaks_kW` and `sum_of_building_peaks_capped_kW`. They add each building's own peak, so they size equipment but overstate the city's peak.
 - `paper_numbers.py` reads the percentile cap from `parameters.toml` (and stores it as `peak_cooling_percentile_cap`), so results built with another cap no longer fail with a `KeyError` on the `_98th_percentile_` columns.
@@ -26,6 +29,7 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The stock prep keeps one EP-Online label per residence, the latest registered. The export lists 65,312 residences more than once, and each extra row added the residence's floor area again: SQ demand drops 1.7%.
 - The sensitivity analysis intensities (kWh/m2, W/m2, kg/m2) are now floor-area weighted, as in `paper_numbers.json`. They were unweighted means over buildings, which let small buildings dominate: 16.4 instead of 17.5 kWh/m2 on the 200-building synthetic test stock. Its totals now also scale by `stock_weight` on a sample. Both match `paper_numbers.json` for SQ only, since the future scenarios' CSVs also scale for stock growth.
 - The occupancy, lighting and appliance schedule now follows the Dutch clock. It is wall-clock time, but it was applied to the KNMI hours (UT) as they were, so it ran 1 hour late in winter and 2 hours late in summer. The morning block of homes landed at 09:00-11:00 in summer, which put the residential summer peak at 10:00. The dashboard's hour-of-day profiles by season now also use the local hour.
 - The abiotic resource depletion (ADP) intensity of cooling equipment is now 2.6e-5 kg Sb-eq/kg, as in thesis Tables 53 and 59. The model has used 2.6e-4 since its first commit, so every published ADP figure (`ADP_kgSbeq`, the thesis results in `data/output/` and the v1.1.0 release) is 10 times too high. GHG, mass and CSI do not change.

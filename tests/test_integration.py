@@ -48,7 +48,7 @@ BACKUP_WEATHER_YEARS = (2018, 2022)
 REAL_BAG_GPKG = Path(os.environ.get("CDM_REAL_BAG_GPKG", "results/geodata/BAG_buildings_with_residence_data_full.gpkg"))
 REAL_BAG_LAYER = "BAG_buildings_full"
 BAG_FIXTURE = Path(__file__).parent / "fixtures" / "bag_2000.gpkg"
-BAG_FIXTURE_ROWS = 1978  # 2,000 sampled, minus 22 with height_m <= 0 (tests/fixtures/README.md)
+BAG_FIXTURE_ROWS = 2000  # tests/fixtures/README.md
 
 SAMPLE_SIZE = 2000
 SAMPLE_SEED = 42
@@ -60,16 +60,18 @@ REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-onl
 # Golden references: total annual cooling energy demand (kWh) under SQ, captured from
 # the pipeline. A refactor should not move either by more than TOLERANCE.
 # The synthetic stock carries no UHI_max_C, so it takes the citywide uhi_fallback_C = 1 K. The BAG fixture
-# carries the raster-sampled Habib UHI_max_C. The real-stock reference predates the per-building UHI
-# and the facade solar gain.
+# carries the raster-sampled Habib UHI_max_C. The real stock is the prepared full stock of the last
+# full-stock rerun (one row per pand, EP-Online export of 2026-12-01).
 # Synthetic stock updated for the presence schedule on the local clock (residential +1.2%, office +0.3%).
 # Office goldens re-pinned for SQ office density 0.07 -> 0.067 people/m2 (office -1.3%).
 # Both stocks re-pinned for the heat balance as one float32 matrix product (every end use within 2.1e-8).
 # Both stocks re-pinned for the solar gain on vertical facades with SAP 2012's shading, frame and
 # incidence factors (synthetic: residential +67%, office +30%; BAG fixture: residential +124%, office +15%).
+# The BAG fixture and the real stock re-pinned after the full-stock rerun: the fixture is a new
+# 2,000-pand sample of the rebuilt stock (scripts/build_bag_fixture.py).
 REFERENCE_SYNTHETIC_KWH = {"office": 43_678_193.08, "residential": 71_312_383.79}
-REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 12_289_401.45
-REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 7_588_620.72, "residential": 14_100_786.32}
+REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 27_607_061.93
+REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_603_246.74, "residential": 13_581_794.06}
 
 # Skip cleanly if the real parameter / weather inputs are not checked out.
 REQUIRED_INPUTS = [
@@ -388,12 +390,6 @@ def test_full_pipeline_sq_real_bag_sample(monkeypatch: pytest.MonkeyPatch) -> No
     stock = read_buildings(REAL_BAG_GPKG, REAL_BAG_LAYER)
     assert (stock["UHI_max_C"] != 1).any(), "every building has the 1 K fallback UHI_max_C"
     buildings = stock.sample(n=SAMPLE_SIZE, random_state=SAMPLE_SEED).reset_index(drop=True)
-    if (buildings["height_m"] <= 0).any():
-        # NOTE: the local stock predates the stock prep fix and still has rows with height_m <= 0. Once it is
-        # rebuilt, the golden check below runs again and needs a re-pin.
-        with pytest.raises(ValueError, match="Building height should be positive"):
-            _run_sq_total_cooling_demand(monkeypatch, buildings)
-        return
     totals = _run_sq_total_cooling_demand(monkeypatch, buildings)
     _assert_within_tolerance(totals.sum(), REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH, REAL_BAG_TOLERANCE)
 
