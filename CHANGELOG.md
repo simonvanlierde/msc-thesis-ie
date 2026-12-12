@@ -11,8 +11,8 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `paper_numbers.json` reports `coincident_peak_kW`, the city's highest hour of summed cooling demand averaged over the weather years. The `thermodynamic_model` rule writes the city's hourly demand to `results/intermediate/city_hourly_cooling_{scenario}_{subset}.csv` for it, and `cdm.hourly.coincident_peak_kW` now takes that series.
 - `add_uhi_to_buildings` prints how many buildings got the fallback UHImax.
 - `workflow/cities.smk` runs every municipality listed in `config/cities.yaml`, now Oegstgeest, Voorschoten and Lisse, and a Slurm profile (`profiles/slurm`, account and partition from `CITIES_SLURM_ACCOUNT` and `CITIES_SLURM_PARTITION`). CI checks the three-city plan with `snakemake --profile profiles/slurm --dry-run`. The `downloads` target runs only the network jobs, for compute nodes without internet access. See [the multi-city guide](docs/cities.md).
-- `scripts/build_bag_fixture.py` rebuilds `tests/fixtures/bag_2000.gpkg` from the prepared stock by the recipe in its README. The fixture is now a sample of the one-row-per-pand stock: 2,000 rows, none dropped.
-- `scenarios.json` carries `meta.coverage_floor_area_share`, and the README states it; the drift check (`build_scenarios.py --check`) now also reads that sentence and the link-preview text in `dashboard/index.html`.
+- `scripts/build_bag_fixture.py` rebuilds `tests/fixtures/bag_2000.gpkg` from the prepared stock by the recipe in its README. The fixture is now a sample of the one-row-per-pand stock: 2,000 rows, none dropped. A rebuild from the same source gives the same bytes.
+- `scenarios.json` carries `meta.coverage_floor_area_share`, and the README states it; the drift check (`build_scenarios.py --check`) now also reads that sentence, the link-preview text in `dashboard/index.html` and the v1.1.0 comparison on the methods page.
 
 ### Changed
 
@@ -29,7 +29,7 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- The stock prep keeps one EP-Online label per residence, the latest registered. The export lists 65,312 residences more than once, and each extra row added the residence's floor area again: SQ demand drops 1.7%.
+- The stock prep keeps one EP-Online label per residence: the latest registered, then the latest recorded, then the best class, so the export's row order never decides. 9,954 residences in the 2026-12-01 export carry more than one label with a class. In The Hague the merge repeated 316 of them, 386 extra rows and 416,000 m² of residence floor area, mostly offices: SQ demand drops 1.7%. A registration or recording date that is not YYYYMMDD now stops the prep.
 - The sensitivity analysis intensities (kWh/m2, W/m2, kg/m2) are now floor-area weighted, as in `paper_numbers.json`. They were unweighted means over buildings, which let small buildings dominate: 16.4 instead of 17.5 kWh/m2 on the 200-building synthetic test stock. Its totals now also scale by `stock_weight` on a sample. Both match `paper_numbers.json` for SQ only, since the future scenarios' CSVs also scale for stock growth.
 - The occupancy, lighting and appliance schedule now follows the Dutch clock. It is wall-clock time, but it was applied to the KNMI hours (UT) as they were, so it ran 1 hour late in winter and 2 hours late in summer. The morning block of homes landed at 09:00-11:00 in summer, which put the residential summer peak at 10:00. The dashboard's hour-of-day profiles by season now also use the local hour.
 - The abiotic resource depletion (ADP) intensity of cooling equipment is now 2.6e-5 kg Sb-eq/kg, as in thesis Tables 53 and 59. The model has used 2.6e-4 since its first commit, so every published ADP figure (`ADP_kgSbeq`, the thesis results in `data/output/` and the v1.1.0 release) is 10 times too high. GHG, mass and CSI do not change.

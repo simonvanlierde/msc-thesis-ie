@@ -86,7 +86,7 @@ follows the annual mean more than the season. EN ISO 52016-1 and ISO 13370 inste
 annual mean plus a seasonal sine wave with a time lag, which would make the ground warmer than
 the annual mean in summer and the floor loss smaller. The Morris screening varies `T_sub_C` over
 10–16 °C (`scripts/run_morris_sensitivity.py`). On the full stock its effect on SQ cooling demand
-(μ* 2.1 kWh/m²) ties with `uhi_scale` over 0.5–1.5 and is a fifth of the shading factor's, so the
+(μ* 2.1 kWh/m²) ties with `uhi_scale` over 0.5–1.5 and is about a seventh of the shading factor's, so the
 constant is not a small simplification: a seasonal ground temperature is an open item.
 
 ### Envelope geometry
@@ -307,7 +307,7 @@ have no pin, so a later run can get newer data than an earlier one.
 | Heat-balance numerics (after v1.1.0) | Five flows summed hour by hour in float32 | One float32 matrix product for the annual metrics; per building within 2.9e-6 of a float64 run. The cooling-demand intermediate is GeoParquet. Not a model change | [#132](https://github.com/simonvanlierde/msc-thesis-ie/pull/132) |
 | ADP intensity and SQ office density (after v1.1.0) | Table 53 gives 2.6e-5 kg Sb-eq/kg and 0.067 people/m², but the code ran 0.00026 (10 times) and 0.07 for SQ offices | The Table 53 values: every ADP result drops tenfold, and SQ office demand drops 1.3% on the test stocks | [#136](https://github.com/simonvanlierde/msc-thesis-ie/pull/136) |
 | Unused inputs (after v1.1.0) | `ventilation_efficiency`, `pressure_drop_Pa`, KNMI soil-temperature download | Deleted; no change to results | [#133](https://github.com/simonvanlierde/msc-thesis-ie/pull/133) |
-| EP-Online labels per residence (after v1.1.0) | A residence with several labels in the export (for example at delivery and later) counted once per label | The most recently registered label only | `scripts/gis/prepare_pdok_model_geodata.py` |
+| EP-Online labels per residence (after v1.1.0) | A residence with several labels in the export (for example at delivery and later) counted once per label: 386 extra rows and 416,000 m² of residence floor area in The Hague | One label: the latest registered, then the latest recorded, then the best class | `scripts/gis/prepare_pdok_model_geodata.py` |
 
 The thesis results in `data/output/` and the 2024 thesis dataset on Zenodo
 ([10.5281/zenodo.8344580](https://doi.org/10.5281/zenodo.8344580)) predate every row of this
@@ -332,9 +332,9 @@ the peak is the sum of the buildings' own peaks.
 | + unused inputs removed (#133) | 25.20 | 473.2 | 0.0% | 823 | 52.8 | 16.8 | 3.1 |
 | + float32 matrix heat balance (#132) | 25.20 | 473.2 | 0.0% (5e-9) | 823 | 52.8 | 16.8 | 3.1 |
 | + solar gain on vertical facades (#131) | 25.20 | 807.1 | +70.6% | 1,106 | 72.5 | 23.3 | 4.4 |
-| + one EP-Online label per residence | 24.99 | 793.5 | −1.7% | 1,103 | 70.8 | 22.9 | 4.4 |
+| + one EP-Online label per residence | 24.99 | 793.6 | −1.7% | 1,103 | 70.8 | 22.9 | 4.4 |
 
-Against v1.1.0, SQ cooling demand is 51% higher, electricity 19%, GHG 25%, and ADP 85% lower. The
+Against v1.1.0, SQ cooling demand is 51% higher, electricity 19%, GHG 24%, and ADP 85% lower. The
 city's coincident peak, the highest hour of summed demand, is 1,077 MW. The future scenarios'
 demand rises by 54–61%. The new data alone (BAG and labels of December 2026) moved SQ demand by
 0.6%. The clock fix moved the summed peak by 10% but the energy by 0.3%. The pand dissolve adds

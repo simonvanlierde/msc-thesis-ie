@@ -50,6 +50,8 @@ export interface ScenariosData {
     scenario_order: ScenarioKey[];
     /** Modelled share of home and office floor area (labelled, in-use buildings). */
     coverage_floor_area_share: number;
+    /** The city's highest hour of summed SQ cooling demand, kW. */
+    coincident_peak_kW: number;
   };
   scenarios: Record<ScenarioKey, Scenario>;
 }
