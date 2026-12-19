@@ -6,9 +6,10 @@ from the [2024 thesis](https://repository.tudelft.nl/record/uuid:32222863-536f-4
 You can follow it without the thesis. The thesis is still the place for the literature review and
 the reasoning behind the archetypes.
 
-The headline numbers in the README and on the dashboard come from the v1.1.0 model run. The model
-fixes listed under [Changes since the 2024 thesis](#changes-since-the-2024-thesis) that landed
-after v1.1.0 are not in those numbers yet; a full-stock rerun will update them.
+The headline numbers in the README and on the dashboard come from the full-stock rerun of
+December 2026, which includes every fix listed under
+[Changes since the 2024 thesis](#changes-since-the-2024-thesis).
+[How the numbers moved since v1.1.0](#how-the-numbers-moved-since-v110) gives each fix's share.
 
 ## Model chain
 
@@ -39,7 +40,7 @@ the building, `h` the hour and `d` one of the eight compass directions N, NE, ..
 The equations below follow the flow-by-flow functions (`calc_Q_*` in `cdm/thermodynamic.py`),
 which the code still runs for hourly outputs. For the annual metrics, `_net_heat` computes the same
 sum as one matrix product: per-building coefficients times an hourly basis, both built in float64
-and multiplied in float32. A sweep or Morris point that sets one of seven parameters
+and multiplied in float32. A sweep or Morris point that sets one of ten parameters
 (`_PROMOTING_PARAMETERS`) to a NumPy float64 gets a float64 product. Per building, the float32
 result is within 2.9e-6 of a float64 run on the test stocks
 ([performance report](reports/performance.md)).
@@ -66,25 +67,79 @@ The outdoor-minus-threshold temperature drives transmission, infiltration and ve
 
 ```text
 Q_trans(b,h) = (U_window·A_window + U_wall·A_wall + U_roof·A_roof) · ΔT(b,h)
-             + U_floor · A_floor · (T_sub_C − T_thresh_C)
-U = 1 / (1/alfa_i + Rc + 1/alfa_o)
+             + A_floor · U_fg · (T_sub_C − T_indoor_annual_mean_C)
+             + H_pe · θ̂_e · cos(ω (d(h) − d_max) − 2π β/12)
+U = 1 / (1/alfa_i + Rc + 1/alfa_o)          (windows, walls, roof)
 ```
 
 `Rc_wall_m2K_W`, `Rc_roof_m2K_W` and `Rc_floor_m2K_W` (m²K/W) and `U_window_W_m2K` (W/m²K) come
 from the energy class. `alfa_i` and `alfa_o` (W/m²K) are the inside and outside surface
-coefficients. The roof area equals the ground floor area `floor_area_ground_m2` (m²). The floor
-term is constant: it uses the fixed subsurface temperature `T_sub_C` (°C) per scenario.
+coefficients. The roof area equals the ground floor area `floor_area_ground_m2` (m²).
 
-The ground under the floor is one temperature per scenario, `T_sub_C`, from 11.8 °C in SQ to
-13.1 °C in 2050 High, and it is the same in every hour (`cdm/thermodynamic.py`: lines 96 and 111 in `calc_Q_transmission`,
-line 538 in `_net_heat`).
-Since `T_sub_C` is below every `T_thresh_C`, the floor always takes heat out of the building. The
-SQ value is the 2018–2022 mean of the KNMI De Bilt soil temperature at 1 m. The model does not
-use the measured shallow soil series: they are taken under grass, and the ground under a slab
-follows the annual mean more than the season. EN ISO 52016-1 and ISO 13370 instead take the
-annual mean plus a seasonal sine wave with a time lag, which would make the ground warmer than
-the annual mean in summer and the floor loss smaller. `T_sub_C` is not one of the inputs the Morris
-screening varies (`scripts/run_morris_sensitivity.py`).
+The ground floor follows EN ISO 13370:2017 for a slab on ground (`ground_floor_coefficients` in
+`cdm/thermodynamic.py`). It has a steady part and an annual periodic part:
+
+| Quantity | Formula | ISO 13370:2017 |
+| --- | --- | --- |
+| Exposed perimeter `P` (m) | `perimeter_exposed_m`: the footprint's outline less the length within 0.15 m of another pand | 6.7.1 |
+| Characteristic dimension `B'` (m) | `A_floor` / (0.5 · `P`) | 6.7.1 |
+| Equivalent thickness `d_t` (m) | `w` + λ · (R_si + R_f + R_se), R_si = 0.17, R_se = 0.04 m²K/W, R_f = `Rc_floor_m2K_W` | 6.7.2, 6.4.3 |
+| Floor U `U_fg` (W/m²K) | 2λ/(πB' + d_t) · ln(πB'/d_t + 1) if `d_t` < `B'`, else λ/(0.457·B' + d_t) | 7.1 |
+| Steady part (W/K) | `H_g` = `A_floor` · `U_fg`, against θ̄_e − θ̄_i = `T_sub_C` − `T_indoor_annual_mean_C` | 5.2 formula 1, Annex C |
+| Periodic penetration depth δ (m) | √(λ · 3.15·10⁷ s / (π · ρ·c)) | Annex H |
+| External periodic coefficient `H_pe` (W/K) | 0.37 · P · λ · ln(δ/d_t + 1) | Annex H |
+| Phase lag β (months) | 1.5 − 0.42 · ln(δ/(d_t + 1)) | Annex H (applied in Annex C) |
+
+`U_fg` includes the ground's own resistance, so it is about half the floor U the model used before
+(area-weighted 0.22 against 0.62 W/m²K for homes, 0.13 against 0.38 for offices). λ =
+`ground_thermal_conductivity_W_mK` = 2.0 W/(m·K) and ρ·c = `ground_heat_capacity_J_m3K` = 2.0·10⁶
+J/(m³·K) are the standard's values for unknown ground (6.4.1, also its sand or gravel; clay or silt
+is 1.5 and 3.0·10⁶). `w` = `wall_thickness_m` = 0.3 m is an assumption for a Dutch cavity wall. The
+formulas for `U_fg`, `H_pe` and β are those of the 2007 edition as Pernigotto et al. (2012,
+equations 1–4, 8 and 9) give them; the 2017 edition's changes are mostly editorial (its foreword).
+
+The periodic part follows the annual wave of the outdoor air: θ̂_e·cos(ω(d − d_max)), ω = 2π/365.25,
+the annual harmonic of the measured KNMI air temperature, fitted by least squares
+(`annual_temperature_wave` in `cdm/time_series.py`; 6.5.2). At Hoek van Holland, 2021–2025, θ̂_e is
+7.0 K and the air is warmest on day 210. The floor's heat loss peaks β after the coldest day of the
+air and its gain β after the warmest; β is 1.4 to 2.1 months across the stock (median 1.75). Two
+hourly rows, θ̂_e·cos and θ̂_e·sin, with per-building coefficients `H_pe`·cos(2πβ/12) and
+`H_pe`·sin(2πβ/12), carry that per-building lag in the matrix product. The scenario's warming moves
+the annual mean, `T_sub_C`; its seasonal shifts would change θ̂_e by about 0.1 K and are left out.
+
+`T_sub_C` is the standard's annual mean external temperature θ̄_e. Its SQ value, 11.8 °C, is the
+2018–2022 mean of the KNMI De Bilt soil temperature at 1 m, within 0.2 K of the 2021–2025 mean air
+at Hoek van Holland (12.0 °C); the other scenarios add the KNMI'14 annual-mean warming.
+`T_indoor_annual_mean_C` = 20 °C is the standard's annual mean internal temperature θ̄_i: the
+NTA 8800 heating setpoint of Dutch homes (7.9.4, table 7.11), taken for offices too. Summer rooms run
+warmer, so the annual mean is higher and 20 °C slightly understates the floor loss.
+
+Each term is the ground's annual exchange evaluated hour by hour, not an hourly balance of the floor:
+the steady part is the yearly mean flow, and the periodic part its seasonal swing. The air terms
+above use the cooling threshold `T_thresh_C` as the indoor temperature, which holds only in the
+hours that need cooling; the floor term does not depend on it. The standard's internal periodic part
+(H_pi · θ̂_i) is left out, because the model has no annual indoor temperature cycle.
+
+The stock prep computes the exposed perimeter from the footprints: the median home has 47% of its
+bounding-rectangle perimeter exposed, the median office 75%, and 21 modelled pands none (their `B'`
+is then infinite and `U_fg` and `H_pe` go to 0). A pand on the municipal boundary keeps its walls to
+pands outside the city. The walls still count every side of the bounding rectangle as facade.
+
+Two simplifications, both in the code as `shortcut:` comments. Every floor is a
+slab on ground, while many Dutch homes stand over a ventilated crawl space (ISO 13370 7.2, a
+suspended floor) that the stock does not record. A crawl space follows the outdoor air more closely,
+so the slab model probably overstates the summer floor loss of those homes and understates their
+cooling demand. The wall/floor junction term `P·Ψ_wf` of formula 1 is left out.
+
+Against the constant ground of v1.1.0 and the old floor U, the slab model with the bounding-rectangle
+perimeter and θ_i at the threshold raised SQ cooling demand 8.4% (homes 11.5%, offices 2.7%). The
+exposed perimeter adds 1.2%, and θ̄_i = 20 °C another 2.5%: 892.1 GWh in all, +12.4%.
+
+The Morris screening (`scripts/run_morris_sensitivity.py`) varies `T_sub_C` over 10–16 °C and λ over
+1.5–3.5 W/(m·K), the range of the standard's soil classes, at ρ·c = 2.0·10⁶ J/(m³·K). ρ·c enters only
+through δ, inside a logarithm, so the clay class's 3.0·10⁶ would lower `H_pe` by about 10% at that
+end. On SQ cooling demand `T_sub_C` has μ* 1.2 kWh/m², below `uhi_scale` over 0.5–1.5 (2.4) and the
+summer warming (2.4), and λ has 0.4: a more conductive ground takes more heat out.
 
 ### Envelope geometry
 
@@ -294,7 +349,7 @@ have no pin, so a later run can get newer data than an earlier one.
 | Area | 2024 thesis | Now | Where |
 | --- | --- | --- | --- |
 | UHI | One citywide uplift: 8.3 °C by day and 2.1 °C by night, from a surface-temperature source (Klok et al., 2012) | Per-building air-temperature UHImax (Habib et al., 2025), realised hourly by the Theeuwes et al. (2017) weather term; `uhi_scale` = 1.0 in every scenario | `cdm/uhi.py`, `scripts/gis/add_uhi_to_buildings.py`. The v1.1.0 changelog gives SQ demand as 1,118 GWh/yr before this change and 527 after |
-| Weather | KNMI 330, 2018–2022 | KNMI 330, 2021–2025; `T_sub_C` still uses the 2018–2022 De Bilt mean | `parameters.toml` |
+| Weather | KNMI 330, 2018–2022 | KNMI 330, 2021–2025; `T_sub_C`, the annual mean that drives the ground floor, still comes from the 2018–2022 De Bilt soil series | `parameters.toml` |
 | Grid | 0.427 kg CO₂-eq/kWh, the 2019 Dutch grid (van der Niet & Bruinsma, 2022) | 0.2622 kg CO₂-eq/kWh, the 2025 Dutch grid (Electricity Maps) | `parameters.toml`, SQ |
 | Refrigerant, 2050 High | GWP 809 kg CO₂-eq/kg | GWP 150, the ceiling that Regulation (EU) 2024/573 still allows | `parameters.toml`, 2050_H |
 | Building data | BAG, 3D BAG and EP-Online, 2023 | PDOK BAG and the EP-Online export at run time, PDOK 3D Basisvoorziening 2025 tiles | `scripts/gis/prepare_pdok_model_geodata.py` |
@@ -304,10 +359,41 @@ have no pin, so a later run can get newer data than an earlier one.
 | Heat-balance numerics (after v1.1.0) | Five flows summed hour by hour in float32 | One float32 matrix product for the annual metrics; per building within 2.9e-6 of a float64 run. The cooling-demand intermediate is GeoParquet. Not a model change | [#132](https://github.com/simonvanlierde/msc-thesis-ie/pull/132) |
 | ADP intensity and SQ office density (after v1.1.0) | Table 53 gives 2.6e-5 kg Sb-eq/kg and 0.067 people/m², but the code ran 0.00026 (10 times) and 0.07 for SQ offices | The Table 53 values: every ADP result drops tenfold, and SQ office demand drops 1.3% on the test stocks | [#136](https://github.com/simonvanlierde/msc-thesis-ie/pull/136) |
 | Unused inputs (after v1.1.0) | `ventilation_efficiency`, `pressure_drop_Pa`, KNMI soil-temperature download | Deleted; no change to results | [#133](https://github.com/simonvanlierde/msc-thesis-ie/pull/133) |
+| EP-Online labels per residence (after v1.1.0) | A residence with several labels in the export (for example at delivery and later) counted once per label: 386 extra rows and 416,000 m² of residence floor area in The Hague | One label: the latest registered, then the latest recorded, then the best class | `scripts/gis/prepare_pdok_model_geodata.py` |
 
 The thesis results in `data/output/` and the 2024 thesis dataset on Zenodo
 ([10.5281/zenodo.8344580](https://doi.org/10.5281/zenodo.8344580)) predate every row of this
 table.
+
+### How the numbers moved since v1.1.0
+
+The rerun ran the full The Hague stock once per merged change, in merge order, on fixed inputs: the
+BAG and 3D tiles fetched on 2026-12-11, the EP-Online export of 2026-12-01, KNMI 330 for 2021–2025
+and the pinned UHI rasters. Each row adds one change to the row above. Status quo (SQ), whole city;
+the peak is the sum of the buildings' own peaks.
+
+| Step | Floor area (million m²) | Cooling demand (GWh) | Change | Sum of peaks (MW) | Electricity (GWh) | GHG (kt CO₂-eq) | ADP (kg Sb-eq) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| v1.1.0 as published | 24.27 | 527.2 | | | 59.5 | 18.4 | 28.4 |
+| v1.1.0 code, new BAG and label data | 24.33 | 530.3 | +0.6% | 722 | 59.6 | 18.4 | 28.5 |
+| + BLAS thread cap, partitioned cap (#124) | 24.33 | 530.3 | 0.0% | 722 | 59.6 | 18.4 | 28.5 |
+| + presence schedule on the local clock (#126) | 24.33 | 531.8 | +0.3% | 794 | 59.6 | 18.4 | 28.6 |
+| + one building per pand (#127) | 25.20 | 476.1 | −10.5% | 824 | 53.3 | 16.9 | 31.3 |
+| + reporting fixes (#135) | 25.20 | 476.1 | 0.0% | 824 | 53.3 | 16.9 | 31.3 |
+| + ADP intensity, SQ office density (#136) | 25.20 | 473.2 | −0.6% | 823 | 52.8 | 16.8 | 3.1 |
+| + unused inputs removed (#133) | 25.20 | 473.2 | 0.0% | 823 | 52.8 | 16.8 | 3.1 |
+| + float32 matrix heat balance (#132) | 25.20 | 473.2 | 0.0% (5e-9) | 823 | 52.8 | 16.8 | 3.1 |
+| + solar gain on vertical facades (#131) | 25.20 | 807.1 | +70.6% | 1,106 | 72.5 | 23.3 | 4.4 |
+| + one EP-Online label per residence | 24.99 | 793.6 | −1.7% | 1,103 | 70.8 | 22.9 | 4.4 |
+| + EN ISO 13370 ground floor (steady U with the ground, lagged annual part) | 24.99 | 860.1 | +8.4% | 1,145 | 74.6 | 24.1 | 4.6 |
+| + exposed perimeter and annual mean indoor temperature for the floor | 24.99 | 892.1 | +3.7% | 1,159 | 76.2 | 24.6 | 4.6 |
+
+Against v1.1.0, SQ cooling demand is 69% higher, electricity 28%, GHG 34%, and ADP 84% lower. The
+city's coincident peak, the highest hour of summed demand, is 1,134 MW. The future scenarios'
+demand rises by 65–79%. The new data alone (BAG and labels of December 2026) moved SQ demand by
+0.6%. The clock fix moved the summed peak by 10% but the energy by 0.3%. The pand dissolve adds
+3.6% floor area and lowers demand by 10.5%; a stock of roof parts gave every part its own
+rectangle, so walls between parts of one pand counted as facade.
 
 ## Limitations
 
@@ -334,8 +420,8 @@ table.
   Scenario climate is a seasonal step on those years, so heatwaves do not get longer or more
   frequent.
 - **Peaks.** `P_cooling_peak_*` is each building's own peak, and `paper_numbers.json` adds them up
-  as `sum_of_building_peaks_kW`. That sizes equipment; it is not the city's simultaneous peak
-  load. `cdm.hourly.coincident_peak_kW` computes that peak, but the pipeline does not report it yet.
+  as `sum_of_building_peaks_kW`. That sizes equipment. The city's simultaneous peak
+  load is `coincident_peak_kW`: the highest hour of the summed demand, averaged over the years.
 - **Cooling equipment.** The technology shares come from one survey of Dutch homes, scaled to
   offices. The equipment impacts use ventilation systems as a proxy.
 
@@ -354,9 +440,11 @@ table.
 - Hodnebrog, Ø., et al. (2020). Updated global warming potentials and radiative efficiencies of halocarbons. *Rev. Geophys.* [10.1029/2019RG000691](https://doi.org/10.1029/2019RG000691)
 - Huijbregts, M. A. J., et al. (2017). ReCiPe2016: a harmonised life cycle impact assessment method at midpoint and endpoint level. *Int. J. Life Cycle Assess.* [10.1007/s11367-016-1246-y](https://doi.org/10.1007/s11367-016-1246-y)
 - Itard, L. (2015). *Energy balance model.* Unpublished Excel model.
+- KNMI. Soil temperatures, De Bilt (260), 5–100 cm, 6-hourly. `bodemtemps_260.zip`, KNMI climatology downloads.
 - Klok, E. J., Schaminée, S., Duyzer, J., and Steeneveld, G. J. (2012). *De stedelijke hitte-eilanden van Nederland in kaart gebracht met satellietbeelden.* TNO.
 - Manders, T., and Kool, C. (2015). *Nederland in 2030 en 2050: twee referentiescenario's.* PBL.
 - den Ouden, B., et al. (2020). *Klimaatneutrale energiescenario's 2050.* Berenschot.
+- Pernigotto, G., Pernigotto, G., Baratieri, M., and Gasparella, A. (2012). 3D unsteady state analysis of thermal performance of differently insulated floors in contact with the ground. *BauSIM 2012*, Berlin, 431–438. ([PDF](https://publications.ibpsa.org/proceedings/bausim/2012/papers/bausim2012_177.pdf))
 - Penman, J., et al. (2000). *Good practice guidance and uncertainty management in national greenhouse gas inventories.* IPCC.
 - Perez, R., Ineichen, P., Seals, R., Michalsky, J., and Stewart, R. (1990). Modeling daylight availability and irradiance components from direct and global irradiance. *Solar Energy* 44(5):271–289.
 - Rovers, V., et al. (2021). *Energievraag van ruimtekoeling in woningen.* TNO.

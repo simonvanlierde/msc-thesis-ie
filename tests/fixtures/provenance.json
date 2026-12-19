@@ -1,9 +1,8 @@
 {
   "source_path": "results/geodata/BAG_buildings_with_residence_data_full.gpkg",
-  "source_sha256": "22f3cc0bceed21d11150d13075394b5369f8e468e02b8abd2425d114ea8f9aa3",
+  "source_sha256": "5e2dd90d58f443b0174859a14b27f000364635bb8f7c74fc8a62824306336e83",
   "sample_rows": 2000,
   "random_state": 42,
   "label_source": "independent synthetic cycle in test; no EP-Online columns read",
-  "fixture_sha256": "32840834d3516784f3b4353ae713be06e156c643215ae6757d1c83d929cb86c0",
-  "repair": "22 rows with height_m <= 0 dropped; see README.md"
+  "fixture_sha256": "0c0708634110796bef97738d01ace142e6b42a145884f664ff77acd73017ff9c"
 }

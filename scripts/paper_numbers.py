@@ -18,6 +18,7 @@ from pathlib import Path
 import pandas as pd
 import pyogrio
 
+from cdm.hourly import coincident_peak_kW
 from cdm.readers import BUILDING_ROW_FILTER, MODELLED_END_USE_FILTER, PARAMETERS_TOML, read_global_parameters
 
 SCENARIOS = ["SQ", "2030", "2050_L", "2050_M", "2050_H"]
@@ -93,11 +94,11 @@ def unmet_share(df: pd.DataFrame) -> float:
     return float(1 - served / df["E_cooling_kWh"].sum())
 
 
-def collect(frames: dict[str, pd.DataFrame], cap: int, coverage: float) -> dict:
+def collect(frames: dict[str, pd.DataFrame], cap: int, coverage: float, coincident_peak: float) -> dict:
     """Every number the manuscript quotes, unrounded. Floats are cast for JSON.
 
     ``cap`` is the percentile the capped columns are named after; ``coverage`` comes from
-    ``coverage_floor_area_share``.
+    ``coverage_floor_area_share``; ``coincident_peak`` (kW) from ``cdm.hourly.coincident_peak_kW``.
     """
     sq = frames["SQ"]
     off, res = sq[sq["is_office"]], sq[~sq["is_office"]]
@@ -115,6 +116,8 @@ def collect(frames: dict[str, pd.DataFrame], cap: int, coverage: float) -> dict:
         # Each building at its own peak hour (non-coincident): sizes equipment, overstates the city peak.
         "sum_of_building_peaks_kW": float(sq["P_cooling_peak_kW"].sum()),
         "sum_of_building_peaks_capped_kW": float(sq[f"P_cooling_peak_{cap}th_percentile_kW"].sum()),
+        # The city's highest hour of summed demand, averaged over the weather years.
+        "coincident_peak_kW": coincident_peak,
         "intensity_office_kWh_m2": intensity(off),
         "intensity_residential_kWh_m2": intensity(res),
         "office_share_floor_area": float(off["floor_area_total_m2"].sum() / sq["floor_area_total_m2"].sum()),
@@ -160,6 +163,7 @@ def render(data: dict) -> str:
         f"                              {sq['cooling_demand_capped_kWh'] / 1e6:,.0f} GWh ({cap})",
         f"sum of building peaks:        {sq['sum_of_building_peaks_kW'] / 1e3:,.0f} MW (uncapped, non-coincident)",
         f"                              {sq['sum_of_building_peaks_capped_kW'] / 1e3:,.0f} MW ({cap})",
+        f"coincident city peak:         {sq['coincident_peak_kW'] / 1e3:,.0f} MW (uncapped)",
         (
             f"office / residential intensity: {sq['intensity_office_kWh_m2']:.0f} / "
             f"{sq['intensity_residential_kWh_m2']:.0f} kWh/m2 (uncapped)"
@@ -211,6 +215,12 @@ def main() -> None:
         help="Prepared full stock GeoPackage, for the modelled floor-area share.",
     )
     parser.add_argument("--buildings-layer", default="BAG_buildings_full")
+    parser.add_argument(
+        "--city-hourly",
+        type=Path,
+        required=True,
+        help="SQ city hourly cooling demand CSV from the cooling-demand stage, for the coincident peak.",
+    )
     parser.add_argument("--subset", default="full", help="Building subset of the result files: full or sample.")
     parser.add_argument(
         "--json-output",
@@ -222,7 +232,8 @@ def main() -> None:
 
     cap = int(read_global_parameters(PARAMETERS_TOML, "SQ")["peak_cooling_percentile_cap"])
     coverage = coverage_floor_area_share(args.buildings, args.buildings_layer)
-    data = collect(load(args.results_dir, args.subset), cap, coverage)
+    coincident_peak = coincident_peak_kW(pd.read_csv(args.city_hourly)["Q_cooling_demand_Wh"].to_numpy())
+    data = collect(load(args.results_dir, args.subset), cap, coverage, coincident_peak)
 
     # self-check: GHG phase shares must add up
     shares = sum(data["status_quo"]["GHG_phase_shares"].values())

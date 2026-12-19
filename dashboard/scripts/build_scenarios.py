@@ -112,7 +112,8 @@ def summarise(rows: list[dict]) -> dict:
     return {"totals": totals, "lca_by_stage": lca_by_stage}
 
 
-def build(src_dir: Path) -> dict:
+def build(src_dir: Path, paper_numbers: Path) -> dict:
+    status_quo = json.loads(paper_numbers.read_text())["status_quo"]
     scenarios = {}
     for key, label in SCENARIOS.items():
         rows = read_scenario(key, src_dir)
@@ -120,6 +121,10 @@ def build(src_dir: Path) -> dict:
     return {
         "meta": {
             "source": "Cooling demand model run, results/CDM_results_*.csv",
+            # The modelled share of home and office floor area (labelled, in-use pands); the totals are not scaled up.
+            "coverage_floor_area_share": status_quo["coverage_floor_area_share"],
+            # The city's highest hour of summed demand (SQ), which docs/methods.md states.
+            "coincident_peak_kW": status_quo["coincident_peak_kW"],
             "ghg_stages": GHG_STAGES,
             "categories": {k: {"label": l, "unit": u} for k, (l, u) in CATEGORIES.items()},
             "scenario_order": list(SCENARIOS),
@@ -134,12 +139,24 @@ README = REPO / "README.md"
 COMPONENTS = REPO / "dashboard" / "src" / "components"
 HERO, HOW, FORK, LCA, CODA = (COMPONENTS / f"{n}.tsx" for n in ("TodayHero", "HowItWorks", "Fork", "LcaView", "Coda"))
 META = REPO / "dashboard" / "src" / "lib" / "scenarioMeta.ts"
+INDEX = REPO / "dashboard" / "index.html"  # social preview text, beside og.png
+METHODS = REPO / "docs" / "methods.md"
+
+# The v1.1.0 release's totals, the baseline docs/methods.md compares the current run against.
+V110_E_COOLING_KWH = {
+    "SQ": 527_244_949.13,
+    "2030": 528_269_506.68,
+    "2050_L": 492_181_467.30,
+    "2050_M": 655_116_972.82,
+    "2050_H": 944_529_798.78,
+}
+V110_SQ = {"electricity_kWh": 59_473_062.08, "GHG_emissions_total_kgCO2eq": 18_355_395.38, "ADP_kgSbeq": 28.436}
 
 # From CSV columns scenarios.json does not carry: a build checks them against the SQ result CSV,
 # --check only finds them in the text.
 STOCK_LITERALS = {
-    "residents": 486_143,  # MODELLED_RESIDENTS: residential population in the SQ stock
-    "buildings_thousands": 64,  # "~64,000 buildings"
+    "residents": 467_832,  # MODELLED_RESIDENTS: residential population in the SQ stock
+    "buildings_thousands": 63,  # "~63,000 buildings"
 }
 
 
@@ -213,9 +230,17 @@ def page_figures(data: dict, params_dir: Path) -> list[tuple[Place, str]]:
     years = f"{int(base['weather_data_start_year'])}\N{EN DASH}{int(base['weather_data_end_year'])}"
     comfort_sq = f"{by_scen['SQ']['T_thresh_C']:g} °C"
 
+    coverage = _pct(data["meta"]["coverage_floor_area_share"])
+
+    def since_v110(metric: str) -> int:
+        return _pct(abs(totals[metric] / V110_SQ[metric] - 1))
+
+    future = [scen[k]["totals"][demand] / V110_E_COOLING_KWH[k] - 1 for k in scen if k != "SQ"]
+
     return [
         # README.md, Key findings and How the model works
         (README, f"needs **{round(totals[demand] / 1e6)} GWh** of cooling"),
+        (README, f"covers the **{coverage}%** of home and office floor area"),
         (README, f"Offices make up **{office_share('floor_area_m2')}%** of the floor area"),
         (README, f"account for **{office_share(demand)}%** of cooling demand"),
         (README, f"**{office_share(ghg)}%** of cooling emissions"),
@@ -233,6 +258,23 @@ def page_figures(data: dict, params_dir: Path) -> list[tuple[Place, str]]:
         (README, f"Dutch electricity grid ({grid('SQ')} g CO₂-eq/kWh)"),
         (README, depletion_phrase),
         (README, buildings),
+        # index.html, the link preview's description and the og.png alt text
+        (
+            INDEX,
+            f"Offices make up {office_share('floor_area_m2')}% of The Hague's floor area but cause {office_share(ghg)}% of its",
+        ),
+        (
+            INDEX,
+            f"Offices make up {office_share('floor_area_m2')}% of the floor area but cause {office_share(ghg)}% of cooling",
+        ),
+        # methods.md, How the numbers moved since v1.1.0
+        (METHODS, f"SQ cooling demand is {_pct(totals[demand] / V110_E_COOLING_KWH['SQ'] - 1)}% higher"),
+        (
+            METHODS,
+            f"electricity {since_v110('electricity_kWh')}%, GHG {since_v110(ghg)}%, and ADP {since_v110('ADP_kgSbeq')}% lower",
+        ),
+        (METHODS, f"is {data['meta']['coincident_peak_kW'] / 1e3:,.0f} MW"),
+        (METHODS, f"demand rises by {_pct(min(future))}\N{EN DASH}{_pct(max(future))}%"),
         # TodayHero.tsx
         (HERO, f"MODELLED_RESIDENTS = {STOCK_LITERALS['residents']};"),
         (HERO, f'value: "{unmet_pct}%"'),
@@ -331,6 +373,12 @@ if __name__ == "__main__":
     ap.add_argument("--results-dir", type=Path, default=SRC, help="directory holding CDM_results_*.csv")
     ap.add_argument("--out", type=Path, default=OUT, help="output JSON path")
     ap.add_argument("--parameters-dir", type=Path, default=PARAMETERS, help="model parameter directory")
+    ap.add_argument(
+        "--paper-numbers",
+        type=Path,
+        default=SRC / "paper_numbers.json",
+        help="paper_numbers.json of the same run, for the modelled floor-area share",
+    )
     ap.add_argument("--check", action="store_true", help="only self-check the existing --out JSON")
     args = ap.parse_args()
 
@@ -338,7 +386,7 @@ if __name__ == "__main__":
         self_check(json.loads(args.out.read_text()), args.parameters_dir)
         raise SystemExit(0)
 
-    data = build(args.results_dir)
+    data = build(args.results_dir, args.paper_numbers)
     check_stock_literals(args.results_dir)
     self_check(data, args.parameters_dir)
     args.out.parent.mkdir(parents=True, exist_ok=True)

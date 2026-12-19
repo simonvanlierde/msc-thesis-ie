@@ -61,6 +61,8 @@ const scenariosMeta = {
   ghg_stages: "object",
   categories: "object",
   scenario_order: "object",
+  coverage_floor_area_share: "number",
+  coincident_peak_kW: "number",
 } satisfies Shape<ScenariosData["meta"]>;
 const temporalTop = {
   meta: "object",
