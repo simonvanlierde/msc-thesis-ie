@@ -92,11 +92,61 @@ def test_calc_Q_transmission_matches_component_sum(
     delta_T_air = delta_t[np.newaxis, :]
     u_wall, u_roof, u_floor = (R_to_U(rc) for rc in (2.0, 3.0, 2.5))
 
-    # Window, wall and roof scale with the air temperature difference;
-    # the floor with the (constant) subsurface gradient.
-    expected = (1.8 * 50.0 + u_wall * 150.0 + u_roof * 100.0) * delta_t + u_floor * 100.0 * (12.0 - 25.0)
+    # Window, wall and roof scale with the air temperature difference; the floor with the ground
+    # temperature (annual mean 12 °C, amplitude 4 K on the fixture's cycle) minus the threshold.
+    ground_C = 12.0 + 4.0 * time_series["ground_temperature_cycle"]
+    expected = (1.8 * 50.0 + u_wall * 150.0 + u_roof * 100.0) * delta_t + u_floor * 100.0 * (ground_C - 25.0)
 
-    assert np.allclose(calc_Q_transmission(buildings, delta_T_air, global_parameters)[0], expected)
+    actual = calc_Q_transmission(buildings, delta_T_air, time_series, global_parameters)[0]
+    assert np.allclose(actual, expected)
+
+
+def test_seasonal_ground_shrinks_the_summer_floor_loss(
+    buildings: pd.DataFrame,
+    time_series: dict,
+    global_parameters: dict,
+) -> None:
+    delta_T_air = time_series["T_outdoor_minus_indoor_C"][np.newaxis, :]
+    seasonal = calc_Q_transmission(buildings, delta_T_air, time_series, global_parameters)[0]
+    constant = calc_Q_transmission(
+        buildings,
+        delta_T_air,
+        time_series,
+        global_parameters | {"ground_temperature_amplitude_C": 0.0},
+    )[0]
+    summer = time_series["ground_temperature_cycle"] > 0
+    # The floor always loses heat (ground below the threshold); a warmer summer ground loses less.
+    assert (seasonal[summer] > constant[summer]).all()
+    assert (seasonal[~summer] < constant[~summer]).all()
+
+
+def test_zero_ground_amplitude_is_the_constant_ground_model(
+    buildings: pd.DataFrame,
+    time_series: dict,
+    global_parameters: dict,
+) -> None:
+    parameters = global_parameters | {"ground_temperature_amplitude_C": 0.0}
+    delta_T_air = np.asarray(time_series["T_outdoor_minus_indoor_C"], dtype=FLOW_DTYPE)[np.newaxis, :]
+    u_wall, u_roof, u_floor = (np.asarray(R_to_U(np.asarray([rc], dtype=FLOW_DTYPE))) for rc in (2.0, 3.0, 2.5))
+    area = np.asarray([100.0], dtype=FLOW_DTYPE)
+    ua_air = (
+        np.asarray([1.8], dtype=FLOW_DTYPE) * np.asarray([50.0], dtype=FLOW_DTYPE)
+        + u_wall
+        * np.asarray(
+            [150.0],
+            dtype=FLOW_DTYPE,
+        )
+        + u_roof * area
+    )
+    constant = ua_air[:, np.newaxis] * delta_T_air + (u_floor * area * (12.0 - 25.0))[:, np.newaxis]
+
+    np.testing.assert_array_equal(calc_Q_transmission(buildings, delta_T_air, time_series, parameters), constant)
+    # The product path ignores the cycle entirely, so it is bitwise the constant-ground product.
+    other_cycle = time_series | {"ground_temperature_cycle": np.array([0.3, -0.9, 0.0, 0.7])}
+    np.testing.assert_array_equal(
+        _net_heat(buildings, time_series, parameters),
+        _net_heat(buildings, other_cycle, parameters),
+    )
 
 
 def test_calc_Q_solar_radiation_sums_over_orientations(
@@ -356,9 +406,10 @@ def test_calc_cooling_demand_metrics_for_df_is_thread_invariant(
         ({}, np.float32),
         ({"uhi_scale": np.float64(0.7)}, np.float64),
         ({"T_thresh_C": np.float64(24.0)}, np.float64),
+        ({"ground_temperature_amplitude_C": np.float64(3.0)}, np.float64),
         ({"int_heat_gain_light_W_m2": np.float64(7.5), "int_heat_gain_pp_W": np.float64(90.0)}, np.float32),
     ],
-    ids=["python-floats", "numpy-uhi-scale", "numpy-threshold", "numpy-internal-gains"],
+    ids=["python-floats", "numpy-uhi-scale", "numpy-threshold", "numpy-ground-amplitude", "numpy-internal-gains"],
 )
 @pytest.mark.parametrize("fraction_hours", [8760, 1])
 def test_net_heat_product_matches_flow_sum(
@@ -404,7 +455,7 @@ def test_heat_flows_stay_float32_and_reductions_accumulate_in_float64(
     time_series = {name: np.asarray(series, dtype=FLOW_DTYPE) for name, series in time_series_full_year.items()}
     delta_T_air = time_series["T_outdoor_minus_indoor_C"][np.newaxis, :]
     flows = [
-        calc_Q_transmission(buildings, delta_T_air, global_parameters),
+        calc_Q_transmission(buildings, delta_T_air, time_series, global_parameters),
         calc_Q_infiltration(buildings, delta_T_air, global_parameters),
         calc_Q_ventilation(buildings, delta_T_air, time_series, global_parameters),
         calc_Q_solar_radiation(buildings, time_series),

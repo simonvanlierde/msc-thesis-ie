@@ -64,6 +64,7 @@ def R_to_U(Rc: float | np.ndarray, alfa_i: float = 7.5, alfa_o: float = 27.5) ->
 def calc_Q_transmission(
     buildings: pd.DataFrame,
     delta_T_air: np.ndarray,
+    time_series: dict[str, np.ndarray],
     global_parameters: dict[str, float],
 ) -> np.ndarray:
     """calc_Q_transmission calculates the transmission heat flow Q of each building in Wh across a given time series.
@@ -72,6 +73,8 @@ def calc_Q_transmission(
         buildings (pd.DataFrame): The buildings for which the transmission heat flows are calculated.
         delta_T_air (np.ndarray): The per-building, per-hour outdoor-minus-indoor air temperature
             difference (already including any UHI term), shape (n_buildings, n_hours), in °C.
+        time_series (dict[str, np.ndarray]): Holds ``ground_temperature_cycle``, the seasonal cycle of the
+            ground temperature under the floor (``cdm.time_series.ground_temperature_cycle``).
         global_parameters (dict[str, float]): The dictionary containing the global parameters for the cooling demand model.
 
     Returns:
@@ -106,12 +109,16 @@ def calc_Q_transmission(
 
     # The window, wall and roof heat flows all scale with the air temperature difference, so their
     # transmittance-area products (W/K) can be multiplied elementwise with the (already per-building)
-    # hourly temperature difference. The floor flow is constant, set by the subsurface gradient.
+    # hourly temperature difference. The floor flow follows the ground temperature under it: the annual
+    # mean T_sub_C plus a seasonal cycle, against the threshold.
     UA_air_W_K = U_window * window_area + U_wall * wall_area + U_roof * roof_area
-    Q_transmission_floor = U_floor * floor_area * (T_sub_C - T_thresh_C)
-
-    # Calculate the total transmission heat flow in Wh
-    return UA_air_W_K[:, np.newaxis] * delta_T_air + Q_transmission_floor[:, np.newaxis]
+    UA_floor_W_K = U_floor * floor_area
+    Q_transmission = UA_air_W_K[:, np.newaxis] * delta_T_air + (UA_floor_W_K * (T_sub_C - T_thresh_C))[:, np.newaxis]
+    amplitude_C = global_parameters["ground_temperature_amplitude_C"]
+    if amplitude_C:  # zero is the constant-ground model, bit for bit
+        cycle = np.asarray(time_series["ground_temperature_cycle"], dtype=FLOW_DTYPE)
+        Q_transmission = Q_transmission + (UA_floor_W_K * amplitude_C)[:, np.newaxis] * cycle[np.newaxis, :]
+    return Q_transmission
 
 
 def calc_Q_infiltration(
@@ -462,7 +469,7 @@ def _calculate_heat_flows(
 
     # Determine the thermal flows in Wh, each of shape (n_buildings, n_hours)
     return {
-        "Q_transmission_Wh": calc_Q_transmission(buildings, delta_T_air, global_parameters),
+        "Q_transmission_Wh": calc_Q_transmission(buildings, delta_T_air, time_series, global_parameters),
         "Q_infiltration_Wh": calc_Q_infiltration(buildings, delta_T_air, global_parameters),
         "Q_ventilation_Wh": calc_Q_ventilation(buildings, delta_T_air, time_series, global_parameters),
         "Q_solar_radiation_Wh": calc_Q_solar_radiation(buildings, time_series),
@@ -474,7 +481,16 @@ def _calculate_heat_flows(
 # transmission, infiltration or UHI term to float64. The product promotes on exactly these, so those
 # points keep their precision. Internal and ventilation gains were written into FLOW_DTYPE buffers and
 # never promoted, so the lighting sweep stays float32.
-_PROMOTING_PARAMETERS = ("T_thresh_C", "T_sub_C", "alfa_i", "alfa_o", "air_density", "air_heat_capacity", "uhi_scale")
+_PROMOTING_PARAMETERS = (
+    "T_thresh_C",
+    "T_sub_C",
+    "ground_temperature_amplitude_C",
+    "alfa_i",
+    "alfa_o",
+    "air_density",
+    "air_heat_capacity",
+    "uhi_scale",
+)
 _PRESENCE_LOADS = ("people", "lighting", "appliances")
 
 
@@ -487,7 +503,8 @@ def _net_heat(
 
     The heat balance of the ``calc_Q_*`` flows is linear in a few per-building coefficients, so it is
     ``coefficients (n, k) @ basis (k, n_hours)``. The basis rows are the air temperature difference,
-    the UHI fraction, a constant (floor transmission), the 8 solar directions, and per end use the
+    the UHI fraction, a constant (floor transmission at the annual-mean ground temperature), the seasonal
+    ground-temperature cycle (left out when its amplitude is 0), the 8 solar directions, and per end use the
     people profile times the temperature difference and times the UHI fraction (ventilation) and the
     three presence profiles (internal gains). A building's coefficients for other end uses are zero.
     Both factors are built in float64 and rounded once to the product's dtype: FLOW_DTYPE, or float64
@@ -538,6 +555,9 @@ def _net_heat(
         U_floor * floor_area * (p["T_sub_C"] - p["T_thresh_C"]),
         *solar_m2.T,
     ]
+    if p["ground_temperature_amplitude_C"]:  # zero is the constant-ground model, bit for bit
+        shared_basis.append(series("ground_temperature_cycle"))
+        shared_coefficients.append(U_floor * floor_area * p["ground_temperature_amplitude_C"])
 
     end_use = buildings["end_use"].to_numpy()
     use_basis, use_coefficients = [], []

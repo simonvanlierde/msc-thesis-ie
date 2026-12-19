@@ -16,7 +16,7 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- The README, dashboard data, page copy and social card come from a full-stock rerun with every fix since v1.1.0: SQ cooling demand is 794 GWh a year (was 527), electricity 71 GWh (was 59), GHG 22.9 kt CO₂-eq (was 18.4) and ADP 4.4 kg Sb-eq (was 28.4). The [methods page](docs/methods.md#how-the-numbers-moved-since-v110) attributes the change to each fix; the facade solar gain adds 71%, the pand dissolve takes off 10%.
+- The README, dashboard data, page copy and social card come from a full-stock rerun with every fix since v1.1.0: SQ cooling demand is 816 GWh a year (was 527), electricity 72 GWh (was 59), GHG 23.2 kt CO₂-eq (was 18.4) and ADP 4.5 kg Sb-eq (was 28.4). The [methods page](docs/methods.md#how-the-numbers-moved-since-v110) attributes the change to each fix; the facade solar gain adds 71%, the pand dissolve takes off 10%.
 - The pipeline drops the unused `fetch_knmi_soil_zip` target, its `knmi-soil` source and the backup soil-temperature CSV, and the unused `ventilation_efficiency` (`parameters.toml`) and `pressure_drop_Pa` (`parameters_building_type.csv`) inputs. The scenario overview figure script moved from `docs/` to `scripts/`: run it with `uv run python -m scripts.make_overview_figure`.
 - `paper_numbers.json` renames `peak_power_kW` and `peak_power_capped_kW` to `sum_of_building_peaks_kW` and `sum_of_building_peaks_capped_kW`. They add each building's own peak, so they size equipment but overstate the city's peak.
 - `paper_numbers.py` reads the percentile cap from `parameters.toml` (and stores it as `peak_cooling_percentile_cap`), so results built with another cap no longer fail with a `KeyError` on the `_98th_percentile_` columns.
@@ -25,7 +25,8 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The heat balance runs as one float32 matrix product per chunk, which takes about 1.8 times less CPU. This is a numerical change, not a model change: per-building results move by at most 7e-6 relative and stock totals by at most 2e-8. See [performance](docs/reports/performance.md#heat-balance-as-one-matrix-product).
 - The cooling-demand intermediate is now `results/intermediate/buildings_with_cooling_demand_{scenario}_{subset}.parquet` (GeoParquet), so the `thermodynamic_model` and `lca` rules run again once. The published results keep their format.
 - The Morris screen and the lighting sweep share the prepared building parameters and time series across their points.
-- The Morris screen also varies the ground temperature under the floor, `T_sub_C`, over 10-16 °C, so its rank shows whether the constant 11.8 °C needs a seasonal model.
+- The ground temperature under the floor follows the season: the scenario's annual mean `T_sub_C` plus a cosine with amplitude `ground_temperature_amplitude_C` = 5.1 K that peaks on day `ground_temperature_peak_day` = 232, both fitted to the KNMI De Bilt soil temperature at 1 m (2018-2022). It was the annual mean in every hour. SQ cooling demand rises 2.8% (homes 4.2%, offices 0.2%). An amplitude of 0 gives the old results exactly. `calc_Q_transmission` now also takes the time series.
+- The Morris screen also varies `T_sub_C` (10-16 °C) and the ground temperature amplitude (0-5.1 K).
 
 ### Fixed
 

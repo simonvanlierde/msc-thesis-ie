@@ -69,9 +69,11 @@ REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-onl
 # incidence factors (synthetic: residential +67%, office +30%; BAG fixture: residential +124%, office +15%).
 # The BAG fixture and the real stock re-pinned after the full-stock rerun: the fixture is a new
 # 2,000-pand sample of the rebuilt stock (scripts/build_bag_fixture.py).
-REFERENCE_SYNTHETIC_KWH = {"office": 43_678_193.08, "residential": 71_312_383.79}
-REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 27_607_061.93
-REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_603_246.74, "residential": 13_581_794.06}
+# All three re-pinned for the seasonal ground temperature under the floor (synthetic: residential +2.0%,
+# office +0.3%; BAG fixture: residential +4.0%, office +0.5%; real stock +2.7%).
+REFERENCE_SYNTHETIC_KWH = {"office": 43_828_741.91, "residential": 72_724_440.74}
+REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 28_350_714.88
+REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_634_773.88, "residential": 14_131_348.75}
 
 # Skip cleanly if the real parameter / weather inputs are not checked out.
 REQUIRED_INPUTS = [

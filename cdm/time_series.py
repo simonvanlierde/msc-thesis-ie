@@ -304,6 +304,25 @@ def add_presence_load_factors(time_series_df: pd.DataFrame, presence_load_factor
     return time_series_df
 
 
+def ground_temperature_cycle(dates: pd.Series, peak_day: float) -> np.ndarray:
+    """The seasonal cycle of the ground temperature under the floor, cos(2π(d - d_max)/365.25), from -1 to 1.
+
+    The ground temperature is ``T_sub_C + ground_temperature_amplitude_C * cycle``: an annual mean plus
+    one sinusoid that peaks on day of year ``peak_day``. That is the periodic solution of heat conduction
+    into a semi-infinite soil (Kusuda and Achenbach, 1965, as in EnergyPlus's
+    Site:GroundTemperature:Undisturbed:KusudaAchenbach), and the annual-mean-plus-sinusoid form EN ISO
+    13370:2017 uses for the ground. Mean, amplitude and peak day come from the KNMI soil temperature at 1 m
+    (docs/methods.md). ``d`` is the fractional day of year, so the cycle is smooth across hours.
+
+    Args:
+        dates: The hourly timestamps of the series.
+        peak_day: Day of year of the warmest ground.
+    """
+    timestamps = pd.DatetimeIndex(dates)
+    day = timestamps.day_of_year + (timestamps.hour + timestamps.minute / 60) / 24
+    return np.cos(2 * np.pi * (day.to_numpy(dtype=np.float64) - peak_day) / 365.25)
+
+
 def create_time_series(
     global_parameters: dict[str, float],
     raw_weather_df: pd.DataFrame,
@@ -367,6 +386,12 @@ def create_time_series(
 
     # Add a column to the time series dictionary with the difference between the inside cooling threshold temperature and the outside air temperature in °C
     time_series_df["T_outdoor_minus_indoor_C"] = time_series_df["T_outdoor_C"] - T_thresh_C
+
+    # The seasonal ground-temperature cycle under the floor (see ground_temperature_cycle)
+    time_series_df["ground_temperature_cycle"] = ground_temperature_cycle(
+        time_series_df["date"],
+        global_parameters["ground_temperature_peak_day"],
+    )
 
     # Add presence load factors to time series DataFrame
     time_series_df = add_presence_load_factors(time_series_df, presence_load_factors_path)

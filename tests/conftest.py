@@ -30,6 +30,8 @@ def global_parameters() -> dict[str, float]:
         "alfa_o": 27.5,
         "T_thresh_C": 25.0,
         "T_sub_C": 12.0,
+        "ground_temperature_amplitude_C": 4.0,
+        "ground_temperature_peak_day": 232.0,
         "int_heat_gain_pp_W": 100.0,
         "int_heat_gain_light_W_m2": 5.0,
         "peak_cooling_percentile_cap": 98,
@@ -101,6 +103,8 @@ def time_series() -> dict[str, np.ndarray]:
         "presence_people_office": np.array([0.2, 0.8, 1.0, 0.5]),
         "presence_lighting_office": np.array([0.3, 0.9, 1.0, 0.6]),
         "presence_appliances_office": np.array([0.4, 0.7, 1.0, 0.5]),
+        # The seasonal ground-temperature cycle (cos of the day of year), here mid-summer to mid-winter.
+        "ground_temperature_cycle": np.array([1.0, 0.5, -0.5, -1.0]),
     }
     # Constant, distinct solar radiation per direction so per-orientation maths is checkable.
     for i, direction in enumerate(DIRECTIONS):

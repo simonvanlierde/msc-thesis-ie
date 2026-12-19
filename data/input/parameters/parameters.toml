@@ -50,6 +50,13 @@ solar_shading_factor = 0.9
 window_frame_factor = 0.7
 # Ratio of the typical average transmittance to that at normal incidence (the 0.9 in SAP 2012 eq. 6).
 solar_incidence_factor = 0.9
+# Ground temperature under the floor: the scenario's annual mean T_sub_C plus a seasonal cosine with
+# this amplitude, warmest on this day of year (cdm.time_series.ground_temperature_cycle). A least-squares
+# annual sinusoid through the KNMI De Bilt soil temperature at 1 m, 2018-2022 (the series T_sub_C is
+# the mean of): mean 11.82 degC, amplitude 5.08 K, peak day 232 (20 August), residual 0.6 K.
+# Outdoor air at Hoek van Holland peaks on day 210 with 7.0 K, so the soil lags it by about 3 weeks.
+ground_temperature_amplitude_C = 5.1
+ground_temperature_peak_day = 232.0
 
 [units]
 weather_data_start_year = "yr"
@@ -79,6 +86,8 @@ peak_cooling_percentile_cap = "-"
 alfa_i = "W/(m2*K)"
 alfa_o = "W/(m2*K)"
 T_sub_C = "°C"
+ground_temperature_amplitude_C = "K"
+ground_temperature_peak_day = "d"
 int_heat_gain_pp_W = "W"
 int_heat_gain_light_W_m2 = "W/m2"
 carbon_intensity_electric_grid_kgCO2eq_kWh = "kg CO2eq/kWh"
