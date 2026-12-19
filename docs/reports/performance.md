@@ -29,7 +29,7 @@ systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 \
 ```
 
 Omit `--sample 200` to run every building selected by `read_buildings`.
-`--variable` takes any of the 15 analyses in `scripts/run_sensitivity.py` and uses its sweep range.
+`--variable` takes any of the 16 analyses in `SA_SPECS` (`cdm/sensitivity_analysis.py`) and uses its sweep range.
 `SEER` calculates cooling demand once, then varies impacts; the default `T_thresh_C` recalculates it at each step.
 `--weather-years N` uses the N years ending 2022 (up to 5). Sweeps use three points by default. A seed of 42 fixes the sample.
 

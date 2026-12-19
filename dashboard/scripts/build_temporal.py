@@ -66,18 +66,10 @@ def main(
     import numpy as np
     import pandas as pd
 
-    from cdm.parameters import add_derived_parameters_to_buildings, add_parameters_to_buildings
+    from cdm.hourly import summarize_hourly_flows
+    from cdm.model import prepare_cooling_demand
     from cdm.readers import read_global_parameters, read_parameter_specific_data
-    from cdm.thermodynamic import (
-        calc_cooling_demand_from_thermal_flows,
-        calc_delta_T_air,
-        calc_Q_infiltration,
-        calc_Q_internal_heat,
-        calc_Q_solar_radiation,
-        calc_Q_transmission,
-        calc_Q_ventilation,
-    )
-    from cdm.time_series import create_time_series, get_raw_weather_data
+    from cdm.time_series import get_raw_weather_data
 
     pdir = REPO / "data/input/parameters"
     for scen in SCENARIOS:
@@ -140,39 +132,20 @@ def main(
             ln.append(max(s1, s2))
         sample["MBR_width_m"], sample["MBR_length_m"] = w, ln
 
-        sample = add_parameters_to_buildings(sample, gp, bt, ec)
-        sample = add_derived_parameters_to_buildings(sample, gp)
-
-        # --- scenario time series: climate boosts, UHI and comfort threshold live in gp ---
-        ts = create_time_series(
-            gp,
+        # Hourly cooling per use from the model's own per-flow path, plus the sampled annual total for calibration.
+        sample, ts = prepare_cooling_demand(
+            sample.drop(columns="stock_weight", errors="ignore"),  # an unweighted sample of the stock
             raw,
+            gp,
+            bt,
+            ec,
             "data/input/parameters/presence_load_factors.csv",
         )
+        sample, hourly_by_use = summarize_hourly_flows(sample, ts, gp)
         n_hours = len(ts["T_outdoor_C"])
         n_years = n_hours // HOURS_PER_YEAR
-
-        # --- accumulate hourly cooling per use, plus sampled annual for calibration ---
-        # The cdm flow functions are vectorised over buildings, returning (n_buildings, n_hours).
-        # Chunked so the five flow arrays stay ~200 MB instead of ~1 GB each for the full sample.
-        chunk = 256
-        streams = {use: np.zeros(n_hours) for use in published_by_use}
-        sampled_annual = dict.fromkeys(published_by_use, 0.0)
-        for start in range(0, len(sample), chunk):
-            batch = sample.iloc[start : start + chunk]
-            # Per-building outdoor-minus-indoor ΔT, including each building's UHI term.
-            dT = calc_delta_T_air(batch, ts, gp)
-            Qt = calc_Q_transmission(batch, dT, gp)
-            Qi = calc_Q_infiltration(batch, dT, gp)
-            Qv = calc_Q_ventilation(batch, dT, ts, gp)
-            Qs = calc_Q_solar_radiation(batch, ts)
-            Qh = calc_Q_internal_heat(batch, ts, gp)
-            Qc, E, _ = calc_cooling_demand_from_thermal_flows(Qt, Qi, Qv, Qs, Qh)
-            for use in streams:
-                mask = (batch["end_use"] == use).to_numpy()
-                if mask.any():
-                    streams[use] += Qc[mask].sum(axis=0, dtype=np.float64)  # Wh per hour
-                    sampled_annual[use] += float(E[mask].sum())  # kWh/yr
+        streams = {use: hourly_by_use.loc[use, "Q_cooling_demand_Wh"].astype(np.float64) for use in published_by_use}
+        sampled_annual = sample.groupby("end_use")["E_cooling_kWh"].sum().to_dict()
 
         # Calibrate each use's stream to the citywide archetype total (committed CDM_results
         # CSV, the same source as scenarios.json) rather than the per-building GPKG sum:

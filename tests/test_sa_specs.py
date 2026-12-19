@@ -1,12 +1,12 @@
-"""Unit tests for the curated sensitivity-analysis spec table."""
+"""Unit tests for the curated sensitivity-analysis spec table, SA_SPECS."""
 
 import pandas as pd
 
-from cdm import sensitivity_analysis as rs
+from cdm import sensitivity_analysis as sa
 
 
 def test_sa_specs_are_well_formed() -> None:
-    specs = rs.SA_SPECS
+    specs = sa.SA_SPECS
     assert len(specs) == 16
     kinds = {s.kind for s in specs}
     assert kinds == {"global", "cooling_tech", "market_penetration"}
@@ -20,8 +20,8 @@ def test_sa_specs_are_well_formed() -> None:
 
 
 def test_global_reference_values_pull_from_scenarios() -> None:
-    refs = rs.reference_values_for(
-        rs.SASpec("T_thresh_C", "global", 15, 30, "threshold temperature", "°C"),
+    refs = sa.reference_values_for(
+        sa.SASpec("T_thresh_C", "global", 15, 30, "threshold temperature", "°C"),
         global_param_dict={"SQ": {"T_thresh_C": 24.0}, "2050_H": {"T_thresh_C": 26.0}},
     )
     assert refs == {"SQ": 24.0, "2050_H": 26.0}
@@ -29,8 +29,8 @@ def test_global_reference_values_pull_from_scenarios() -> None:
 
 def test_cooling_tech_reference_values_are_the_per_scenario_mean() -> None:
     # The cooling-tech runner indexes on mean(variable) * multiplier, so the reference is the mean.
-    refs = rs.reference_values_for(
-        rs.SASpec("SEER", "cooling_tech", 0.5, 3, "SEER", "×"),
+    refs = sa.reference_values_for(
+        sa.SASpec("SEER", "cooling_tech", 0.5, 3, "SEER", "×"),
         global_param_dict={"SQ": {}, "2050_H": {}},
         cooling_tech_param_dict={
             "SQ": [{"SEER": 3.0}, {"SEER": 5.0}],
@@ -43,8 +43,8 @@ def test_cooling_tech_reference_values_are_the_per_scenario_mean() -> None:
 def test_market_penetration_reference_is_weighted_mpr_percent() -> None:
     # Weighted total market-penetration rate in percent: shares summed per building type,
     # weighted by prevalence, times 100.
-    refs = rs.reference_values_for(
-        rs.SASpec("market_penetration", "market_penetration", 0, 5.86, "MPR", "%"),
+    refs = sa.reference_values_for(
+        sa.SASpec("market_penetration", "market_penetration", 0, 5.86, "MPR", "%"),
         global_param_dict={"SQ": {}},
         building_type_param_dict={
             "SQ": [

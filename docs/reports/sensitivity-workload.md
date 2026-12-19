@@ -11,7 +11,7 @@ I could not find the log, commit or machine behind it, so nothing below validate
 
 ## The workload
 
-`SA_SPECS` in `scripts/run_sensitivity.py` lists 16 analyses (15 when the timings below were taken),
+`SA_SPECS` in `cdm/sensitivity_analysis.py` lists 16 analyses (15 when the timings below were taken),
 each swept over `sa_steps` = 21 values on the full stock (64,393 eligible buildings), the status-quo scenario and the 2021–2025 weather window
 (43,800 hours). Each point evaluates environmental impacts. The sweeps share the heat balance
 where their inputs allow it.
