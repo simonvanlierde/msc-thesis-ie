@@ -8,6 +8,7 @@ import type {
   Archetype,
   BuurtCollection,
   GhgStages,
+  NumbersMovedStep,
   Scenario,
   ScenarioKey,
   ScenariosData,
@@ -50,6 +51,15 @@ const archetype = {
   P_peak_kW: "number",
   ghg: "object",
 } satisfies Shape<Archetype>;
+const movedStep = {
+  step: "string",
+  href: "string",
+  floor_area_m2: "number",
+  E_cooling_kWh: "number",
+  electricity_kWh: "number",
+  GHG_emissions_total_kgCO2eq: "number",
+  ADP_kgSbeq: "number",
+} satisfies Shape<NumbersMovedStep>;
 const scenario = {
   label: "string",
   totals: "object",
@@ -98,7 +108,14 @@ function length(series: unknown, n: number, where: string) {
 }
 
 function checkScenarios(data: unknown) {
-  const d = shape(data, { meta: "object", scenarios: "object" }, "scenarios");
+  const d = shape(
+    data,
+    { meta: "object", scenarios: "object", numbers_moved: "object" },
+    "scenarios",
+  );
+  for (const [i, step] of (d.numbers_moved as unknown[]).entries()) {
+    shape(step, movedStep, `numbers_moved[${i}]`);
+  }
   const meta = shape(d.meta, scenariosMeta, "meta");
   sameKeys(meta.scenario_order, SCENARIO_KEYS, "meta.scenario_order");
   sameKeys(meta.ghg_stages, Object.keys(stages).sort(), "meta.ghg_stages");
@@ -168,6 +185,7 @@ describe("committed dashboard data matches types.ts", () => {
   // One renamed key per file: the check must notice each.
   it.each([
     ["scenarios.json", "electricity_kWh", checkScenarios],
+    ["scenarios.json", "step", checkScenarios],
     ["temporal.json", "by_scenario", checkTemporal],
     ["cooling_by_buurt.geojson", "buurtnaam", checkBuurten],
     ["cooling_by_buurt.geojson", "SQ__E_cooling_kWh", checkBuurten],

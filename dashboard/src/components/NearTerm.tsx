@@ -13,7 +13,7 @@ function delta(a: number, b: number): string {
   return `${p > 0 ? "+" : p < 0 ? "−" : "±"}${Math.abs(p)}%`;
 }
 
-/** Act 2: by 2030, a cleaner grid pulls emissions down while demand holds steady,
+/** Act 2: in the 2030 scenario, a cleaner grid pulls emissions down while demand holds steady,
  *  setting up why the 2050 scenarios diverge so widely. */
 export function NearTerm({ data }: Props) {
   const sq = data.scenarios.SQ.totals;
@@ -21,7 +21,7 @@ export function NearTerm({ data }: Props) {
 
   return (
     <Act id="near" variant="near" labelledBy="near-h">
-      <h2 id="near-h">By 2030, a cleaner grid cuts emissions</h2>
+      <h2 id="near-h">In the 2030 scenario, a cleaner grid cuts emissions</h2>
       <p className="lede">{SCENARIO_META["2030"].blurb}</p>
 
       <div className="deltas">

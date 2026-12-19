@@ -3,6 +3,7 @@ import { gwh, ktCO2, num, pct } from "../lib/format";
 import { officeHeadline } from "../lib/transform";
 import type { ScenariosData } from "../lib/types";
 import { Act } from "./Act";
+import { NUMBERS_MOVED_ID } from "./NumbersMoved";
 
 interface Props {
   data: ScenariosData;
@@ -43,6 +44,7 @@ export function Wordmark() {
 export function TodayHero({ data }: Props) {
   const s = data.scenarios.SQ;
   const h = officeHeadline(s.archetypes);
+  const thesis = data.numbers_moved[0];
   const [open, setOpen] = useState<string | null>(null);
 
   const demandIntensity = s.totals.E_cooling_kWh / s.totals.floor_area_m2;
@@ -99,8 +101,10 @@ export function TodayHero({ data }: Props) {
       </p>
       <p className="note hero__now">
         Baseline: 2025 building register, 2021–2025 KNMI weather, 2025 Dutch grid (262 g
-        CO₂-eq/kWh), and cooling-equipment shares based on a 2021 TNO survey. Numbers differ from
-        the 2024 thesis.
+        CO₂-eq/kWh), and cooling shares from a 2021 TNO survey. Demand is{" "}
+        {pct(Math.abs(s.totals.E_cooling_kWh - thesis.E_cooling_kWh), thesis.E_cooling_kWh)}{" "}
+        {s.totals.E_cooling_kWh < thesis.E_cooling_kWh ? "below" : "above"} the 2024 thesis:{" "}
+        <a href={`#${NUMBERS_MOVED_ID}`}>how the numbers moved</a>.
       </p>
 
       <div className="tiles">

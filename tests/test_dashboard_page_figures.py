@@ -1,11 +1,14 @@
 """The figures the README and the dashboard state in their copy must match the committed scenario data."""
 
+import json
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from dashboard.scripts import build_scenarios
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COPIED = (
@@ -17,6 +20,7 @@ COPIED = (
     "dashboard/src/lib/scenarioMeta.ts",
     "dashboard/public/data/scenarios.json",
     "data/input/parameters",
+    "data/output/CDM_results_SQ_full.csv",
 )
 
 
@@ -68,7 +72,7 @@ def test_page_figures_match_committed_scenarios() -> None:
         ("dashboard/index.html", "cause 66% of its", "cause 67% of its"),
         ("docs/methods.md", "is 1,077 MW", "is 1,078 MW"),
         ("dashboard/src/components/Coda.tsx", "starting at 23 °C", "starting at 24 °C"),
-        ("dashboard/src/lib/scenarioMeta.ts", "average 0.3 °C warmer", "average 0.4 °C warmer"),
+        ("dashboard/src/lib/scenarioMeta.ts", "summers 0.3 °C warmer", "summers 0.4 °C warmer"),
         ("dashboard/src/lib/scenarioMeta.ts", 'grid: "159 g CO₂-eq/kWh (stalls)"', 'grid: "160 g CO₂-eq/kWh (stalls)"'),
         ("dashboard/src/lib/scenarioMeta.ts", "+182% new homes", "+180% new homes"),
         ("dashboard/src/lib/scenarioMeta.ts", "GWP 809", "GWP 810"),
@@ -105,3 +109,43 @@ def test_page_check_fails_when_two_scenarios_swap_values(tmp_path: Path, a: str,
     result = _check(tmp_path)
     assert result.returncode != 0
     assert "page source no longer shows" in result.stderr
+
+
+def _rebuild_numbers_moved(root: Path) -> None:
+    """Regenerate the copied scenarios.json's numbers_moved from the copied methods page, as a build would."""
+    out = root / "dashboard/public/data/scenarios.json"
+    data = json.loads(out.read_text())
+    data["numbers_moved"] = build_scenarios.numbers_moved(root / "docs/methods.md", root / "data/output")
+    out.write_text(json.dumps(data))
+
+
+# The "how the numbers moved" steps come from the methods table. A table edit without a rebuild is
+# stale data; a rebuilt table whose v1.1.0 or last row no longer gives the totals is a wrong table.
+@pytest.mark.parametrize(
+    ("old", "new", "rebuild", "message"),
+    [
+        ("| 807.1 |", "| 807.2 |", False, "numbers_moved is out of date"),
+        ("| 527.2 |", "| 527.3 |", True, "v1.1.0 E_cooling_kWh"),
+        ("| 793.6 |", "| 793.7 |", True, "now E_cooling_kWh"),
+        ("| 22.9 | 4.4 |", "| 23.0 | 4.4 |", True, "now GHG_emissions_total_kgCO2eq"),
+    ],
+)
+def test_page_check_fails_when_the_numbers_moved_table_drifts(
+    tmp_path: Path,
+    old: str,
+    new: str,
+    *,
+    rebuild: bool,
+    message: str,
+) -> None:
+    _copy_inputs(tmp_path)
+    methods = tmp_path / "docs/methods.md"
+    text = methods.read_text()
+    assert text.count(old) == 1
+    methods.write_text(text.replace(old, new))
+    if rebuild:
+        _rebuild_numbers_moved(tmp_path)
+
+    result = _check(tmp_path)
+    assert result.returncode != 0
+    assert message in result.stderr

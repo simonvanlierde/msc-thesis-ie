@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 import tomllib
 from collections import Counter
 from pathlib import Path
@@ -130,6 +131,7 @@ def build(src_dir: Path, paper_numbers: Path) -> dict:
             "scenario_order": list(SCENARIOS),
         },
         "scenarios": scenarios,
+        "numbers_moved": numbers_moved(),
     }
 
 
@@ -151,6 +153,25 @@ V110_E_COOLING_KWH = {
     "2050_H": 944_529_798.78,
 }
 V110_SQ = {"electricity_kWh": 59_473_062.08, "GHG_emissions_total_kgCO2eq": 18_355_395.38, "ADP_kgSbeq": 28.436}
+
+# "How the numbers moved": the 2024 thesis results, then each row of the methods page's table.
+THESIS_RESULTS = REPO / "data" / "output"  # the committed 2024 thesis results
+REPO_URL = "https://github.com/simonvanlierde/msc-thesis-ie"
+METHODS_URL = f"{REPO_URL}/blob/main/docs/methods.md"
+THESIS_URL = "https://repository.tudelft.nl/record/uuid:32222863-536f-464a-b8c6-6c2283a7249a"
+MOVED_HEADING = "### How the numbers moved since v1.1.0"
+# Table header -> (scenarios.json key, factor from the table's unit to the model's, decimals shown).
+MOVED_COLUMNS = {
+    "Floor area (million m²)": ("floor_area_m2", 1e6, 2),
+    "Cooling demand (GWh)": ("E_cooling_kWh", 1e6, 1),
+    "Electricity (GWh)": ("electricity_kWh", 1e6, 1),
+    "GHG (kt CO₂-eq)": ("GHG_emissions_total_kgCO2eq", 1e6, 1),
+    "ADP (kg Sb-eq)": ("ADP_kgSbeq", 1, 1),
+}
+# The table's first row is v1.1.0 as published; every change between the thesis and it, in one step.
+V110_STEP = (
+    "v1.1.0: heat island per building from air temperature, 2021\N{EN DASH}2025 weather, 2025 grid and buildings"
+)
 
 # From CSV columns scenarios.json does not carry: a build checks them against the SQ result CSV,
 # --check only finds them in the text.
@@ -302,7 +323,7 @@ def page_figures(data: dict, params_dir: Path) -> list[tuple[Place, str]]:
         (CODA, f"still starts at {by_scen['2050_M']['T_thresh_C']:g} °C"),
         (CODA, f"cooling starting at {by_scen['2050_H']['T_thresh_C']:g} °C"),
         # scenarioMeta.ts, each phrase inside its own scenario's block
-        ((META, "2030"), f"Summers average {warming('2030')} °C warmer"),
+        ((META, "2030"), f"assumes summers {warming('2030')} °C warmer"),
         ((META, "2030"), grid_change),
         (
             (META, "2050_L"),
@@ -319,6 +340,58 @@ def page_figures(data: dict, params_dir: Path) -> list[tuple[Place, str]]:
         *(((META, k), f' · GWP {by_scen[k]["gwp_refrigerant_kgCO2eq_kg"]:g}"') for k in scen),
         *(((META, k), f'stock: "{stock(k)}"') for k in paths),
     ]
+
+
+def numbers_moved(methods: Path = METHODS, thesis_dir: Path = THESIS_RESULTS) -> list[dict]:
+    """SQ city totals after each change: the 2024 thesis, then the methods page's table row by row."""
+    rows: list[list[str]] = []
+    for line in methods.read_text().split(MOVED_HEADING, 1)[1].splitlines():
+        if line.startswith("|"):
+            rows.append([c.strip() for c in line.strip().strip("|").split("|")])
+        elif rows:
+            break
+    header, _rule, *body = rows
+    cols = {i: MOVED_COLUMNS[h] for i, h in enumerate(header) if h in MOVED_COLUMNS}
+    assert len(cols) == len(MOVED_COLUMNS), f"{methods.name}: the table under {MOVED_HEADING!r} lost a column"
+    assert body[0][0] == "v1.1.0 as published", f"{methods.name}: the table must start at v1.1.0, not {body[0][0]!r}"
+
+    thesis = summarise(read_scenario("SQ", thesis_dir))["totals"]
+    steps = [{"step": "2024 thesis", "href": THESIS_URL, **{k: thesis[k] for k, _, _ in cols.values()}}]
+    for i, row in enumerate(body):
+        m = re.fullmatch(r"(?:\+ )?(.+?)(?: \(#(\d+)\))?", row[0])
+        assert m, row[0]
+        if i == 0:
+            step, href = V110_STEP, f"{METHODS_URL}#changes-since-the-2024-thesis"
+        else:
+            step = m[1] if re.match(r"v\d", m[1]) else m[1][0].upper() + m[1][1:]
+            href = f"{REPO_URL}/pull/{m[2]}" if m[2] else f"{METHODS_URL}#how-the-numbers-moved-since-v110"
+        steps.append(
+            {
+                "step": step,
+                "href": href,
+                **{k: round(float(row[c].replace(",", "")) * f, 6) for c, (k, f, _) in cols.items()},
+            },
+        )
+    return steps
+
+
+def check_numbers_moved(data: dict, methods: Path = METHODS, thesis_dir: Path = THESIS_RESULTS) -> None:
+    """The view's steps match the methods page, which starts at v1.1.0 and ends at the committed SQ totals."""
+    steps = numbers_moved(methods, thesis_dir)
+    assert data.get("numbers_moved") == steps, (
+        f"numbers_moved is out of date with {methods.name}: rebuild scenarios.json"
+    )
+    ends = {
+        "v1.1.0": (steps[1], {"E_cooling_kWh": V110_E_COOLING_KWH["SQ"], **V110_SQ}),
+        "now": (steps[-1], data["scenarios"]["SQ"]["totals"]),
+    }
+    wrong = [
+        f"{end} {k}: table {row[k] / f:g}, data {round(totals[k] / f, d):g}"
+        for end, (row, totals) in ends.items()
+        for k, f, d in MOVED_COLUMNS.values()
+        if k in totals and round(totals[k] / f, d) != round(row[k] / f, d)
+    ]
+    assert not wrong, f"{methods.name} {MOVED_HEADING!r} no longer matches the data: {wrong}"
 
 
 def check_stock_literals(src_dir: Path) -> None:
@@ -363,6 +436,7 @@ def self_check(data: dict, params_dir: Path = PARAMETERS) -> None:
         if texts[place].count(phrase) < n
     ]
     assert not missing, f"page source no longer shows: {missing}"
+    check_numbers_moved(data)
     print(f"self-check OK  {len(figures)} figures in the README and the page match the data")
 
 

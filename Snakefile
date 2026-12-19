@@ -809,6 +809,9 @@ rule dashboard_build:
         buurten=CBS_BUURTEN,
         # The modelled floor-area share, which the README states.
         paper_numbers=f"{RESULTS_DIR}/paper_numbers.json",
+        # "How the numbers moved": the thesis results, then the methods page's table.
+        methods="docs/methods.md",
+        thesis_results="data/output/CDM_results_SQ_full.csv",
         scripts=DASHBOARD_SCRIPTS,
         model_src=local_imports(*DASHBOARD_SCRIPTS),
     output:

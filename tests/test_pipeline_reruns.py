@@ -48,12 +48,15 @@ def workflow(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
         "main.ipynb",
         "gis.ipynb",
         "dashboard/scripts",
+        "docs/methods.md",
+        "data/output/CDM_results_SQ_full.csv",
     ):
         source = ROOT / name
         destination = tmp_path / name
         if source.is_dir():
             shutil.copytree(source, destination, ignore=shutil.ignore_patterns("__pycache__"))
         else:
+            destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination)
     # Only output paths come from --summary: no shell command or remote data is executed.
     summary = _snakemake(tmp_path, target, "--summary")

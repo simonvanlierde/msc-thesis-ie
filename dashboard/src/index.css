@@ -735,6 +735,17 @@ caption {
   font-size: 0.85rem;
   margin-bottom: 0.3rem;
 }
+/* How the numbers moved: the step names are row headers, read as text, not as bold labels. */
+.moved .segmented {
+  margin-top: 0.75rem;
+}
+.moved tbody th {
+  font-weight: 400;
+  text-align: left;
+}
+.moved td {
+  white-space: nowrap; /* a value never breaks between its number and unit */
+}
 .tooltip {
   background: var(--surface);
   color: var(--text-primary);

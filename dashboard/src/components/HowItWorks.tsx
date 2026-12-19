@@ -2,6 +2,7 @@ import { pct } from "../lib/format";
 import { REPO_URL, THESIS_URL } from "../lib/links";
 import type { ScenariosData } from "../lib/types";
 import { Act } from "./Act";
+import { NumbersMoved } from "./NumbersMoved";
 
 const METHODS_URL = `${REPO_URL}/blob/main/docs/methods.md`;
 
@@ -67,9 +68,8 @@ export function HowItWorks({ data }: { data: ScenariosData }) {
       <h2 id="model-h">How the model works</h2>
       <p className="lede">
         Every number on this page comes from one hourly calculation across ~63,000 buildings in The
-        Hague. Equations, inputs and changes since the thesis are on{" "}
-        <a href={METHODS_URL}>the methods page</a>; validation and sensitivity analyses are in
-        chapter 3 of the <a href={THESIS_URL}>2024 thesis</a>.
+        Hague. Equations and inputs are on <a href={METHODS_URL}>the methods page</a>; validation
+        and sensitivity analyses are in chapter 3 of the <a href={THESIS_URL}>2024 thesis</a>.
       </p>
 
       <ol className="chain">
@@ -89,6 +89,7 @@ export function HowItWorks({ data }: { data: ScenariosData }) {
           </li>
         ))}
       </ol>
+      <NumbersMoved steps={data.numbers_moved} />
     </Act>
   );
 }

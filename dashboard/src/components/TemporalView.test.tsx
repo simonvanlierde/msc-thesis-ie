@@ -66,3 +66,16 @@ it.each([
   expect(tickValues.map(format).slice(0, 4)).toEqual(firstTicks);
   expect(tickValues.every((t) => t.endsWith(" 00:00"))).toBe(true);
 });
+
+it("says a future scenario's week is past weather with that scenario applied", () => {
+  const props = { temporal: temporal as TemporalData, elec: { residential: 1, office: 1 } };
+  const { rerender } = render(
+    <TemporalView {...props} scenario="SQ" palette={getPalette("light")} />,
+  );
+  expect(screen.queryByText(/2023 weather\./)).toBeNull();
+  rerender(<TemporalView {...props} scenario="2050_M" palette={getPalette("light")} />);
+  expect(screen.getByText(/2023 weather\./)).toBeVisible();
+  expect(
+    screen.getByText(/keeps past dates: it is not a forecast/, { exact: false }),
+  ).toBeInTheDocument();
+});

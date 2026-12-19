@@ -336,8 +336,9 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         </div>
         <Legend items={useLegend} title="Building use" />
         <figcaption>
-          The {coolingWeek} · {hwWeek}. {USE_LABEL[peak.use] ?? peak.use} peak: {num(peak.y, 3)} GW
-          at {peak.x}.
+          The {coolingWeek} · {hwWeek}
+          {scenario !== "SQ" && " weather"}. {USE_LABEL[peak.use] ?? peak.use} peak:{" "}
+          {num(peak.y, 3)} GW at {peak.x}.
           {isElec &&
             " Hourly electricity is approximate and slightly overstates the peak hours that installed equipment cannot cover."}
         </figcaption>
@@ -347,9 +348,11 @@ export function TemporalView({ temporal, scenario, elec, palette }: Props) {
         <summary>About these numbers</summary>
         <p className="scope-note">
           The model scales profiles from a stratified sample of buildings to the selected scenario's
-          annual totals. Cooling demand measures heat to remove; electricity use measures what
-          cooling equipment draws. Hourly electricity scales cooling demand by each building use's
-          annual ratio.
+          annual totals. A future scenario applies its warming and other assumptions to the same{" "}
+          {temporal.meta.weather_years} weather, so its hottest week keeps past dates: it is not a
+          forecast of that week. Cooling demand measures heat to remove; electricity use measures
+          what cooling equipment draws. Hourly electricity scales cooling demand by each building
+          use's annual ratio.
         </p>
       </details>
       <details className="datatable">

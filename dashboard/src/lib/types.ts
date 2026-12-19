@@ -54,6 +54,16 @@ export interface ScenariosData {
     coincident_peak_kW: number;
   };
   scenarios: Record<ScenarioKey, Scenario>;
+  /** SQ city totals after each change since the 2024 thesis, oldest first: the thesis
+   *  results, then the rows of docs/methods.md "How the numbers moved since v1.1.0". */
+  numbers_moved: NumbersMovedStep[];
+}
+
+export interface NumbersMovedStep extends Omit<ScenarioTotals, "CSI_kgSieq"> {
+  /** The change, in a line. */
+  step: string;
+  /** Its pull request, the methods page or the thesis. */
+  href: string;
 }
 
 export interface TemporalData {

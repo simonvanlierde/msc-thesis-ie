@@ -68,3 +68,28 @@ test("with JavaScript off, the page still links the thesis, dataset and code", a
   }
   await context.close();
 });
+
+test("the hero's thesis line links to the numbers-moved view, which fits the phone", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const note = page.locator("#today .hero__now");
+  // Size and direction, not only "differ".
+  await expect(note).toContainText(/Demand is \d+% (below|above) the 2024 thesis/);
+  await note.getByRole("link", { name: "how the numbers moved" }).click();
+  const view = page.locator("details#numbers-moved");
+  await expect(view).toHaveAttribute("open", "");
+  const table = view.getByRole("table");
+  await expect(table.getByRole("row").nth(1)).toContainText("2024 thesis");
+  await expect(view.getByRole("link", { name: /solar gain/i })).toHaveAttribute(
+    "href",
+    /\/pull\/131$/,
+  );
+  // No sideways scroll at 390 px: the table wraps its step names instead.
+  const overflow = await view.evaluate((el) => {
+    const box = el.querySelector(".table-scroll") as HTMLElement;
+    return { page: document.documentElement.scrollWidth, box: box.scrollWidth - box.clientWidth };
+  });
+  expect(overflow.page).toBeLessThanOrEqual(390);
+  expect(overflow.box).toBe(0);
+});

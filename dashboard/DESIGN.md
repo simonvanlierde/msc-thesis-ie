@@ -34,7 +34,8 @@ figures. Public Sans for everything else, including stat values. Both are self-h
 
 Stat tiles (value with a smaller unit, expandable explainer), the model chain, the path switcher
 (sticky below the masthead, whose height is published as `--masthead-h`), segmented controls,
-`datatable` disclosures, the neighbourhood map with a value strip, nivo line charts, stacked
+`datatable` disclosures (one of them, "How the numbers moved", opens when a link targets
+`#numbers-moved`), the neighbourhood map with a value strip, nivo line charts, stacked
 life-cycle rows.
 
 ## Motion

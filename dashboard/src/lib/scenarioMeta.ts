@@ -43,7 +43,7 @@ export const SCENARIO_META: Record<ScenarioKey, ScenarioMeta> = {
     short: "2030",
     tagline: "Close, and mostly locked in",
     blurb:
-      "Summers average 0.3 °C warmer, while grid emissions fall from 262 to 159 g CO₂-eq/kWh and refrigerants shift to R-32.",
+      "The scenario assumes summers 0.3 °C warmer, grid emissions falling from 262 to 159 g CO₂-eq/kWh, and a shift to R-32 refrigerant.",
     assumptions: {
       warming: "+0.3 °C summer",
       comfort: "Cools at 25 °C",
