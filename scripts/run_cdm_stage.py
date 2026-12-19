@@ -1,8 +1,4 @@
-"""Snakemake wrappers for the thesis cooling-demand notebook stages.
-
-The code below follows the executable cells in ``main.ipynb`` and delegates the
-scientific calculations to the existing ``cdm`` package.
-"""
+"""Snakemake wrappers for the two halves of the model in ``cdm.model``: cooling demand, then impacts."""
 
 from __future__ import annotations
 
@@ -16,14 +12,8 @@ import pandas as pd
 
 from cdm.aggregation import aggregate_results
 from cdm.constants import ENERGY_LABEL_LIST_COLUMNS, PARAMETER_COLUMNS_TO_DROP_AFTER_CALCULATIONS, SCENARIOS
-from cdm.environmental import (
-    calculate_environmental_impacts_from_cooling_demand,
-    calculate_environmental_parameters_for_cooling_technologies,
-)
-from cdm.hourly import cooling_metrics_with_city_demand
-from cdm.parameters import add_cooling_technology_data_to_buildings, add_parameters_to_buildings
-from cdm.readers import PARAMETERS_TOML, load_parameters, read_buildings, read_global_parameters
-from cdm.time_series import create_time_series
+from cdm.model import run_city_cooling_demand_stage, run_impact_stage
+from cdm.readers import load_parameters, read_buildings
 
 
 def _drop_array_columns(buildings: pd.DataFrame) -> gpd.GeoDataFrame:
@@ -43,36 +33,15 @@ def _drop_array_columns(buildings: pd.DataFrame) -> gpd.GeoDataFrame:
 
 
 def run_cooling_demand(args: argparse.Namespace) -> None:
-    """Run the notebook's parameter assignment, time series and CDM steps."""
+    """Run the expensive half of the model and write its per-building and city-hourly results."""
     parameters = load_parameters(args.scenario)
-    global_parameters = parameters["global"]
-    building_type_parameters = parameters["building_type"]
-    energy_class_parameters = parameters["energy_class"]
-    cooling_technology_parameters = parameters["cooling_technology"]
-
-    buildings = read_buildings(Path(args.buildings), args.buildings_layer)
-    raw_weather_data = pd.read_csv(args.weather_csv, parse_dates=["date"])
-
-    buildings = add_parameters_to_buildings(
-        buildings,
-        global_parameters,
-        building_type_parameters,
-        energy_class_parameters,
-    )
-    cooling_technologies = calculate_environmental_parameters_for_cooling_technologies(
-        cooling_technology_parameters,
-        global_parameters,
-    )
-    buildings = add_cooling_technology_data_to_buildings(buildings, cooling_technologies)
-    time_series = create_time_series(
-        global_parameters,
-        raw_weather_data,
+    buildings, city_Wh = run_city_cooling_demand_stage(
+        read_buildings(Path(args.buildings), args.buildings_layer),
+        pd.read_csv(args.weather_csv, parse_dates=["date"]),
+        parameters["global"],
+        parameters["building_type"],
+        parameters["energy_class"],
         args.presence_load_factors,
-    )
-    buildings, city_Wh = cooling_metrics_with_city_demand(
-        buildings,
-        time_series,
-        global_parameters,
         workers=args.workers,
     )
 
@@ -91,15 +60,15 @@ def write_intermediate(buildings: pd.DataFrame, path: Path) -> None:
 
 
 def run_lca(args: argparse.Namespace) -> None:
-    """Run the notebook's environmental-impact and aggregation steps."""
-    global_parameters = read_global_parameters(PARAMETERS_TOML, args.scenario)
-
-    buildings = gpd.read_parquet(args.cooling_demand)
-    buildings, _impact_summary = calculate_environmental_impacts_from_cooling_demand(
-        buildings,
-        global_parameters,
+    """Run the cheap half of the model on the cooling-demand stage output, and aggregate it."""
+    parameters = load_parameters(args.scenario)
+    buildings, _impact_summary = run_impact_stage(
+        gpd.read_parquet(args.cooling_demand),
+        parameters["global"],
+        parameters["building_type"],
+        parameters["cooling_technology"],
     )
-    buildings_agg = aggregate_results(buildings, global_parameters)
+    buildings_agg = aggregate_results(buildings, parameters["global"])
 
     geodata_output_path = Path(args.geodata_output)
     csv_output_path = Path(args.csv_output)

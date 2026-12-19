@@ -17,6 +17,7 @@ Three variants run the same harness on different building stocks:
 """
 
 import os
+import sys
 from pathlib import Path
 
 import geopandas as gpd
@@ -27,17 +28,19 @@ import requests
 
 from cdm.aggregation import aggregate_results
 from cdm.hourly import coincident_peak_kW, cooling_metrics_with_city_demand, summarize_hourly_flows
+from cdm.model import run_cooling_demand_stage, run_impact_stage, run_model
 from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import (
     PARAMETER_DIR,
     PARAMETERS_TOML,
+    load_parameters,
     read_buildings,
     read_global_parameters,
     read_parameter_specific_data,
 )
-from cdm.sensitivity_analysis import run_CDM_model_for_SA, run_cooling_demand_stage, run_impact_stage
 from cdm.thermodynamic import calc_cooling_demand_metrics_for_df
 from cdm.time_series import create_time_series, get_raw_weather_data
+from scripts import run_cdm_stage
 from scripts.paper_numbers import intensity
 
 SCENARIO = "SQ"
@@ -154,7 +157,7 @@ def _run_sq_total_cooling_demand(monkeypatch: pytest.MonkeyPatch, buildings: pd.
     """Run the full SQ pipeline on ``buildings`` (forcing the local weather backup); return E_cooling_kWh totals per end use."""
     inputs = _load_sq_inputs(monkeypatch)
 
-    result, _impact_summary = run_CDM_model_for_SA(
+    result, _impact_summary = run_model(
         buildings,
         inputs["raw_weather_data"],
         inputs["global_parameters"],
@@ -199,13 +202,13 @@ def test_hoisted_demand_stage_matches_monolithic_run(monkeypatch: pytest.MonkeyP
     """The SA drivers hoist run_cooling_demand_stage out of the loop; that must match the whole model.
 
     Running the demand stage once and feeding it to run_impact_stage has to give exactly what
-    run_CDM_model_for_SA gives, so hoisting it above an SA loop over cooling-technology variables
+    run_model gives, so hoisting it above an SA loop over cooling-technology variables
     does not change the result.
     """
     inputs = _load_sq_inputs(monkeypatch)
     buildings = make_synthetic_stock(n=500)
 
-    combined, combined_summary = run_CDM_model_for_SA(
+    combined, combined_summary = run_model(
         buildings.copy(),
         inputs["raw_weather_data"],
         inputs["global_parameters"],
@@ -305,7 +308,7 @@ def test_sa_intensities_equal_paper_numbers_intensities(monkeypatch: pytest.Monk
     stock["id_BAG"] = np.arange(len(stock))  # aggregate_results counts it
     if weighted:
         stock["stock_weight"] = np.linspace(1.0, 5.0, len(stock))
-    result, summary = run_CDM_model_for_SA(
+    result, summary = run_model(
         stock,
         inputs["raw_weather_data"],
         inputs["global_parameters"],
@@ -432,3 +435,60 @@ def test_full_pipeline_sq_bag_with_synthetic_labels(monkeypatch: pytest.MonkeyPa
     lines = [f"  {end_use:<12}{kwh / 1e6:8.2f} GWh/yr" for end_use, kwh in [*totals.items(), ("total", totals.sum())]]
     print(f"\nSQ cooling demand, {len(buildings):,}-building fixture, synthetic labels:", *lines, sep="\n")  # noqa: T201
     _assert_end_uses_within_tolerance(totals, REFERENCE_BAG_SYNTHETIC_LABELS_KWH)
+
+
+@pytest.mark.skipif(
+    not all(path.exists() for path in REQUIRED_INPUTS),
+    reason="real SQ parameter / weather inputs are not checked out",
+)
+@pytest.mark.parametrize("scenario", ["SQ", "2050_H"])
+def test_production_stages_equal_the_model_on_the_bag_fixture(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    scenario: str,
+) -> None:
+    """The two Snakemake stages, through their GeoParquet intermediate, give exactly what run_model gives."""
+    raw_weather_data = _load_sq_inputs(monkeypatch)["raw_weather_data"]
+    weather_csv = tmp_path / "weather.csv"
+    raw_weather_data.to_csv(weather_csv, index=False)
+    stock = gpd.read_file(BAG_FIXTURE, layer="buildings")
+    # read_buildings keeps only labelled buildings; cycle through the labels as the fixture test does.
+    stock["energy_label"] = "A"
+    stock["energy_label_int"] = np.arange(len(stock)) % 12 + 1
+    stock_gpkg = tmp_path / "buildings.gpkg"
+    stock.to_file(stock_gpkg, layer="buildings", driver="GPKG")
+
+    for argv in (
+        [
+            "cooling-demand",
+            *("--scenario", scenario, "--buildings", stock_gpkg, "--buildings-layer", "buildings"),
+            *("--presence-load-factors", PARAMETER_DIR / "presence_load_factors.csv", "--weather-csv", weather_csv),
+            *("--output", tmp_path / "demand.parquet", "--city-hourly-output", tmp_path / "city.csv"),
+        ],
+        [
+            "lca",
+            *("--scenario", scenario, "--cooling-demand", tmp_path / "demand.parquet"),
+            *("--geodata-output", tmp_path / "results.gpkg", "--geodata-output-layer", "results"),
+            *("--csv-output", tmp_path / "stage.csv"),
+        ],
+    ):
+        monkeypatch.setattr(sys, "argv", ["run_cdm_stage", *map(str, argv)])
+        run_cdm_stage.main()
+
+    parameters = load_parameters(scenario)
+    buildings, _ = run_model(
+        read_buildings(stock_gpkg, "buildings"),
+        pd.read_csv(weather_csv, parse_dates=["date"]),
+        parameters["global"],
+        parameters["building_type"],
+        parameters["energy_class"],
+        parameters["cooling_technology"],
+        str(PARAMETER_DIR / "presence_load_factors.csv"),
+    )
+    aggregate_results(buildings, parameters["global"]).to_csv(tmp_path / "model.csv", index=False)
+
+    pd.testing.assert_frame_equal(
+        pd.read_csv(tmp_path / "stage.csv"),
+        pd.read_csv(tmp_path / "model.csv"),
+        check_exact=True,
+    )

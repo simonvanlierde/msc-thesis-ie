@@ -12,9 +12,9 @@ import numpy as np
 import pytest
 
 from cdm.aggregation import aggregate_results
+from cdm.model import run_impact_stage
 from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import read_buildings
-from cdm.sensitivity_analysis import run_impact_stage
 from cdm.thermodynamic import (
     FLOW_DTYPE,
     calc_cooling_demand_metrics_for_df,

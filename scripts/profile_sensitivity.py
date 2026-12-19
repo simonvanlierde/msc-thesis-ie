@@ -20,10 +20,9 @@ import requests
 
 from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import PRESENCE_LOAD_FACTORS_CSV, load_parameters, read_buildings
-from cdm.sensitivity_analysis import sweep_points
+from cdm.sensitivity_analysis import SA_SPECS, build_static_parameters, run_sa, sweep_points
 from cdm.time_series import get_raw_weather_data
 from scripts.build_dataset_release import build_release
-from scripts.run_sensitivity import SA_SPECS, _run_sa, build_static_parameters
 
 # The committed weather backup (data/input/parameters/raw_weather_data_2018_2022_HvH.csv, see
 # cdm/time_series.py) covers 2018-2022; the profile runs offline, so the window must fit in it.
@@ -48,7 +47,7 @@ def sensitivity(
     variable: str,
     weather_years: int = 1,
 ) -> dict:
-    """Run one production SA spec (as in scripts.run_sensitivity) on seeded real stock and offline weather.
+    """Run one production SA spec (an entry of cdm.sensitivity_analysis.SA_SPECS) on seeded real stock and offline weather.
 
     The weather window is the ``weather_years`` years ending ``BACKUP_END_YEAR``.
     """
@@ -82,7 +81,7 @@ def sensitivity(
     )["building_type"].value_counts(normalize=True)
     # The spec's own range, so the profile follows the production sweep.
     with patch("cdm.sensitivity_analysis.tqdm", lambda values, **_: values):
-        results = _run_sa(spec, static, steps, prevalence)
+        results = run_sa(spec, static, steps, prevalence)
     rows = len(sweep_points(spec.variable_name, spec.start, spec.end, steps)) if spec.kind == "global" else steps
     if results.shape != (rows, 5) or results.isna().any().any():
         msg = "sensitivity output has missing rows, impacts or values"

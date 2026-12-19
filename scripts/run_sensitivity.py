@@ -8,165 +8,26 @@ from __future__ import annotations
 
 import argparse
 import os
-from dataclasses import dataclass
 from pathlib import Path
 
 import matplotlib as mpl
 
-mpl.use("Agg")  # headless: the SA plot helpers call plt.show(); Agg makes that a no-op
+mpl.use("Agg")  # headless: the SA plot helpers only write files
 
 import pandas as pd
 
-from cdm import figures_sensitivity
 from cdm.constants import SCENARIOS
 from cdm.figures_sensitivity import post_process_SA_results
 from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import load_parameters, read_buildings
 from cdm.sensitivity_analysis import (
-    LIGHTING_SWEEP_PARAMETER,
-    PEAK_COOLING_CAP_PARAMETER,
+    SA_SPECS,
+    build_static_parameters,
     cooling_demand_from_static_parameters,
-    run_SA_for_total_market_penetration,
-    run_SA_for_variable_in_cooling_technology_parameters,
-    run_SA_for_variable_in_global_parameters,
+    reference_values_for,
+    run_sa,
 )
 from cdm.thermodynamic import DEFAULT_CHUNK_WORKERS
-
-
-@dataclass(frozen=True)
-class SASpec:
-    """One sensitivity analysis: which variable, which runner, and the swept range."""
-
-    variable_name: str
-    kind: str  # "global" | "cooling_tech" | "market_penetration"
-    start: float
-    end: float
-    print_name: str = ""
-    unit: str = ""
-
-
-# The 15 SAs the paper draft leans on, ranges copied from the corresponding main.ipynb cells, plus the
-# solar shading factor over SAP 2012 Table 6d's range (heavy to no overshading).
-SA_SPECS: list[SASpec] = [
-    SASpec("carbon_intensity_electric_grid_kgCO2eq_kWh", "global", 0, 1, "grid carbon intensity", "kgCO2eq/kWh"),
-    SASpec("gwp_refrigerant_kgCO2eq_kg", "global", 0, 20000, "refrigerant GWP", "kgCO2eq/kg"),
-    SASpec("carbon_intensity_production_kgCO2eq_kg", "global", 1, 10, "production carbon intensity", "kgCO2eq/kg"),
-    # range must bracket the 0.3 kgCO2eq/kg reference: the elasticity is read at the sweep row
-    # closest to the reference, and the first row of a sweep is always NaN (pct_change)
-    SASpec("carbon_intensity_EoL_kgCO2eq_kg", "global", 0, 3, "end-of-life carbon intensity", "kgCO2eq/kg"),
-    SASpec("people_density_office", "global", 0.04, 0.2, "office people density", "people/m2"),
-    SASpec(LIGHTING_SWEEP_PARAMETER, "global", 0.5, 25, "lighting internal heat gain", "W/m2"),
-    SASpec("T_thresh_C", "global", 15, 30, "cooling threshold temperature", "degC"),
-    # brackets the 1.0 reference; 0 = no UHI, 3 = triple every building's ceiling
-    SASpec("uhi_scale", "global", 0, 3, "UHI scale factor", "x reference"),
-    SASpec(PEAK_COOLING_CAP_PARAMETER, "global", 80, 99, "peak-cooling percentile cap", "percentile"),
-    SASpec("delta_T_summer_C", "global", -2, 8, "summer temperature shift", "degC"),
-    SASpec("solar_shading_factor", "global", 0.5, 1.0, "solar shading factor", "-"),
-    SASpec("SEER", "cooling_tech", 0.5, 3, "SEER", "x reference"),
-    SASpec("refrigerant_leakage_rate_relative", "cooling_tech", 0.05, 2, "refrigerant leakage rate", "x reference"),
-    SASpec("material_density_kg_kW", "cooling_tech", 0.2, 4, "material intensity", "x reference"),
-    SASpec("average_lifetime_yr", "cooling_tech", 0.2, 4, "equipment lifetime", "x reference"),
-    SASpec("market_penetration", "market_penetration", 0, 5.86, "total market penetration", "x reference"),
-]
-
-
-def reference_values_for(
-    spec: SASpec,
-    global_param_dict: dict[str, dict],
-    cooling_tech_param_dict: dict[str, list[dict]] | None = None,
-    building_type_param_dict: dict[str, list[dict]] | None = None,
-    building_type_prevalence: pd.Series | None = None,
-) -> dict[str, float]:
-    """The per-scenario reference value of the swept variable, in the runner's index units.
-
-    The reference must match the axis the runner indexes on, so ``post_process_SA_results``
-    normalises at the right point:
-    - global: the scenario's own parameter value;
-    - cooling_tech: the mean of the variable across cooling technologies (the runner indexes on
-      ``mean * multiplier``, so the reference is the mean, i.e. the multiplier-1 point);
-    - market_penetration: the weighted total market-penetration rate in percent (the runner
-      re-indexes its results to the measured total MPR * 100).
-    """
-    if spec.kind == "global":
-        return {s: global_param_dict[s][spec.variable_name] for s in global_param_dict}
-    if spec.kind == "cooling_tech":
-        if cooling_tech_param_dict is None:
-            msg = "cooling_tech_param_dict is required for cooling_tech specs"
-            raise ValueError(msg)
-        return {s: pd.DataFrame(cooling_tech_param_dict[s])[spec.variable_name].mean() for s in global_param_dict}
-    # market_penetration
-    if building_type_param_dict is None or building_type_prevalence is None:
-        msg = "building_type_param_dict and building_type_prevalence are required for market_penetration specs"
-        raise ValueError(msg)
-    refs = {}
-    for s in global_param_dict:
-        df = pd.DataFrame(building_type_param_dict[s]).set_index("building_type")
-        share_cols = [c for c in df.columns if c.startswith("cooling_technology_share")]
-        total_mpr = df[share_cols].sum(axis=1)
-        refs[s] = float(total_mpr.mul(building_type_prevalence).sum() * 100)
-    return refs
-
-
-def build_static_parameters(
-    buildings: pd.DataFrame,
-    raw_weather_data: pd.DataFrame,
-    params: dict,
-    presence: str,
-    *,
-    workers: int | None = None,
-) -> dict:
-    """Assemble the static_parameters dict the cdm.sensitivity_analysis runners expect."""
-    return {
-        "buildings": buildings,
-        "raw_weather_data": raw_weather_data,
-        "global_parameters": params["global"],
-        "building_type_parameters": params["building_type"],
-        "energy_class_parameters": params["energy_class"],
-        "cooling_technology_parameters": params["cooling_technology"],
-        "presence_load_factors_path": presence,
-        "workers": workers,
-    }
-
-
-def _run_sa(
-    spec: SASpec,
-    static_parameters: dict,
-    steps: int,
-    building_type_prevalence: pd.Series,
-    *,
-    baseline_demand: pd.DataFrame | None = None,
-) -> pd.DataFrame:
-    """Dispatch one SA to the runner matching its kind."""
-    if spec.kind == "global":
-        return run_SA_for_variable_in_global_parameters(
-            variable_name=spec.variable_name,
-            variable_start=spec.start,
-            variable_end=spec.end,
-            global_parameters=static_parameters["global_parameters"],
-            static_parameters=static_parameters,
-            calculation_steps=steps,
-            baseline_demand=baseline_demand,
-        )
-    if spec.kind == "cooling_tech":
-        return run_SA_for_variable_in_cooling_technology_parameters(
-            variable_name=spec.variable_name,
-            multiplier_start=spec.start,
-            multiplier_end=spec.end,
-            cooling_technology_parameters=static_parameters["cooling_technology_parameters"],
-            static_parameters=static_parameters,
-            calculation_steps=steps,
-            baseline_demand=baseline_demand,
-        )
-    # market_penetration
-    return run_SA_for_total_market_penetration(
-        multiplier_start=spec.start,
-        multiplier_end=spec.end,
-        building_type_parameters=static_parameters["building_type_parameters"],
-        building_type_prevalence=building_type_prevalence,
-        static_parameters=static_parameters,
-        calculation_steps=steps,
-        baseline_demand=baseline_demand,
-    )
 
 
 def main() -> None:
@@ -220,9 +81,6 @@ def main() -> None:
 
     image_dir = Path(args.image_dir)
     image_dir.mkdir(parents=True, exist_ok=True)
-    # The plot helpers in figures_sensitivity save to the module-level SA_IMAGE_DIR (three figures
-    # per SA). Point it at our declared output dir instead of the module default (data/output/images/SA).
-    figures_sensitivity.SA_IMAGE_DIR = str(image_dir)
 
     baseline_demand = cooling_demand_from_static_parameters(
         static_parameters,
@@ -231,7 +89,7 @@ def main() -> None:
     )
     rows = []
     for spec in SA_SPECS:
-        sa_results = _run_sa(
+        sa_results = run_sa(
             spec,
             static_parameters,
             args.steps,
@@ -250,6 +108,7 @@ def main() -> None:
             reference_values=refs,
             variable_name_print=spec.print_name,
             variable_unit_print=spec.unit,
+            image_dir=image_dir,
         )
         # post_process_SA_results returns a Series (elasticity per impact at the reference value).
         row = {"variable": spec.variable_name}

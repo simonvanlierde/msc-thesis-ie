@@ -23,11 +23,10 @@ import pytest  # noqa: E402
 import requests  # noqa: E402
 from shapely.geometry import Point  # noqa: E402
 
-from cdm.parameters import add_parameters_to_buildings  # noqa: E402
+from cdm.model import prepare_cooling_demand, run_impact_stage  # noqa: E402
 from cdm.readers import PRESENCE_LOAD_FACTORS_CSV, load_parameters  # noqa: E402
-from cdm.sensitivity_analysis import run_impact_stage  # noqa: E402
 from cdm.thermodynamic import calc_cooling_demand_metrics_for_df  # noqa: E402
-from cdm.time_series import create_time_series, get_raw_weather_data  # noqa: E402
+from cdm.time_series import get_raw_weather_data  # noqa: E402
 from tests.test_integration import SCENARIO, make_synthetic_stock  # noqa: E402
 
 if TYPE_CHECKING:
@@ -89,24 +88,28 @@ def stock() -> pd.DataFrame:
 
 
 @pytest.fixture(scope="session")
-def buildings(stock: pd.DataFrame, inputs: dict) -> pd.DataFrame:
-    """The stock with its building type, energy class and derived parameters, as the heat balance takes it."""
-    return add_parameters_to_buildings(
+def prepared(stock: pd.DataFrame, inputs: dict) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
+    """The model's first step: building parameters and hourly time series."""
+    return prepare_cooling_demand(
         stock.copy(),
+        inputs["raw_weather_data"],
         inputs["global_parameters"],
         inputs["building_type_parameters"],
         inputs["energy_class_parameters"],
+        inputs["presence_load_factors_path"],
     )
 
 
 @pytest.fixture(scope="session")
-def time_series(inputs: dict) -> dict[str, np.ndarray]:
+def buildings(prepared: tuple[pd.DataFrame, dict[str, np.ndarray]]) -> pd.DataFrame:
+    """The stock with its building type, energy class and derived parameters, as the heat balance takes it."""
+    return prepared[0]
+
+
+@pytest.fixture(scope="session")
+def time_series(prepared: tuple[pd.DataFrame, dict[str, np.ndarray]]) -> dict[str, np.ndarray]:
     """The hourly model time series for the weather year."""
-    return create_time_series(
-        inputs["global_parameters"],
-        inputs["raw_weather_data"],
-        inputs["presence_load_factors_path"],
-    )
+    return prepared[1]
 
 
 @pytest.fixture(scope="session")

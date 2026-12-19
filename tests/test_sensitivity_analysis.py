@@ -13,13 +13,16 @@ import pandas as pd
 import pytest
 import requests
 
-from cdm import sensitivity_analysis, thermodynamic
+from cdm import model, sensitivity_analysis, thermodynamic
 from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import PRESENCE_LOAD_FACTORS_CSV, load_parameters, read_buildings
 from cdm.sensitivity_analysis import (
     IMPACT_ONLY_GLOBAL_PARAMETERS,
+    SA_SPECS,
+    build_static_parameters,
     calculate_elasticity_for_SA_results,
     normalize_SA_results,
+    run_sa,
     run_SA_for_cooling_technology_mix,
     run_SA_for_variable_in_global_parameters,
 )
@@ -27,7 +30,6 @@ from cdm.thermodynamic import _net_heat
 from cdm.time_series import get_raw_weather_data
 from scripts import run_cooling_mix_sensitivity as mix_runner
 from scripts import run_sensitivity as sensitivity_runner
-from scripts.run_sensitivity import _run_sa, build_static_parameters
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -157,7 +159,7 @@ def test_heat_balance_sweeps_prepare_inputs_once(
         index=values,
     )
     with (
-        patch.object(sensitivity_analysis, "create_time_series", wraps=sensitivity_analysis.create_time_series) as prep,
+        patch.object(model, "create_time_series", wraps=model.create_time_series) as prep,
         patch.object(thermodynamic, "_net_heat", wraps=_net_heat) as heat_balance,
     ):
         actual = run_SA_for_variable_in_global_parameters(variable, start, end, parameters, static, 3)
@@ -181,11 +183,7 @@ def test_heat_balance_sweep_prepares_inputs_per_group_of_other_parameters(
         sensitivity_analysis.cooling_demand_from_static_parameters(static, point, static["building_type_parameters"])
         for point in points
     ]
-    with patch.object(
-        sensitivity_analysis,
-        "create_time_series",
-        wraps=sensitivity_analysis.create_time_series,
-    ) as prep:
+    with patch.object(model, "create_time_series", wraps=model.create_time_series) as prep:
         actual = list(sensitivity_analysis.iter_heat_balance_sweep(points, static))
 
     assert prep.call_count == 2
@@ -293,11 +291,7 @@ def test_curated_impact_sweeps_reuse_demand(
     weather = tmp_path / "weather.csv"
     static["raw_weather_data"].to_csv(weather, index=False)
     static["raw_weather_data"] = pd.read_csv(weather, parse_dates=["date"])
-    specs = [
-        spec
-        for spec in sensitivity_runner.SA_SPECS
-        if spec.kind != "global" or spec.variable_name in IMPACT_ONLY_GLOBAL_PARAMETERS
-    ]
+    specs = [spec for spec in SA_SPECS if spec.kind != "global" or spec.variable_name in IMPACT_ONLY_GLOBAL_PARAMETERS]
     stock = static["buildings"].copy()
     prevalence = add_parameters_to_buildings(
         stock.copy(),
@@ -305,7 +299,7 @@ def test_curated_impact_sweeps_reuse_demand(
         static["building_type_parameters"],
         static["energy_class_parameters"],
     )["building_type"].value_counts(normalize=True)
-    expected = [_run_sa(spec, static, 2, prevalence) for spec in specs]
+    expected = [run_sa(spec, static, 2, prevalence) for spec in specs]
     actual = []
 
     def collect(SA_results: pd.DataFrame, **_kwargs: object) -> pd.Series:
@@ -315,7 +309,6 @@ def test_curated_impact_sweeps_reuse_demand(
     monkeypatch.setattr(sensitivity_runner, "SA_SPECS", specs)
     monkeypatch.setattr(sensitivity_runner, "read_buildings", lambda *_args: stock.copy())
     monkeypatch.setattr(sensitivity_runner, "post_process_SA_results", collect)
-    monkeypatch.setattr(sensitivity_runner.figures_sensitivity, "SA_IMAGE_DIR", str(tmp_path))
     monkeypatch.setattr(
         sys,
         "argv",

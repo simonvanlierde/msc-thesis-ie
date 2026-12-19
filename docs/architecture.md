@@ -22,6 +22,8 @@ The full run writes to `results/`. `data/output/` holds the 2024 thesis results,
 [methods.md](methods.md) gives the equations, inputs and changes since the thesis.
 The dashboard reads JSON and GeoJSON exports from `dashboard/public/data/`; it runs no Python in the browser.
 The notebooks provide interactive analysis using the same model package.
+`cdm/model.py` chains the model steps once; the Snakemake stages, the sensitivity analyses, `main.ipynb` and the tests
+all run the model through it.
 
 Unit tests cover the model and dashboard transformations. CI also runs the Snakemake dry run and an integration test
 that runs the model on a committed 2,000-building sample. The pipeline smoke configuration (`config/smoke.yaml`) runs every

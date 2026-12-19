@@ -612,7 +612,7 @@ rule lca:
     input:
         environment="uv.lock",
         cooling_demand=f"{INTERMEDIATE_DIR}/buildings_with_cooling_demand_{{scenario}}_{SUBSET}.parquet",
-        parameters=PARAMETERS_TOML,
+        parameters=MODEL_INPUTS["parameters"],
         script="scripts/run_cdm_stage.py",
         model_src=local_imports("scripts/run_cdm_stage.py"),
     output:

@@ -14,8 +14,7 @@ from SALib.sample import morris as morris_sampling
 
 from cdm.constants import SCENARIOS
 from cdm.readers import PARAMETER_TABLES, PARAMETERS_TOML, load_parameters, read_buildings
-from cdm.sensitivity_analysis import global_sensitivity_step, iter_heat_balance_sweep
-from scripts.run_sensitivity import build_static_parameters
+from cdm.sensitivity_analysis import build_static_parameters, global_sensitivity_step, iter_heat_balance_sweep
 
 # Temperature and grid bounds span the modelled scenarios. Halving or increasing
 # the per-building UHI ceiling by half tests dependence on the raster.

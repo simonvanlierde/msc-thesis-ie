@@ -15,7 +15,6 @@ import pytest
 if TYPE_CHECKING:
     from pathlib import Path
 
-from cdm import figures_sensitivity
 from cdm.figures_sensitivity import post_process_SA_cooling_tech_mix, post_process_SA_results, select_reference_row
 
 
@@ -46,10 +45,8 @@ def test_select_reference_row_falls_back_to_nearest_value_for_a_degenerate_singl
     assert select_reference_row(index, reference=1.0) == pytest.approx(5.0)
 
 
-@pytest.mark.filterwarnings("ignore:FigureCanvasAgg is non-interactive.*:UserWarning")
 def test_post_process_SA_results_reports_nonzero_elasticities_for_a_zero_start_sweep(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Regression guard: a raw argmin at the read-out site silently reproduces the uhi_scale,0.0,... bug.
 
@@ -58,7 +55,6 @@ def test_post_process_SA_results_reports_nonzero_elasticities_for_a_zero_start_s
     ``post_process_SA_results`` instead of calling ``select_reference_row``, this again picks row 1
     and every returned elasticity goes back to exactly 0.0.
     """
-    monkeypatch.setattr(figures_sensitivity, "SA_IMAGE_DIR", str(tmp_path))
     sa_results = pd.DataFrame(
         {
             "Cooling energy demand (kWh/m2)": [10.0, 15.0, 25.0],
@@ -74,13 +70,13 @@ def test_post_process_SA_results_reports_nonzero_elasticities_for_a_zero_start_s
         variable_name_print="synthetic test variable",
         variable_unit_print="x reference",
         include_scenario_lines_in_plots=False,
+        image_dir=tmp_path,
     )
 
     assert np.isfinite(elasticities).all()
     assert (elasticities.abs() > 0).all()
 
 
-@pytest.mark.filterwarnings("ignore:FigureCanvasAgg is non-interactive.*:UserWarning")
 def test_cooling_mix_mean_elasticity_skips_the_zero_share_row(tmp_path: Path) -> None:
     """The mix sweep starts at a 0 % share; the row after it has no elasticity and must not pull the mean to 0."""
     share = np.linspace(0, 100, 50)
@@ -95,7 +91,7 @@ def test_cooling_mix_mean_elasticity_skips_the_zero_share_row(tmp_path: Path) ->
         index=share,
     )
 
-    means = post_process_SA_cooling_tech_mix(sa_results, "ASHP", "GSHP", show_plots=False, image_dir=str(tmp_path))
+    means = post_process_SA_cooling_tech_mix(sa_results, "ASHP", "GSHP", image_dir=tmp_path)
 
     # Linear response y = 1 + x: elasticity at each step is the ratio of percent changes over rows 2..49.
     expected = (pd.Series(response).pct_change() / pd.Series(share).pct_change()).iloc[2:].mean()

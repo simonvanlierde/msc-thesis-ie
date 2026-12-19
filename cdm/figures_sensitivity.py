@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import os
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -14,12 +13,9 @@ from matplotlib import pyplot as plt
 from cdm.sensitivity_analysis import calculate_elasticity_for_SA_results, normalize_SA_results
 
 if TYPE_CHECKING:
-    import pandas as pd
+    from pathlib import Path
 
-# Directory for sensitivity-analysis figures. Overridable via the SA_IMAGE_DIR
-# environment variable so the Snakemake pipeline can write under results/ while
-# the notebook keeps the original location.
-SA_IMAGE_DIR = os.environ.get("SA_IMAGE_DIR", "data/output/images/SA")
+    import pandas as pd
 
 
 def _draw_future_scenario_lines(ax: plt.Axes, reference_values: dict[str, float]) -> None:
@@ -55,6 +51,8 @@ def plot_SA_results_per_impact(
     x_axis_label: str,
     include_scenario_lines_in_plots: bool = True,
     figure_size: tuple[float, float] = (6, 6),
+    *,
+    image_dir: str | Path,
 ) -> None:
     """Plot the results of a sensitivity analysis per impact.
 
@@ -65,6 +63,7 @@ def plot_SA_results_per_impact(
         x_axis_label (str): The label for the x-axis of the plot.
         include_scenario_lines_in_plots (bool): Whether or not to include the lines indicating the values of the independent variable in the different scenarios in the plots. Defaults to True.
         figure_size (tuple[float, float], optional): Figure width and height, in inches. Defaults to (6, 6).
+        image_dir (str | Path): Existing directory the figure is written to.
     """
     SA_results.plot(subplots=True, figsize=figure_size, sharex=True)  # Initialize the plot
 
@@ -87,11 +86,10 @@ def plot_SA_results_per_impact(
     plt.tight_layout()  # Make sure the subplots don't overlap
 
     plt.savefig(
-        f"{SA_IMAGE_DIR}/SA_results_{variable_name_print.replace(' ', '_')}{'_with_scenario_lines' if include_scenario_lines_in_plots else ''}.png",
+        f"{image_dir}/SA_results_{variable_name_print.replace(' ', '_')}{'_with_scenario_lines' if include_scenario_lines_in_plots else ''}.png",
         dpi=300,
         bbox_inches="tight",
     )  # Save the figure
-    plt.show()  # Show the plot to the console
     plt.close()
 
 
@@ -105,6 +103,8 @@ def plot_SA_results_normalized(
     round_to: int = 0,
     include_scenario_lines_in_plots: bool = True,
     figure_size: tuple[float, float] = (6, 6),
+    *,
+    image_dir: str | Path,
 ) -> None:
     """Plot the normalized results of a sensitivity analysis.
 
@@ -118,6 +118,7 @@ def plot_SA_results_normalized(
         round_to (int): The number of decimals to which printed values should be rounded. Defaults to 0.
         include_scenario_lines_in_plots (bool): Whether or not to include the lines indicating the values of the independent variable in the different scenarios in the plots. Defaults to True.
         figure_size (tuple[float, float], optional): Figure width and height, in inches. Defaults to (6, 6).
+        image_dir (str | Path): Existing directory the figure is written to.
     """
     SA_results_normalized.plot(subplots=False, figsize=figure_size, sharex=True)  # Initialize the plot
 
@@ -139,11 +140,10 @@ def plot_SA_results_normalized(
     plt.legend()  # Add a legend to the plot
     plt.tight_layout()  # Make sure the subplots don't overlap
     plt.savefig(
-        f"{SA_IMAGE_DIR}/SA_results_{variable_name_print.replace(' ', '_')}_normalized{'_with_scenario_lines' if include_scenario_lines_in_plots else ''}.png",
+        f"{image_dir}/SA_results_{variable_name_print.replace(' ', '_')}_normalized{'_with_scenario_lines' if include_scenario_lines_in_plots else ''}.png",
         dpi=300,
         bbox_inches="tight",
     )  # Save the figure
-    plt.show()  # Show the plot to the console
     plt.close()
 
 
@@ -154,6 +154,8 @@ def plot_SA_results_elasticities(
     x_axis_label: str,
     include_scenario_lines_in_plots: bool = True,
     figure_size: tuple[float, float] = (6, 6),
+    *,
+    image_dir: str | Path,
 ) -> None:
     """Plot the normalized results of a sensitivity analysis.
 
@@ -165,6 +167,7 @@ def plot_SA_results_elasticities(
         x_axis_label (str): The label for the x-axis of the plot.
         include_scenario_lines_in_plots (bool): Whether or not to include the lines indicating the values of the independent variable in the different scenarios in the plots. Defaults to True.
         figure_size (tuple[float, float], optional): Figure width and height, in inches. Defaults to (6, 6).
+        image_dir (str | Path): Existing directory the figure is written to.
     """
     SA_results_elasticities.plot(subplots=False, figsize=figure_size, sharex=True)  # Initialize the plot
 
@@ -186,11 +189,10 @@ def plot_SA_results_elasticities(
     plt.tight_layout()  # Make sure the subplots don't overlap
 
     plt.savefig(
-        f"{SA_IMAGE_DIR}/SA_results_{variable_name_print.replace(' ', '_')}_elasticities{'_with_scenario_lines' if include_scenario_lines_in_plots else ''}.png",
+        f"{image_dir}/SA_results_{variable_name_print.replace(' ', '_')}_elasticities{'_with_scenario_lines' if include_scenario_lines_in_plots else ''}.png",
         dpi=300,
         bbox_inches="tight",
     )  # Save the figure
-    plt.show()  # Show the plot to the console
     plt.close()
 
 
@@ -234,6 +236,8 @@ def post_process_SA_results(
     include_scenario_lines_in_plots: bool = True,
     figure_size: tuple[float, float] = (6, 6),
     include_CDM_metrics_in_plots: bool = False,
+    *,
+    image_dir: str | Path,
 ) -> pd.DataFrame:
     """Normalizes the results of a sensitivity analysis, determines the elasticities and plots the outcomes.
 
@@ -247,6 +251,7 @@ def post_process_SA_results(
         include_scenario_lines_in_plots (bool): Whether or not to include the lines indicating the values of the independent variable in the different scenarios in the plots. Defaults to True.
         figure_size (tuple[float, float], optional): Figure width and height, in inches. Defaults to (6, 6).
         include_CDM_metrics_in_plots (bool, optional): Whether or not to include the cooling demand metrics (cooling energy demand and peak cooling power demand) in the plots. Defaults to False.
+        image_dir (str | Path): Existing directory the three figures are written to.
 
     Returns:
         pd.DataFrame: The DataFrame containing the elasticity of the cooling demand and environmental impacts with respect to the independent variable, at the reference value.
@@ -278,6 +283,7 @@ def post_process_SA_results(
         x_axis_label,
         include_scenario_lines_in_plots,
         figure_size,
+        image_dir=image_dir,
     )
 
     # Plot the normalized results
@@ -291,6 +297,7 @@ def post_process_SA_results(
         round_to,
         include_scenario_lines_in_plots,
         figure_size,
+        image_dir=image_dir,
     )
 
     # Plot the elasticity of the cooling demand and environmental impacts with respect to the independent variable
@@ -301,6 +308,7 @@ def post_process_SA_results(
         x_axis_label,
         include_scenario_lines_in_plots,
         figure_size,
+        image_dir=image_dir,
     )
 
     print(  # noqa: T201 -- intentional user-facing console output
@@ -315,9 +323,9 @@ def post_process_SA_cooling_tech_mix(
     SA_results: pd.DataFrame,
     cooling_tech_one: str,
     cooling_tech_two: str,
-    show_plots: bool = True,
     figure_size: tuple[float, float] = (6, 6),
-    image_dir: str = SA_IMAGE_DIR,
+    *,
+    image_dir: str | Path,
 ) -> pd.DataFrame:
     """Post-process the results of a sensitivity analysis on the cooling technology mix.
 
@@ -325,9 +333,8 @@ def post_process_SA_cooling_tech_mix(
         SA_results (pd.DataFrame): The DataFrame containing the results of the sensitivity analysis.
         cooling_tech_one (str): The name of the first cooling technology. Can be one of "ASHP", "GSHP", "WSHP", "chiller", "AC_split", or "AC_mobile".
         cooling_tech_two (str): The name of the second cooling technology. Can be one of "ASHP", "GSHP", "WSHP", "chiller", "AC_split", or "AC_mobile".
-        show_plots (bool, optional): Whether or not to show the plots to the console. Defaults to True.
         figure_size (tuple[float, float], optional): The size of the figures, in inches. Defaults to (6, 6).
-        image_dir (str, optional): Directory the figures are written to. Defaults to SA_IMAGE_DIR, so the notebook keeps its behaviour; the Snakemake rule passes its declared output directory.
+        image_dir (str | Path): Existing directory the figures are written to.
 
     Returns:
         pd.DataFrame: The DataFrame containing the elasticity of the cooling demand and environmental impacts with respect to the mix split between the two cooling technologies.
@@ -352,8 +359,6 @@ def post_process_SA_cooling_tech_mix(
         dpi=300,
         bbox_inches="tight",
     )  # Save the figure
-    if show_plots:
-        plt.show()  # Show the plot to the console
     plt.close()
 
     # Plot the elasticity of the cooling demand and environmental impacts with respect to the independent variable
@@ -369,8 +374,6 @@ def post_process_SA_cooling_tech_mix(
         dpi=300,
         bbox_inches="tight",
     )  # Save the figure
-    if show_plots:
-        plt.show()  # Show the plot to the console
     plt.close()
 
     return SA_results_elasticity.mean().to_frame(name="mean")

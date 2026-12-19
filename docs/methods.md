@@ -139,7 +139,7 @@ Table 6c, wood and PVC-U frames); it applies because `f_window` is the whole win
 angles. `solar_shading_factor` = 0.9 is SAP's summer factor for "average or unknown" overshading by
 nearby buildings (Table 6d). It applies to every direction and hour, and its range runs from 0.5
 (heavy) to 1.0 (none). Both sensitivity analyses vary it over that range: the one-at-a-time sweep
-in `scripts/run_sensitivity.py` and the Morris screening (`THERMAL_BOUNDS` in
+(`SA_SPECS` in `cdm/sensitivity_analysis.py`) and the Morris screening (`THERMAL_BOUNDS` in
 `scripts/run_morris_sensitivity.py`). `g_window` (–) comes from the energy
 class. The [decision record](decisions/solar-facade-irradiance.md) gives the sources, the check
 against pvlib and PVGIS, and the choice of shading factor.

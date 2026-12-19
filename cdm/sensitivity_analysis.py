@@ -3,29 +3,22 @@
 @author: Simon van Lierde
 """
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
 from tqdm import tqdm
 
-from cdm.environmental import (
-    calculate_environmental_impacts_from_cooling_demand,
-    calculate_environmental_parameters_for_cooling_technologies,
-)
-from cdm.parameters import (
-    add_cooling_technology_data_to_buildings,
-    add_parameters_to_buildings,
-    assign_parameters_by_class,
-    calculate_building_population,
-)
+from cdm.model import prepare_cooling_demand, run_cooling_demand_stage, run_impact_stage
+from cdm.parameters import calculate_building_population
 from cdm.thermodynamic import (
     FLOW_DTYPE,
     calc_cooling_demand_metrics_for_df,
     iter_cooling_demand_by_cap,
     iter_sweep_demand,
 )
-from cdm.time_series import add_seasonal_temperature_boosts, create_time_series
+from cdm.time_series import add_seasonal_temperature_boosts
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -70,152 +63,6 @@ def _impact_intensities(impact_summary: dict[str, dict[str, float]]) -> dict[str
     }
 
 
-def run_cooling_demand_stage(
-    buildings: pd.DataFrame,
-    raw_weather_data: pd.DataFrame,
-    global_parameters: dict[str, float],
-    building_type_parameters: list[dict[str, float]],
-    energy_class_parameters: list[dict[str, float]],
-    presence_load_factors_path: str,
-    *,
-    workers: int | None = None,
-) -> pd.DataFrame:
-    """Runs the expensive half of the model: building parameters, time series and hourly cooling demand.
-
-    The cooling demand depends on the building geometry, the energy class parameters, the non-cooling-technology
-    building type parameters, and the global parameters -- but not on the cooling technology mix or on any
-    cooling technology parameter. A sensitivity analysis that varies only those can therefore run this stage
-    once and feed the result to ``run_impact_stage`` on every step.
-
-    Args:
-        buildings (pd.DataFrame): The DataFrame containing the buildings for which the cooling demand is calculated.
-        raw_weather_data (pd.DataFrame): The DataFrame containing the raw weather data.
-        global_parameters (dict[str, float]): The dictionary containing the global parameters for the cooling demand model.
-        building_type_parameters (list[dict[str, float]]): The list containing the building type parameter dictionaries for the cooling demand model.
-        energy_class_parameters (list[dict[str, float]]): The list containing the energy class parameter dictionaries for the cooling demand model.
-        presence_load_factors_path (str): The path to the csv file containing the presence load factors.
-        workers: Threads computing building chunks. None uses the model default.
-
-    Returns:
-        pd.DataFrame: The buildings with their parameters and hourly cooling demand metrics added.
-    """
-    buildings, time_series = _prepare_cooling_demand(
-        buildings,
-        raw_weather_data,
-        global_parameters,
-        building_type_parameters,
-        energy_class_parameters,
-        presence_load_factors_path,
-    )
-    buildings = calc_cooling_demand_metrics_for_df(buildings, time_series, global_parameters, workers=workers)
-    return buildings.loc[:, ~buildings.columns.duplicated()]
-
-
-def _prepare_cooling_demand(
-    buildings: pd.DataFrame,
-    raw_weather_data: pd.DataFrame,
-    global_parameters: dict[str, float],
-    building_type_parameters: list[dict[str, float]],
-    energy_class_parameters: list[dict[str, float]],
-    presence_load_factors_path: str,
-) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
-    buildings = add_parameters_to_buildings(
-        buildings,
-        global_parameters,
-        building_type_parameters,
-        energy_class_parameters,
-    )
-
-    time_series = create_time_series(
-        global_parameters,
-        raw_weather_data,
-        presence_load_factors_path,
-    )
-
-    return buildings, time_series
-
-
-def run_impact_stage(
-    buildings_with_cooling_demand: pd.DataFrame,
-    global_parameters: dict[str, float],
-    building_type_parameters: list[dict[str, float]],
-    cooling_technology_parameters: list[dict[str, float]],
-) -> tuple[pd.DataFrame, dict[str, dict[str, float]]]:
-    """Runs the cheap half of the model: the cooling technology mix and the environmental impacts it drives.
-
-    Args:
-        buildings_with_cooling_demand (pd.DataFrame): The buildings as returned by ``run_cooling_demand_stage``.
-        global_parameters (dict[str, float]): The dictionary containing the global parameters for the cooling demand model.
-        building_type_parameters (list[dict[str, float]]): The list containing the building type parameter dictionaries, whose cooling technology shares are re-read here.
-        cooling_technology_parameters (list[dict[str, float]]): The list containing the cooling technology parameter dictionaries for the cooling demand model.
-
-    Returns:
-        tuple[pd.DataFrame, dict[str, dict[str, float]]]: The buildings with the environmental impacts added, and a dictionary containing the summary of environmental impacts.
-    """
-    buildings = buildings_with_cooling_demand.copy()  # The caller reuses its cooling demand across SA steps
-
-    # Re-read the cooling technology shares from the building type parameters, which an SA may have varied
-    cooling_technology_shares = assign_parameters_by_class(
-        buildings["building_type_int"],
-        building_type_parameters,
-        "building_type_int",
-    ).filter(like="cooling_technology_share")
-    buildings[cooling_technology_shares.columns] = cooling_technology_shares
-    buildings["total_MPR"] = cooling_technology_shares.sum(axis=1)
-
-    # Build the cooling technologies DataFrame
-    cooling_technologies = calculate_environmental_parameters_for_cooling_technologies(
-        cooling_technology_parameters,
-        global_parameters,
-    )
-
-    # Assign the cooling technology parameters to the buildings
-    buildings = add_cooling_technology_data_to_buildings(buildings, cooling_technologies)
-
-    # Calculate the environmental impacts
-    return calculate_environmental_impacts_from_cooling_demand(buildings, global_parameters)
-
-
-def run_CDM_model_for_SA(
-    buildings: pd.DataFrame,
-    raw_weather_data: pd.DataFrame,
-    global_parameters: dict[str, float],
-    building_type_parameters: list[dict[str, float]],
-    energy_class_parameters: list[dict[str, float]],
-    cooling_technology_parameters: list[dict[str, float]],
-    presence_load_factors_path: str,
-) -> tuple[pd.DataFrame, dict[str, dict[str, float]]]:
-    """run_CDM_model_for_SA is a wrapper function that runs the cooling demand model for a sensitivity analysis.
-
-    Args:
-        buildings (pd.DataFrame): The DataFrame containing the buildings for which the cooling demand is calculated.
-        raw_weather_data (pd.DataFrame): The DataFrame containing the raw weather data.
-        global_parameters (dict[str, float]): The dictionary containing the global parameters for the cooling demand model.
-        building_type_parameters (list[dict[str, float]]): The list containing the building type parameter dictionaries for the cooling demand model.
-        energy_class_parameters (list[dict[str, float]]): The list containing the energy class parameter dictionaries for the cooling demand model.
-        cooling_technology_parameters (list[dict[str, float]]): The list containing the cooling technology parameter dictionaries for the cooling demand model.
-        presence_load_factors_path (str): The path to the csv file containing the presence load factors.
-
-    Returns:
-        tuple[pd.DataFrame, dict[str, float]]: The DataFrame containing the buildings with the cooling demand metrics and environmental impacts added, and a dictionary containing the summary of environmental impacts.
-    """
-    buildings_with_cooling_demand = run_cooling_demand_stage(
-        buildings,
-        raw_weather_data,
-        global_parameters,
-        building_type_parameters,
-        energy_class_parameters,
-        presence_load_factors_path,
-    )
-
-    return run_impact_stage(
-        buildings_with_cooling_demand,
-        global_parameters,
-        building_type_parameters,
-        cooling_technology_parameters,
-    )
-
-
 def cooling_demand_from_static_parameters(
     static_parameters: dict,
     global_parameters: dict[str, float],
@@ -237,7 +84,7 @@ def _prepare_static_cooling_demand(
     static_parameters: dict,
     global_parameters: dict[str, float],
 ) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
-    return _prepare_cooling_demand(
+    return prepare_cooling_demand(
         static_parameters["buildings"].copy(deep=False),
         static_parameters["raw_weather_data"],
         global_parameters,
@@ -757,3 +604,139 @@ def calculate_elasticity_for_SA_results(SA_results: pd.DataFrame) -> pd.DataFram
     SA_results_elasticity.columns = [col.split("(")[0].strip() for col in SA_results_elasticity.columns]
 
     return SA_results_elasticity
+
+
+@dataclass(frozen=True)
+class SASpec:
+    """One sensitivity analysis: which variable, which runner, and the swept range."""
+
+    variable_name: str
+    kind: str  # "global" | "cooling_tech" | "market_penetration"
+    start: float
+    end: float
+    print_name: str = ""
+    unit: str = ""
+
+
+# The 15 SAs the paper draft leans on, ranges copied from the corresponding main.ipynb cells, plus the
+# solar shading factor over SAP 2012 Table 6d's range (heavy to no overshading).
+SA_SPECS: list[SASpec] = [
+    SASpec("carbon_intensity_electric_grid_kgCO2eq_kWh", "global", 0, 1, "grid carbon intensity", "kgCO2eq/kWh"),
+    SASpec("gwp_refrigerant_kgCO2eq_kg", "global", 0, 20000, "refrigerant GWP", "kgCO2eq/kg"),
+    SASpec("carbon_intensity_production_kgCO2eq_kg", "global", 1, 10, "production carbon intensity", "kgCO2eq/kg"),
+    # range must bracket the 0.3 kgCO2eq/kg reference: the elasticity is read at the sweep row
+    # closest to the reference, and the first row of a sweep is always NaN (pct_change)
+    SASpec("carbon_intensity_EoL_kgCO2eq_kg", "global", 0, 3, "end-of-life carbon intensity", "kgCO2eq/kg"),
+    SASpec("people_density_office", "global", 0.04, 0.2, "office people density", "people/m2"),
+    SASpec(LIGHTING_SWEEP_PARAMETER, "global", 0.5, 25, "lighting internal heat gain", "W/m2"),
+    SASpec("T_thresh_C", "global", 15, 30, "cooling threshold temperature", "degC"),
+    # brackets the 1.0 reference; 0 = no UHI, 3 = triple every building's ceiling
+    SASpec("uhi_scale", "global", 0, 3, "UHI scale factor", "x reference"),
+    SASpec(PEAK_COOLING_CAP_PARAMETER, "global", 80, 99, "peak-cooling percentile cap", "percentile"),
+    SASpec("delta_T_summer_C", "global", -2, 8, "summer temperature shift", "degC"),
+    SASpec("solar_shading_factor", "global", 0.5, 1.0, "solar shading factor", "-"),
+    SASpec("SEER", "cooling_tech", 0.5, 3, "SEER", "x reference"),
+    SASpec("refrigerant_leakage_rate_relative", "cooling_tech", 0.05, 2, "refrigerant leakage rate", "x reference"),
+    SASpec("material_density_kg_kW", "cooling_tech", 0.2, 4, "material intensity", "x reference"),
+    SASpec("average_lifetime_yr", "cooling_tech", 0.2, 4, "equipment lifetime", "x reference"),
+    SASpec("market_penetration", "market_penetration", 0, 5.86, "total market penetration", "x reference"),
+]
+
+
+def reference_values_for(
+    spec: SASpec,
+    global_param_dict: dict[str, dict],
+    cooling_tech_param_dict: dict[str, list[dict]] | None = None,
+    building_type_param_dict: dict[str, list[dict]] | None = None,
+    building_type_prevalence: pd.Series | None = None,
+) -> dict[str, float]:
+    """The per-scenario reference value of the swept variable, in the runner's index units.
+
+    The reference must match the axis the runner indexes on, so ``post_process_SA_results``
+    normalises at the right point:
+    - global: the scenario's own parameter value;
+    - cooling_tech: the mean of the variable across cooling technologies (the runner indexes on
+      ``mean * multiplier``, so the reference is the mean, i.e. the multiplier-1 point);
+    - market_penetration: the weighted total market-penetration rate in percent (the runner
+      re-indexes its results to the measured total MPR * 100).
+    """
+    if spec.kind == "global":
+        return {s: global_param_dict[s][spec.variable_name] for s in global_param_dict}
+    if spec.kind == "cooling_tech":
+        if cooling_tech_param_dict is None:
+            msg = "cooling_tech_param_dict is required for cooling_tech specs"
+            raise ValueError(msg)
+        return {s: pd.DataFrame(cooling_tech_param_dict[s])[spec.variable_name].mean() for s in global_param_dict}
+    # market_penetration
+    if building_type_param_dict is None or building_type_prevalence is None:
+        msg = "building_type_param_dict and building_type_prevalence are required for market_penetration specs"
+        raise ValueError(msg)
+    refs = {}
+    for s in global_param_dict:
+        df = pd.DataFrame(building_type_param_dict[s]).set_index("building_type")
+        share_cols = [c for c in df.columns if c.startswith("cooling_technology_share")]
+        total_mpr = df[share_cols].sum(axis=1)
+        refs[s] = float(total_mpr.mul(building_type_prevalence).sum() * 100)
+    return refs
+
+
+def build_static_parameters(
+    buildings: pd.DataFrame,
+    raw_weather_data: pd.DataFrame,
+    params: dict,
+    presence: str,
+    *,
+    workers: int | None = None,
+) -> dict:
+    """Assemble the static_parameters dict the cdm.sensitivity_analysis runners expect."""
+    return {
+        "buildings": buildings,
+        "raw_weather_data": raw_weather_data,
+        "global_parameters": params["global"],
+        "building_type_parameters": params["building_type"],
+        "energy_class_parameters": params["energy_class"],
+        "cooling_technology_parameters": params["cooling_technology"],
+        "presence_load_factors_path": presence,
+        "workers": workers,
+    }
+
+
+def run_sa(
+    spec: SASpec,
+    static_parameters: dict,
+    steps: int,
+    building_type_prevalence: pd.Series,
+    *,
+    baseline_demand: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Dispatch one SA to the runner matching its kind."""
+    if spec.kind == "global":
+        return run_SA_for_variable_in_global_parameters(
+            variable_name=spec.variable_name,
+            variable_start=spec.start,
+            variable_end=spec.end,
+            global_parameters=static_parameters["global_parameters"],
+            static_parameters=static_parameters,
+            calculation_steps=steps,
+            baseline_demand=baseline_demand,
+        )
+    if spec.kind == "cooling_tech":
+        return run_SA_for_variable_in_cooling_technology_parameters(
+            variable_name=spec.variable_name,
+            multiplier_start=spec.start,
+            multiplier_end=spec.end,
+            cooling_technology_parameters=static_parameters["cooling_technology_parameters"],
+            static_parameters=static_parameters,
+            calculation_steps=steps,
+            baseline_demand=baseline_demand,
+        )
+    # market_penetration
+    return run_SA_for_total_market_penetration(
+        multiplier_start=spec.start,
+        multiplier_end=spec.end,
+        building_type_parameters=static_parameters["building_type_parameters"],
+        building_type_prevalence=building_type_prevalence,
+        static_parameters=static_parameters,
+        calculation_steps=steps,
+        baseline_demand=baseline_demand,
+    )

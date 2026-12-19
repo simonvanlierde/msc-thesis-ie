@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from scripts import run_sensitivity as rs
+from cdm import sensitivity_analysis as rs
 
 
 def test_sa_specs_are_well_formed() -> None:

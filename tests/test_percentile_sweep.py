@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from cdm.constants import HOURS_PER_YEAR
-from cdm.sensitivity_analysis import run_cooling_demand_stage
+from cdm.model import run_cooling_demand_stage
 from cdm.thermodynamic import ACCUM_DTYPE, FLOW_DTYPE, calc_cooling_demand_percentile, iter_cooling_demand_by_cap
 from tests.test_integration import BAG_FIXTURE, _load_sq_inputs
 

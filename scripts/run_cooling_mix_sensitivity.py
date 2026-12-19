@@ -22,7 +22,11 @@ import pandas as pd
 from cdm.constants import SCENARIOS
 from cdm.figures_sensitivity import post_process_SA_cooling_tech_mix
 from cdm.readers import load_parameters, read_buildings
-from cdm.sensitivity_analysis import cooling_demand_from_static_parameters, run_SA_for_cooling_technology_mix
+from cdm.sensitivity_analysis import (
+    build_static_parameters,
+    cooling_demand_from_static_parameters,
+    run_SA_for_cooling_technology_mix,
+)
 
 COOLING_TECHS = ["ASHP", "GSHP", "WSHP", "chiller", "AC_split", "AC_mobile"]
 
@@ -55,7 +59,6 @@ def build_elasticities_table(
             SA_results=sa_results,
             cooling_tech_one=cooling_one,
             cooling_tech_two=cooling_two,
-            show_plots=False,
             image_dir=image_dir,
         )
         rows.append(
@@ -88,14 +91,7 @@ def main() -> None:
     buildings = read_buildings(Path(args.buildings), args.buildings_layer)
     raw_weather_data = pd.read_csv(args.weather_csv, parse_dates=["date"])
 
-    static_parameters = {
-        "buildings": buildings,
-        "raw_weather_data": raw_weather_data,
-        "global_parameters": parameters["global"],
-        "energy_class_parameters": parameters["energy_class"],
-        "cooling_technology_parameters": parameters["cooling_technology"],
-        "presence_load_factors_path": args.presence_load_factors,
-    }
+    static_parameters = build_static_parameters(buildings, raw_weather_data, parameters, args.presence_load_factors)
     table = build_elasticities_table(
         parameters["building_type"],
         static_parameters,
