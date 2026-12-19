@@ -53,6 +53,7 @@ const archetype = {
 } satisfies Shape<Archetype>;
 const movedStep = {
   step: "string",
+  label: "string",
   href: "string",
   floor_area_m2: "number",
   E_cooling_kWh: "number",

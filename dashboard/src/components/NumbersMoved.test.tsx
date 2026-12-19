@@ -65,6 +65,38 @@ it.each([
   [100, 89.6, "−10%"],
   [100, 99.4, "−0.6%"],
   [100, 100.3, "+0.3%"],
+  [59.6, 59.6, "0%"],
 ])("stepChange(%d, %d) is %s", (from, to, want) => {
   expect(stepChange(from, to)).toBe(want);
+});
+
+it("shows each change's plain label, not the methods table's name", () => {
+  render(<NumbersMoved steps={steps} />);
+  expect(rows().map((r) => within(r).getByRole("link", { hidden: true }).textContent)).toEqual(
+    expect.arrayContaining(["2024 thesis results", "Sunlight on walls and windows by direction"]),
+  );
+  expect(screen.queryByText("solar gain on vertical facades")).toBeNull();
+});
+
+it("opens again from the same link after the reader closed it", () => {
+  const { container } = render(
+    <>
+      <a href={`#${NUMBERS_MOVED_ID}`}>how the numbers moved</a>
+      <NumbersMoved steps={steps} />
+    </>,
+  );
+  const details = container.querySelector("details") as HTMLDetailsElement;
+  const follow = () => {
+    // jsdom does not navigate on a click; do what the browser does for a fragment link.
+    const before = window.location.hash;
+    window.location.hash = NUMBERS_MOVED_ID;
+    if (window.location.hash !== before) fireEvent(window, new HashChangeEvent("hashchange"));
+  };
+  follow();
+  expect(details.open).toBe(true);
+  details.open = false;
+  fireEvent(details, new Event("toggle"));
+  expect(window.location.hash).toBe("");
+  follow();
+  expect(details.open).toBe(true);
 });

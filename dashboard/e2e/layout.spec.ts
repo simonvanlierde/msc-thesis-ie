@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import scenarios from "../public/data/scenarios.json" with { type: "json" };
 import { mountDetailViews } from "./helpers";
 
 const FORK_HEADING = /choose the path to 2050/i;
@@ -69,22 +70,28 @@ test("with JavaScript off, the page still links the thesis, dataset and code", a
   await context.close();
 });
 
+// The hero's comparison, worked out here from the same file the page reads.
+const sq = scenarios.scenarios.SQ.totals.E_cooling_kWh;
+const thesis = scenarios.numbers_moved[0].E_cooling_kWh;
+const HERO_COMPARISON = `Demand is ${Math.round((Math.abs(sq - thesis) / thesis) * 100)}% ${
+  sq < thesis ? "below" : "above"
+} the 2024 thesis`;
+
 test("the hero's thesis line links to the numbers-moved view, which fits the phone", async ({
   page,
 }) => {
   await page.goto("/");
   const note = page.locator("#today .hero__now");
-  // Size and direction, not only "differ".
-  await expect(note).toContainText(/Demand is \d+% (below|above) the 2024 thesis/);
-  await note.getByRole("link", { name: "how the numbers moved" }).click();
+  await expect(note).toContainText(HERO_COMPARISON);
+  const link = note.getByRole("link", { name: "how the numbers moved" });
+  await link.click();
   const view = page.locator("details#numbers-moved");
   await expect(view).toHaveAttribute("open", "");
   const table = view.getByRole("table");
-  await expect(table.getByRole("row").nth(1)).toContainText("2024 thesis");
-  await expect(view.getByRole("link", { name: /solar gain/i })).toHaveAttribute(
-    "href",
-    /\/pull\/131$/,
-  );
+  await expect(table.getByRole("row").nth(1)).toContainText("2024 thesis results");
+  await expect(
+    view.getByRole("link", { name: "Sunlight on walls and windows by direction" }),
+  ).toHaveAttribute("href", /\/pull\/131$/);
   // No sideways scroll at 390 px: the table wraps its step names instead.
   const overflow = await view.evaluate((el) => {
     const box = el.querySelector(".table-scroll") as HTMLElement;
@@ -92,4 +99,31 @@ test("the hero's thesis line links to the numbers-moved view, which fits the pho
   });
   expect(overflow.page).toBeLessThanOrEqual(390);
   expect(overflow.box).toBe(0);
+
+  // Closed by the reader, the same link opens it again.
+  await view.locator("summary").click();
+  await expect(view).not.toHaveAttribute("open", "");
+  await link.click();
+  await expect(view).toHaveAttribute("open", "");
+});
+
+test("a link to the numbers-moved view lands below the sticky header", async ({ page }) => {
+  await page.goto("/#numbers-moved");
+  await expect(page.locator("details#numbers-moved")).toHaveAttribute("open", "");
+  const place = () =>
+    page.evaluate(() => ({
+      summary: document.querySelector("#numbers-moved summary")?.getBoundingClientRect().top ?? 0,
+      masthead: document.querySelector(".masthead")?.getBoundingClientRect().bottom ?? 0,
+    }));
+  // The views above mount as the page scrolls; measure once the scroll has settled.
+  await expect
+    .poll(async () => {
+      const before = (await place()).summary;
+      await page.waitForTimeout(500);
+      return (await place()).summary === before;
+    })
+    .toBe(true);
+  const { summary, masthead } = await place();
+  expect(summary).toBeGreaterThanOrEqual(masthead);
+  expect(summary).toBeLessThan(844 / 2);
 });

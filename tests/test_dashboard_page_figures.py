@@ -128,6 +128,8 @@ def _rebuild_numbers_moved(root: Path) -> None:
         ("| 527.2 |", "| 527.3 |", True, "v1.1.0 E_cooling_kWh"),
         ("| 793.6 |", "| 793.7 |", True, "now E_cooling_kWh"),
         ("| 22.9 | 4.4 |", "| 23.0 | 4.4 |", True, "now GHG_emissions_total_kgCO2eq"),
+        ("+ reporting fixes (#135)", "+ a new step (#135)", False, "add a dashboard label"),
+        ("### How the numbers moved since v1.1.0", "### How the numbers changed", False, "no '### How the"),
     ],
 )
 def test_page_check_fails_when_the_numbers_moved_table_drifts(

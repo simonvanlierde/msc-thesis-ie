@@ -44,7 +44,8 @@ export function Wordmark() {
 export function TodayHero({ data }: Props) {
   const s = data.scenarios.SQ;
   const h = officeHeadline(s.archetypes);
-  const thesis = data.numbers_moved[0];
+  // Optional: a cached scenarios.json from before the view may lack it.
+  const thesis = data.numbers_moved?.[0];
   const [open, setOpen] = useState<string | null>(null);
 
   const demandIntensity = s.totals.E_cooling_kWh / s.totals.floor_area_m2;
@@ -101,10 +102,16 @@ export function TodayHero({ data }: Props) {
       </p>
       <p className="note hero__now">
         Baseline: 2025 building register, 2021–2025 KNMI weather, 2025 Dutch grid (262 g
-        CO₂-eq/kWh), and cooling shares from a 2021 TNO survey. Demand is{" "}
-        {pct(Math.abs(s.totals.E_cooling_kWh - thesis.E_cooling_kWh), thesis.E_cooling_kWh)}{" "}
-        {s.totals.E_cooling_kWh < thesis.E_cooling_kWh ? "below" : "above"} the 2024 thesis:{" "}
-        <a href={`#${NUMBERS_MOVED_ID}`}>how the numbers moved</a>.
+        CO₂-eq/kWh), and cooling shares from a 2021 TNO survey.
+        {thesis && (
+          <>
+            {" "}
+            Demand is{" "}
+            {pct(Math.abs(s.totals.E_cooling_kWh - thesis.E_cooling_kWh), thesis.E_cooling_kWh)}{" "}
+            {s.totals.E_cooling_kWh < thesis.E_cooling_kWh ? "below" : "above"} the 2024 thesis:{" "}
+            <a href={`#${NUMBERS_MOVED_ID}`}>how the numbers moved</a>.
+          </>
+        )}
       </p>
 
       <div className="tiles">

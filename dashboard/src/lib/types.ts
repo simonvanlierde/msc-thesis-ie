@@ -55,13 +55,16 @@ export interface ScenariosData {
   };
   scenarios: Record<ScenarioKey, Scenario>;
   /** SQ city totals after each change since the 2024 thesis, oldest first: the thesis
-   *  results, then the rows of docs/methods.md "How the numbers moved since v1.1.0". */
-  numbers_moved: NumbersMovedStep[];
+   *  results, then the rows of docs/methods.md "How the numbers moved since v1.1.0". Optional
+   *  because a browser may pair the new page with a cached scenarios.json from before it. */
+  numbers_moved?: NumbersMovedStep[];
 }
 
 export interface NumbersMovedStep extends Omit<ScenarioTotals, "CSI_kgSieq"> {
-  /** The change, in a line. */
+  /** The change as the methods table names it. */
   step: string;
+  /** The change in plain words, as the page shows it. */
+  label: string;
   /** Its pull request, the methods page or the thesis. */
   href: string;
 }

@@ -41,7 +41,7 @@ export const SCENARIO_META: Record<ScenarioKey, ScenarioMeta> = {
   "2030": {
     kind: "soon",
     short: "2030",
-    tagline: "Close, and mostly locked in",
+    tagline: "Near-term, close to today's city",
     blurb:
       "The scenario assumes summers 0.3 °C warmer, grid emissions falling from 262 to 159 g CO₂-eq/kWh, and a shift to R-32 refrigerant.",
     assumptions: {

@@ -89,7 +89,7 @@ export function HowItWorks({ data }: { data: ScenariosData }) {
           </li>
         ))}
       </ol>
-      <NumbersMoved steps={data.numbers_moved} />
+      {data.numbers_moved && <NumbersMoved steps={data.numbers_moved} />}
     </Act>
   );
 }

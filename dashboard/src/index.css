@@ -736,6 +736,13 @@ caption {
   margin-bottom: 0.3rem;
 }
 /* How the numbers moved: the step names are row headers, read as text, not as bold labels. */
+details.moved {
+  margin-top: 0; /* the model chain above already ends in space */
+  scroll-margin-top: calc(
+    var(--masthead-h, 3rem) +
+    0.5rem
+  ); /* a link lands below the sticky header */
+}
 .moved .segmented {
   margin-top: 0.75rem;
 }

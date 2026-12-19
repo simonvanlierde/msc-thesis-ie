@@ -168,10 +168,23 @@ MOVED_COLUMNS = {
     "GHG (kt CO₂-eq)": ("GHG_emissions_total_kgCO2eq", 1e6, 1),
     "ADP (kg Sb-eq)": ("ADP_kgSbeq", 1, 1),
 }
-# The table's first row is v1.1.0 as published; every change between the thesis and it, in one step.
-V110_STEP = (
-    "v1.1.0: heat island per building from air temperature, 2021\N{EN DASH}2025 weather, 2025 grid and buildings"
-)
+# The dashboard's plain name for each step, keyed by the step as the methods table names it (without
+# "+ " and the PR number). The table's first row, v1.1.0 as published, holds every change since the thesis.
+# A new table row fails the build and --check until it has a name here.
+STEP_LABELS = {
+    "2024 thesis": "2024 thesis results",
+    "v1.1.0 as published": "v1.1.0: local heat island, 2021\N{EN DASH}2025 weather, 2025 grid and buildings",
+    "v1.1.0 code, new BAG and label data": "Building and energy-label data of December 2026",
+    "BLAS thread cap, partitioned cap": "Thread limits for parallel runs",
+    "presence schedule on the local clock": "Occupancy hours corrected for summer time",
+    "one building per pand": "Each building counted once, not per roof part",
+    "reporting fixes": "Reporting fixes",
+    "ADP intensity, SQ office density": "Office occupancy corrected",
+    "unused inputs removed": "Unused inputs removed",
+    "float32 matrix heat balance": "Faster heat-balance arithmetic",
+    "solar gain on vertical facades": "Sunlight on walls and windows by direction",
+    "one EP-Online label per residence": "One energy label per home",
+}
 
 # From CSV columns scenarios.json does not carry: a build checks them against the SQ result CSV,
 # --check only finds them in the text.
@@ -344,8 +357,10 @@ def page_figures(data: dict, params_dir: Path) -> list[tuple[Place, str]]:
 
 def numbers_moved(methods: Path = METHODS, thesis_dir: Path = THESIS_RESULTS) -> list[dict]:
     """SQ city totals after each change: the 2024 thesis, then the methods page's table row by row."""
+    text = methods.read_text()
+    assert MOVED_HEADING in text, f"{methods.name}: no {MOVED_HEADING!r} heading; the view reads its table"
     rows: list[list[str]] = []
-    for line in methods.read_text().split(MOVED_HEADING, 1)[1].splitlines():
+    for line in text.split(MOVED_HEADING, 1)[1].splitlines():
         if line.startswith("|"):
             rows.append([c.strip() for c in line.strip().strip("|").split("|")])
         elif rows:
@@ -361,18 +376,19 @@ def numbers_moved(methods: Path = METHODS, thesis_dir: Path = THESIS_RESULTS) ->
         m = re.fullmatch(r"(?:\+ )?(.+?)(?: \(#(\d+)\))?", row[0])
         assert m, row[0]
         if i == 0:
-            step, href = V110_STEP, f"{METHODS_URL}#changes-since-the-2024-thesis"
+            href = f"{METHODS_URL}#changes-since-the-2024-thesis"
         else:
-            step = m[1] if re.match(r"v\d", m[1]) else m[1][0].upper() + m[1][1:]
             href = f"{REPO_URL}/pull/{m[2]}" if m[2] else f"{METHODS_URL}#how-the-numbers-moved-since-v110"
         steps.append(
             {
-                "step": step,
+                "step": m[1],
                 "href": href,
                 **{k: round(float(row[c].replace(",", "")) * f, 6) for c, (k, f, _) in cols.items()},
             },
         )
-    return steps
+    unnamed = [s["step"] for s in steps if s["step"] not in STEP_LABELS]
+    assert not unnamed, f"{methods.name}: add a dashboard label to STEP_LABELS for {unnamed}"
+    return [{**s, "label": STEP_LABELS[str(s["step"])]} for s in steps]
 
 
 def check_numbers_moved(data: dict, methods: Path = METHODS, thesis_dir: Path = THESIS_RESULTS) -> None:
