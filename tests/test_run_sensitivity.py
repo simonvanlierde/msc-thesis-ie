@@ -20,6 +20,7 @@ from scripts import run_sensitivity as rs
 if TYPE_CHECKING:
     from pathlib import Path
 
+PER_UNIT_VARIABLES = {"T_thresh_C", "delta_T_summer_C", rs.PEAK_COOLING_CAP_PARAMETER}
 IMPACT_COLUMNS = [
     "Cooling energy demand (kWh/m2)",
     "Electricity use (kWh/m2)",
@@ -90,8 +91,8 @@ def test_reported_sensitivity_has_the_sign_of_the_response(
 ) -> None:
     # A response that rises with the swept input must report a positive sensitivity at the SQ reference,
     # including for sweeps that start at or cross zero (delta_T_summer_C runs -2..8 around a 0 reference).
-    # Interval-scale inputs (degC) report % per K: a percent change of their value has no meaning.
-    assert bool(spec.per_unit) == (spec.unit == "degC"), spec.variable_name
+    # Interval or bounded-scale inputs report % per unit: a percent change of their value has no meaning.
+    assert bool(spec.per_unit) == (spec.variable_name in PER_UNIT_VARIABLES), spec.variable_name
     monkeypatch.setattr(figures_sensitivity, "SA_IMAGE_DIR", str(tmp_path))
     monkeypatch.setattr(plt, "savefig", lambda *_a, **_k: None)
     index = np.linspace(spec.start, spec.end, 21)
@@ -107,6 +108,5 @@ def test_reported_sensitivity_has_the_sign_of_the_response(
     assert all(v > 0 for v in values.values()), row
     if spec.per_unit:
         # Linear response with slope 1 per unit: 100 / (value at the reference) % per unit.
-        ref_row = index[np.abs(index - reference).argmin()]
-        expected = 100 / (10 + ref_row - spec.start)
+        expected = 100 / (10 + reference - spec.start)
         assert all(v == pytest.approx(expected) for v in values.values()), row

@@ -178,6 +178,7 @@ def plot_SA_results_sensitivity(
         plt.ylabel(f"Change in impact ({per_unit})")
     else:
         plt.title(f"Elasticity of impacts with respect to the {variable_name_print}")
+        plt.ylabel("Elasticity (-)")
 
     plt.axvline(
         x=reference_values["SQ"],
@@ -245,7 +246,7 @@ def post_process_SA_results(
     include_CDM_metrics_in_plots: bool = False,
     per_unit: str = "",
 ) -> pd.Series:
-    """Normalizes the results of a sensitivity analysis, determines the elasticities and plots the outcomes.
+    """Normalizes the results of a sensitivity analysis, determines the elasticities (or per-unit sensitivities) and plots the outcomes.
 
     Args:
         SA_results (pd.DataFrame): The DataFrame containing the results of the sensitivity analysis.
@@ -262,11 +263,14 @@ def post_process_SA_results(
 
     Returns:
         pd.Series: The elasticity (or per-unit sensitivity) of the cooling demand and environmental impacts with respect to the independent variable, at the reference value.
+            The elasticity is read at the nearest sweep row with a well-defined value; the per-unit
+            sensitivity is interpolated to the exact reference. The elasticity is NaN or inf where an
+            outcome is 0 at the reference row; the per-unit path raises a ValueError instead.
     """
     if per_unit:
-        # A per-unit slope is defined at every row, so the plain nearest row will do.
+        # A per-unit slope is defined at every row, so the plain nearest row will do for the plots.
         ref_value_in_SA_results = SA_results.index[np.abs(SA_results.index - reference_values["SQ"]).argmin()]
-        SA_results_sensitivity_full = calculate_per_unit_sensitivity_for_SA_results(SA_results, ref_value_in_SA_results)
+        SA_results_sensitivity_full = calculate_per_unit_sensitivity_for_SA_results(SA_results, reference_values["SQ"])
     else:
         # Nearest to the SQ reference among rows with a well-defined elasticity (see select_reference_row).
         ref_value_in_SA_results = select_reference_row(SA_results.index, reference_values["SQ"])
@@ -323,6 +327,9 @@ def post_process_SA_results(
         f"The {measure} of the cooling demand and environmental impacts with respect to the {variable_name_print} at {round(reference_values['SQ'])} {variable_unit_print} are:",
     )
 
+    if per_unit:
+        index = SA_results_sensitivity_full.index.to_numpy(dtype=float)
+        return SA_results_sensitivity_full.apply(lambda col: np.interp(reference_values["SQ"], index, col))
     return SA_results_sensitivity_full.loc[ref_value_in_SA_results]
 
 

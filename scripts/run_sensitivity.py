@@ -62,14 +62,25 @@ SA_SPECS: list[SASpec] = [
     SASpec("T_thresh_C", "global", 15, 30, "cooling threshold temperature", "degC", per_unit="% per K"),
     # brackets the 1.0 reference; 0 = no UHI, 3 = triple every building's ceiling
     SASpec("uhi_scale", "global", 0, 3, "UHI scale factor", "x reference"),
-    SASpec(PEAK_COOLING_CAP_PARAMETER, "global", 80, 99, "peak-cooling percentile cap", "percentile"),
+    # a percentile is a bounded rank, not a ratio scale: the 0th percentile is not "no cap"
+    SASpec(
+        PEAK_COOLING_CAP_PARAMETER,
+        "global",
+        80,
+        99,
+        "peak-cooling percentile cap",
+        "percentile",
+        per_unit="% per percentile point",
+    ),
     SASpec("delta_T_summer_C", "global", -2, 8, "summer temperature shift", "degC", per_unit="% per K"),
     SASpec("solar_shading_factor", "global", 0.5, 1.0, "solar shading factor", "-"),
-    SASpec("SEER", "cooling_tech", 0.5, 3, "SEER", "x reference"),
-    SASpec("refrigerant_leakage_rate_relative", "cooling_tech", 0.05, 2, "refrigerant leakage rate", "x reference"),
-    SASpec("material_density_kg_kW", "cooling_tech", 0.2, 4, "material intensity", "x reference"),
-    SASpec("average_lifetime_yr", "cooling_tech", 0.2, 4, "equipment lifetime", "x reference"),
-    SASpec("market_penetration", "market_penetration", 0, 5.86, "total market penetration", "x reference"),
+    # start and end are multipliers on the reference; the runners index the results, and so the plots, in the
+    # unit given here: the technology mean times the multiplier, and the measured total market penetration.
+    SASpec("SEER", "cooling_tech", 0.5, 3, "SEER", "-"),
+    SASpec("refrigerant_leakage_rate_relative", "cooling_tech", 0.05, 2, "refrigerant leakage rate", "share/yr"),
+    SASpec("material_density_kg_kW", "cooling_tech", 0.2, 4, "material intensity", "kg/kW"),
+    SASpec("average_lifetime_yr", "cooling_tech", 0.2, 4, "equipment lifetime", "yr"),
+    SASpec("market_penetration", "market_penetration", 0, 5.86, "total market penetration", "%"),
 ]
 
 

@@ -759,25 +759,33 @@ def calculate_elasticity_for_SA_results(SA_results: pd.DataFrame) -> pd.DataFram
     return SA_results_elasticity
 
 
-def calculate_per_unit_sensitivity_for_SA_results(
-    SA_results: pd.DataFrame,
-    ref_value_in_SA_results: float,
-) -> pd.DataFrame:
+def calculate_per_unit_sensitivity_for_SA_results(SA_results: pd.DataFrame, reference: float) -> pd.DataFrame:
     """Calculate the percent change of each outcome per unit of the independent variable.
 
-    Use this instead of an elasticity for interval-scale inputs (an additive temperature shift, a
-    threshold in degC), where a percent change of the input has no meaning and flips sign across zero.
+    Use this instead of an elasticity for interval or bounded-scale inputs (an additive temperature shift,
+    a threshold in degC, a percentile), where a percent change of the input has no meaning.
 
     Args:
-        SA_results (pd.DataFrame): The DataFrame containing the results of the sensitivity analysis.
-        ref_value_in_SA_results (float): The sweep value the outcomes are expressed relative to.
+        SA_results (pd.DataFrame): The results of the sensitivity analysis, indexed by the independent variable.
+        reference (float): The value of the independent variable the outcomes are expressed relative to.
+            It need not lie on the sweep grid: the outcomes are interpolated linearly to it.
 
     Returns:
-        pd.DataFrame: The slope of the outcomes, in % of their value at the reference row per unit of the
-            independent variable (central differences, one-sided at the ends). NaN for a single-row sweep.
+        pd.DataFrame: The slope of the outcomes along the sweep (central differences, one-sided at the ends),
+            in % of their value at ``reference`` per unit of the independent variable. NaN for a single-row sweep.
+
+    Raises:
+        ValueError: If an outcome is 0 at ``reference``, where a relative change is undefined.
     """
-    normalized = normalize_SA_results(SA_results, ref_value_in_SA_results)
-    if len(normalized) == 1:  # np.gradient needs two points
-        return normalized * np.nan
-    slope = np.gradient(normalized.to_numpy(dtype=float), normalized.index.to_numpy(dtype=float), axis=0)
-    return pd.DataFrame(100 * slope, index=normalized.index, columns=normalized.columns)
+    SA_results = SA_results.sort_index()
+    x = SA_results.index.to_numpy(dtype=float)
+    y = SA_results.to_numpy(dtype=float)
+    columns = [col.split("(")[0].strip() for col in SA_results.columns]
+    if len(x) == 1:  # np.gradient needs two points
+        return pd.DataFrame(np.nan, index=SA_results.index, columns=columns)
+    level = np.array([np.interp(reference, x, y[:, i]) for i in range(y.shape[1])])
+    if (level == 0).any():
+        zero = [c for c, v in zip(columns, level, strict=True) if v == 0]
+        msg = f"outcome is 0 at the reference {reference}, so a % change per unit is undefined: {zero}"
+        raise ValueError(msg)
+    return pd.DataFrame(100 * np.gradient(y, x, axis=0) / level, index=SA_results.index, columns=columns)
