@@ -36,14 +36,14 @@ lists every change and how much each model fix since v1.1.0 moved these numbers.
 
 ![Cooling demand and emissions across scenarios](docs/scenario_overview.png)
 
-- The Hague needs **816 GWh** of cooling a year today. Offices make up **12%** of the floor area,
-  but they account for **34%** of cooling demand and **65%** of cooling emissions.
-- About **64%** of cooling demand goes unmet today because most homes (~85% in the model baseline)
+- The Hague needs **860 GWh** of cooling a year today. Offices make up **12%** of the floor area,
+  but they account for **33%** of cooling demand and **64%** of cooling emissions.
+- About **65%** of cooling demand goes unmet today because most homes (~85% in the model baseline)
   have no active cooling.
-- Across the three 2050 scenarios, cooling demand shifts by **−3%** (Low, combining 26 °C adaptive
-  comfort with 43% less old office floor area), **+31%** (Medium), and **+82%** (High). Emissions
-  fall in 2050 Low (**−83%**) and Medium (**−67%**) as the grid cleans up, but rise **+121%** in
-  2050 High. In all three 2050 scenarios, equipment material-depletion impacts reach 3.3 to 4.0
+- Across the three 2050 scenarios, cooling demand shifts by **−6%** (Low, combining 26 °C adaptive
+  comfort with 43% less old office floor area), **+27%** (Medium), and **+78%** (High). Emissions
+  fall in 2050 Low (**−83%**) and Medium (**−68%**) as the grid cleans up, but rise **+119%** in
+  2050 High. In all three 2050 scenarios, equipment material-depletion impacts reach 3.2 to 4.0
   times today's.
 - The model covers the **81%** of home and office floor area that has an energy label and is in
   use, and does not scale up for the rest, so the city totals are lower bounds.

@@ -40,7 +40,7 @@ the building, `h` the hour and `d` one of the eight compass directions N, NE, ..
 The equations below follow the flow-by-flow functions (`calc_Q_*` in `cdm/thermodynamic.py`),
 which the code still runs for hourly outputs. For the annual metrics, `_net_heat` computes the same
 sum as one matrix product: per-building coefficients times an hourly basis, both built in float64
-and multiplied in float32. A sweep or Morris point that sets one of eight parameters
+and multiplied in float32. A sweep or Morris point that sets one of ten parameters
 (`_PROMOTING_PARAMETERS`) to a NumPy float64 gets a float64 product. Per building, the float32
 result is within 2.9e-6 of a float64 run on the test stocks
 ([performance report](reports/performance.md)).
@@ -67,50 +67,66 @@ The outdoor-minus-threshold temperature drives transmission, infiltration and ve
 
 ```text
 Q_trans(b,h) = (U_window·A_window + U_wall·A_wall + U_roof·A_roof) · ΔT(b,h)
-             + U_floor · A_floor · (T_ground(h) − T_thresh_C)
-T_ground(h)  = T_sub_C + ground_temperature_amplitude_C · cos(2π (d(h) − ground_temperature_peak_day) / 365.25)
-U = 1 / (1/alfa_i + Rc + 1/alfa_o)
+             + A_floor · U_fg · (T_sub_C − T_thresh_C)
+             + H_pe · θ̂_e · cos(ω (d(h) − d_max) − 2π β/12)
+U = 1 / (1/alfa_i + Rc + 1/alfa_o)          (windows, walls, roof)
 ```
 
 `Rc_wall_m2K_W`, `Rc_roof_m2K_W` and `Rc_floor_m2K_W` (m²K/W) and `U_window_W_m2K` (W/m²K) come
 from the energy class. `alfa_i` and `alfa_o` (W/m²K) are the inside and outside surface
-coefficients. The roof area equals the ground floor area `floor_area_ground_m2` (m²). `d(h)` is the
-day of the year of hour `h`, with the hour as a fraction of a day.
+coefficients. The roof area equals the ground floor area `floor_area_ground_m2` (m²).
 
-The ground under the floor follows the season. Its temperature is an annual mean plus one
-sinusoid that lags the outdoor air: the periodic solution for heat conduction into the soil
-(Kusuda and Achenbach, 1965), which EnergyPlus uses for undisturbed ground temperatures
-(`Site:GroundTemperature:Undisturbed:KusudaAchenbach`). The annual mean is `T_sub_C`, from
-11.8 °C in SQ to 13.1 °C in 2050 High; the other scenarios add the KNMI'14 annual-mean warming. The
-SQ mean, the amplitude `ground_temperature_amplitude_C` = 5.1 K and the peak day
-`ground_temperature_peak_day` = 232 (20 August) come from one least-squares annual sinusoid through
-the 6-hourly KNMI De Bilt soil temperature at 1 m for 2018–2022 (mean 11.82 °C, amplitude 5.08 K,
-peak day 232.8, residual 0.6 K; ordinary least squares on 1, cos and sin of 2πd/365.25, with
-`d` the day of the year plus the hour over 24). The series came from the KNMI soil-temperature
-download for station 260 (`bodemtemps_260.zip`); its last copy in the repository is
-`git show 7f5fab6^:data/input/parameters/subsurface_temperature.csv`. The outdoor air at Hoek van Holland peaks on day 210 with an amplitude of 7.0 K, so at 1 m the
-soil lags it by about three weeks and swings 27% less. The ground stays below every `T_thresh_C`
-(at most 16.9 °C in SQ), so the floor always takes heat out of the building, but less in summer
-than the constant mean did: SQ cooling demand rises 2.8% (homes 4.2%, offices 0.2%).
+The ground floor follows EN ISO 13370:2017 for a slab on ground (`ground_floor_coefficients` in
+`cdm/thermodynamic.py`). It has a steady part and an annual periodic part:
 
-5.1 K is the amplitude of open-field soil, measured under grass, and the model applies it over the
-whole floor area. The ground under a building swings less, so the +2.8% is an upper bound on the
-effect of the season; 0 K, the old constant ground, is the lower bound.
+| Quantity | Formula | ISO 13370:2017 |
+| --- | --- | --- |
+| Exposed perimeter `P` (m) | 2 · (`MBR_width_m` + `MBR_length_m`) | 6.7.1 |
+| Characteristic dimension `B'` (m) | `A_floor` / (0.5 · `P`) | 6.7.1 |
+| Equivalent thickness `d_t` (m) | `w` + λ · (R_si + R_f + R_se), R_si = 0.17, R_se = 0.04 m²K/W, R_f = `Rc_floor_m2K_W` | 6.7.2, 6.4.3 |
+| Floor U `U_fg` (W/m²K) | 2λ/(πB' + d_t) · ln(πB'/d_t + 1) if `d_t` < `B'`, else λ/(0.457·B' + d_t) | 7.1 |
+| Steady part (W/K) | `H_g` = `A_floor` · `U_fg`, against θ̄_e − θ_i = `T_sub_C` − `T_thresh_C` | 5.2 formula 1, Annex C |
+| Periodic penetration depth δ (m) | √(λ · 3.15·10⁷ s / (π · ρ·c)) | Annex H |
+| External periodic coefficient `H_pe` (W/K) | 0.37 · P · λ · ln(δ/d_t + 1) | Annex H |
+| Phase lag β (months) | 1.5 − 0.42 · ln(δ/(d_t + 1)) | Annex C |
 
-EN ISO 13370 models the floor differently. It forces the floor with a sinusoid of the external
-air temperature, not of the soil, through a periodic heat transfer coefficient that scales with the
-floor's exposed perimeter, and it puts the ground's damping and lag in that coefficient and a phase
-lag of about a month for a slab (EN ISO 13370:2007 as given by Pernigotto et al., 2012, equations
-6–9). Its steady part also counts the ground's own thermal resistance in the floor U, which this
-model leaves out. Both places in `cdm/thermodynamic.py` that hold
-the floor term, `calc_Q_transmission` and `_net_heat` (one more row in the matrix product), leave
-the seasonal term out when the amplitude is 0, so that case reproduces the constant-ground results
-exactly.
+`U_fg` includes the ground's own resistance, so it is about half the floor U the model used before
+(area-weighted 0.28 against 0.62 W/m²K for homes, 0.13 against 0.38 for offices). λ =
+`ground_thermal_conductivity_W_mK` = 2.0 W/(m·K) and ρ·c = `ground_heat_capacity_J_m3K` = 2.0·10⁶
+J/(m³·K) are the standard's values for unknown ground (6.4.1, also its sand or gravel; clay or silt
+is 1.5 and 3.0·10⁶). `w` = `wall_thickness_m` = 0.3 m is an assumption for a Dutch cavity wall. The
+formulas for `U_fg`, `H_pe` and β are those of the 2007 edition as Pernigotto et al. (2012,
+equations 1–4, 8 and 9) give them; the 2017 edition's changes are mostly editorial (its foreword).
 
-The Morris screening (`scripts/run_morris_sensitivity.py`) varies both. On SQ cooling demand,
-`T_sub_C` over 10–16 °C has μ* 2.2 kWh/m², level with `uhi_scale` over 0.5–1.5 (2.1) and about a
-seventh of the shading factor (14.6). The amplitude over 0–5.1 K has μ* 0.9 kWh/m², under half of
-`uhi_scale`'s.
+The periodic part follows the annual wave of the outdoor air: θ̂_e·cos(ω(d − d_max)), ω = 2π/365.25,
+the annual harmonic of the measured KNMI air temperature, fitted by least squares
+(`annual_temperature_wave` in `cdm/time_series.py`; 6.5.2). At Hoek van Holland, 2021–2025, θ̂_e is
+7.0 K and the air is warmest on day 210. The floor's heat loss peaks β after the coldest day of the
+air and its gain β after the warmest; β is 1.4 to 2.1 months across the stock (median 1.75). Two
+hourly rows, θ̂_e·cos and θ̂_e·sin, with per-building coefficients `H_pe`·cos(2πβ/12) and
+`H_pe`·sin(2πβ/12), carry that per-building lag in the matrix product. The scenario's warming moves
+the annual mean, `T_sub_C`; its seasonal shifts would change θ̂_e by about 0.1 K and are left out.
+
+`T_sub_C` is the standard's annual mean external temperature θ̄_e. Its SQ value, 11.8 °C, is the
+2018–2022 mean of the KNMI De Bilt soil temperature at 1 m, within 0.2 K of the 2021–2025 mean air
+at Hoek van Holland (12.0 °C); the other scenarios add the KNMI'14 annual-mean warming. The internal
+periodic part of the standard is zero here: the indoor temperature is the constant threshold.
+
+Two simplifications, both in the code as `shortcut:` comments. Every side of the bounding rectangle
+counts as exposed perimeter, as for the walls, since the stock has no party walls: a terraced home
+gets too long a `P`, so too small a `B'`, a higher `U_fg` and a larger `H_pe`. And every floor is a
+slab on ground, while many Dutch homes stand over a ventilated crawl space (ISO 13370 7.2, a
+suspended floor) that the stock does not record. A crawl space follows the outdoor air more closely,
+so the slab model probably overstates the summer floor loss of those homes and understates their
+cooling demand. The wall/floor junction term `P·Ψ_wf` of formula 1 is left out.
+
+Against the constant ground of v1.1.0 and the old floor U, SQ cooling demand rises 8.4% (homes
+11.5%, offices 2.7%).
+
+The Morris screening (`scripts/run_morris_sensitivity.py`) varies `T_sub_C` over 10–16 °C and λ over
+1.5–3.5 W/(m·K), clay or silt to rock. On SQ cooling demand `T_sub_C` has μ* 1.4 kWh/m², below
+`uhi_scale` over 0.5–1.5 (2.3) and the summer warming (2.3), and λ has 0.7: a more conductive
+ground takes more heat out.
 
 ### Envelope geometry
 
@@ -320,7 +336,7 @@ have no pin, so a later run can get newer data than an earlier one.
 | Area | 2024 thesis | Now | Where |
 | --- | --- | --- | --- |
 | UHI | One citywide uplift: 8.3 °C by day and 2.1 °C by night, from a surface-temperature source (Klok et al., 2012) | Per-building air-temperature UHImax (Habib et al., 2025), realised hourly by the Theeuwes et al. (2017) weather term; `uhi_scale` = 1.0 in every scenario | `cdm/uhi.py`, `scripts/gis/add_uhi_to_buildings.py`. The v1.1.0 changelog gives SQ demand as 1,118 GWh/yr before this change and 527 after |
-| Weather | KNMI 330, 2018–2022 | KNMI 330, 2021–2025; the ground temperature (`T_sub_C` and its seasonal swing) still comes from the 2018–2022 De Bilt soil series | `parameters.toml` |
+| Weather | KNMI 330, 2018–2022 | KNMI 330, 2021–2025; `T_sub_C`, the annual mean that drives the ground floor, still comes from the 2018–2022 De Bilt soil series | `parameters.toml` |
 | Grid | 0.427 kg CO₂-eq/kWh, the 2019 Dutch grid (van der Niet & Bruinsma, 2022) | 0.2622 kg CO₂-eq/kWh, the 2025 Dutch grid (Electricity Maps) | `parameters.toml`, SQ |
 | Refrigerant, 2050 High | GWP 809 kg CO₂-eq/kg | GWP 150, the ceiling that Regulation (EU) 2024/573 still allows | `parameters.toml`, 2050_H |
 | Building data | BAG, 3D BAG and EP-Online, 2023 | PDOK BAG and the EP-Online export at run time, PDOK 3D Basisvoorziening 2025 tiles | `scripts/gis/prepare_pdok_model_geodata.py` |
@@ -356,11 +372,11 @@ the peak is the sum of the buildings' own peaks.
 | + float32 matrix heat balance (#132) | 25.20 | 473.2 | 0.0% (5e-9) | 823 | 52.8 | 16.8 | 3.1 |
 | + solar gain on vertical facades (#131) | 25.20 | 807.1 | +70.6% | 1,106 | 72.5 | 23.3 | 4.4 |
 | + one EP-Online label per residence | 24.99 | 793.6 | −1.7% | 1,103 | 70.8 | 22.9 | 4.4 |
-| + seasonal ground temperature under the floor (open-field amplitude, an upper bound) | 24.99 | 815.7 | +2.8% | 1,122 | 71.9 | 23.2 | 4.5 |
+| + EN ISO 13370 ground floor (steady U with the ground, lagged annual part) | 24.99 | 860.1 | +8.4% | 1,145 | 74.6 | 24.1 | 4.6 |
 
-Against v1.1.0, SQ cooling demand is 55% higher, electricity 21%, GHG 27%, and ADP 84% lower. The
-city's coincident peak, the highest hour of summed demand, is 1,095 MW. The future scenarios'
-demand rises by 57–65%. The new data alone (BAG and labels of December 2026) moved SQ demand by
+Against v1.1.0, SQ cooling demand is 63% higher, electricity 25%, GHG 31%, and ADP 84% lower. The
+city's coincident peak, the highest hour of summed demand, is 1,119 MW. The future scenarios'
+demand rises by 62–73%. The new data alone (BAG and labels of December 2026) moved SQ demand by
 0.6%. The clock fix moved the summed peak by 10% but the energy by 0.3%. The pand dissolve adds
 3.6% floor area and lowers demand by 10.5%; a stock of roof parts gave every part its own
 rectangle, so walls between parts of one pand counted as facade.
@@ -412,7 +428,6 @@ rectangle, so walls between parts of one pand counted as facade.
 - Itard, L. (2015). *Energy balance model.* Unpublished Excel model.
 - KNMI. Soil temperatures, De Bilt (260), 5–100 cm, 6-hourly. `bodemtemps_260.zip`, KNMI climatology downloads.
 - Klok, E. J., Schaminée, S., Duyzer, J., and Steeneveld, G. J. (2012). *De stedelijke hitte-eilanden van Nederland in kaart gebracht met satellietbeelden.* TNO.
-- Kusuda, T., and Achenbach, P. R. (1965). Earth temperatures and thermal diffusivity at selected stations in the United States. *ASHRAE Transactions* 71(1), 61–74.
 - Manders, T., and Kool, C. (2015). *Nederland in 2030 en 2050: twee referentiescenario's.* PBL.
 - den Ouden, B., et al. (2020). *Klimaatneutrale energiescenario's 2050.* Berenschot.
 - Pernigotto, G., Pernigotto, G., Baratieri, M., and Gasparella, A. (2012). 3D unsteady state analysis of thermal performance of differently insulated floors in contact with the ground. *BauSIM 2012*, Berlin, 431–438. ([PDF](https://publications.ibpsa.org/proceedings/bausim/2012/papers/bausim2012_177.pdf))

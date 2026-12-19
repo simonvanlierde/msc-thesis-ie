@@ -50,14 +50,15 @@ solar_shading_factor = 0.9
 window_frame_factor = 0.7
 # Ratio of the typical average transmittance to that at normal incidence (the 0.9 in SAP 2012 eq. 6).
 solar_incidence_factor = 0.9
-# Ground temperature under the floor: the scenario's annual mean T_sub_C plus a seasonal cosine with
-# this amplitude, warmest on this day of year (cdm.time_series.ground_temperature_cycle). A least-squares
-# annual sinusoid through the 6-hourly KNMI De Bilt soil temperature at 1 m, 2018-2022 (bodemtemps_260.zip,
-# the series T_sub_C is the mean of): mean 11.82 degC, amplitude 5.08 K, peak day 232.8 (20 August),
-# residual 0.6 K. Open-field soil: an upper bound for the swing under a building. Recipe: docs/methods.md.
-# Outdoor air at Hoek van Holland peaks on day 210 with 7.0 K, so the soil lags it by about 3 weeks.
-ground_temperature_amplitude_C = 5.1
-ground_temperature_peak_day = 232.0
+# Ground floor heat transfer follows EN ISO 13370:2017 for a slab on ground (cdm.thermodynamic.
+# ground_floor_coefficients). Thermal conductivity and volumetric heat capacity of the ground: the
+# standard's values for unknown soil (6.4.1), the same as its sand or gravel (clay or silt: 1.5 and 3.0e6;
+# homogeneous rock: 3.5 and 2.0e6). The Hague stands on dune sand and on clay and peat.
+ground_thermal_conductivity_W_mK = 2.0
+ground_heat_capacity_J_m3K = 2.0e6
+# Assumption: full thickness of the external walls (w in d_t, 6.7.2), a Dutch cavity wall of two
+# 100 mm leaves, a cavity and insulation.
+wall_thickness_m = 0.3
 
 [units]
 weather_data_start_year = "yr"
@@ -87,8 +88,9 @@ peak_cooling_percentile_cap = "-"
 alfa_i = "W/(m2*K)"
 alfa_o = "W/(m2*K)"
 T_sub_C = "°C"
-ground_temperature_amplitude_C = "K"
-ground_temperature_peak_day = "d"
+ground_thermal_conductivity_W_mK = "W/(m*K)"
+ground_heat_capacity_J_m3K = "J/(m3*K)"
+wall_thickness_m = "m"
 int_heat_gain_pp_W = "W"
 int_heat_gain_light_W_m2 = "W/m2"
 carbon_intensity_electric_grid_kgCO2eq_kWh = "kg CO2eq/kWh"
@@ -122,7 +124,8 @@ delta_P_solar_summer = 0.0
 delta_P_solar_RoY = 0.0
 T_thresh_C = 25.0  # Assumption (thesis): indoor temperature at which cooling switches on
 people_density_office = 0.067  # thesis Table 53: 15 m2 per person, as in every other scenario
-# KNMI De Bilt soil temperature, 1 m, 2018-2022 mean (11.82 degC).
+# The annual mean external temperature of EN ISO 13370 (the steady ground floor flow): the KNMI De Bilt
+# soil temperature at 1 m, 2018-2022 mean (11.82 degC), within 0.2 K of the mean air at station 330.
 # The other scenarios add the annual-mean air warming of KNMI'14 (Attema et al., 2014).
 T_sub_C = 11.8
 gwp_refrigerant_kgCO2eq_kg = 1603.0  # R-134a, Hodnebrog et al. (2020)

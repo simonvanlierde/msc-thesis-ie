@@ -304,24 +304,26 @@ def add_presence_load_factors(time_series_df: pd.DataFrame, presence_load_factor
     return time_series_df
 
 
-def ground_temperature_cycle(dates: pd.Series, peak_day: float) -> np.ndarray:
-    """The seasonal cycle of the ground temperature under the floor, cos(2π(d - d_max)/365.25), from -1 to 1.
+def annual_temperature_wave(dates: pd.Series, temperature_C: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The annual harmonic of a temperature series, as θ̂·cos and θ̂·sin of the phase after its peak (°C).
 
-    The ground temperature is ``T_sub_C + ground_temperature_amplitude_C * cycle``: an annual mean plus
-    one sinusoid that peaks on day of year ``peak_day``. That is the periodic solution of heat conduction
-    into a semi-infinite soil (Kusuda and Achenbach, 1965, as in EnergyPlus's
-    Site:GroundTemperature:Undisturbed:KusudaAchenbach). Mean, amplitude and peak day come from the
-    open-field KNMI soil temperature at 1 m, so the swing is an upper bound for the ground under a
-    building. EN ISO 13370 instead drives the floor with the external air through a perimeter-based
-    periodic coefficient (docs/methods.md). ``d`` is the fractional day of year, so the cycle is smooth across hours.
+    EN ISO 13370:2017 (6.5.2, Annex C) describes the external climate by its annual mean and the amplitude
+    θ̂_e of one annual sinusoid. A least-squares fit of ``a + b·cos(ω d) + c·sin(ω d)``, with ω = 2π/365.25
+    and ``d`` the fractional day of year, gives that sinusoid; ``b·cos + c·sin`` equals θ̂_e·cos(ω(d - d_max))
+    and ``b·sin - c·cos`` equals θ̂_e·sin(ω(d - d_max)). The pair lets a per-building phase lag act through
+    per-building coefficients (``cdm.thermodynamic.ground_floor_coefficients``).
 
     Args:
         dates: The hourly timestamps of the series.
-        peak_day: Day of year of the warmest ground.
+        temperature_C: The hourly temperatures, aligned to ``dates``.
     """
     timestamps = pd.DatetimeIndex(dates)
-    day = timestamps.day_of_year + (timestamps.hour + timestamps.minute / 60) / 24
-    return np.cos(2 * np.pi * (day.to_numpy(dtype=np.float64) - peak_day) / 365.25)
+    day = (timestamps.day_of_year + (timestamps.hour + timestamps.minute / 60) / 24).to_numpy(dtype=np.float64)
+    omega_day = 2 * np.pi * day / 365.25
+    cos_day, sin_day = np.cos(omega_day), np.sin(omega_day)
+    design = np.column_stack([np.ones_like(day), cos_day, sin_day])
+    (_, b, c), *_ = np.linalg.lstsq(design, np.asarray(temperature_C, dtype=np.float64), rcond=None)
+    return b * cos_day + c * sin_day, b * sin_day - c * cos_day
 
 
 def create_time_series(
@@ -388,10 +390,12 @@ def create_time_series(
     # Add a column to the time series dictionary with the difference between the inside cooling threshold temperature and the outside air temperature in °C
     time_series_df["T_outdoor_minus_indoor_C"] = time_series_df["T_outdoor_C"] - T_thresh_C
 
-    # The seasonal ground-temperature cycle under the floor (see ground_temperature_cycle)
-    time_series_df["ground_temperature_cycle"] = ground_temperature_cycle(
+    # The annual wave of the outdoor air, which drives the periodic heat flow through the ground floor. It is
+    # the measured air's: the scenario's warming moves the annual mean (T_sub_C), while its seasonal shifts
+    # would change the amplitude by about 0.1 K, and the sweeps vary delta_T_summer_C on a shared series.
+    time_series_df["T_outdoor_annual_cos_C"], time_series_df["T_outdoor_annual_sin_C"] = annual_temperature_wave(
         time_series_df["date"],
-        global_parameters["ground_temperature_peak_day"],
+        time_series_df["T_outdoor_raw_C"].to_numpy(),
     )
 
     # Add presence load factors to time series DataFrame

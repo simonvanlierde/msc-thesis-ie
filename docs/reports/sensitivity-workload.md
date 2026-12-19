@@ -259,8 +259,8 @@ screening for these bounds and this stock.
 | Urban heat island scale | 0.5–1.5 times the baseline ceiling |
 | Summer temperature shift | 0–1.27 °C |
 | Solar shading factor | 0.5–1.0 (SAP 2012 Table 6d, heavy to no overshading) |
-| Ground temperature under the floor (`T_sub_C`, annual mean) | 10–16 °C (SQ 11.8 °C) |
-| Seasonal swing of that ground temperature (`ground_temperature_amplitude_C`) | 0–5.1 K (constant ground to the KNMI 1 m soil amplitude) |
+| Annual mean external temperature for the ground floor (`T_sub_C`) | 10–16 °C (SQ 11.8 °C) |
+| Ground thermal conductivity (`ground_thermal_conductivity_W_mK`) | 1.5–3.5 W/(m·K) (EN ISO 13370 clay or silt to rock) |
 | Grid carbon intensity | 0.029–0.2622 kg CO₂e/kWh |
 
 The default 16 trajectories and seed 42 are configurable via

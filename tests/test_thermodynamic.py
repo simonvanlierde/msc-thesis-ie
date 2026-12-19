@@ -22,7 +22,9 @@ from cdm.thermodynamic import (
     calc_Q_solar_radiation,
     calc_Q_transmission,
     calc_Q_ventilation,
+    ground_floor_coefficients,
 )
+from cdm.time_series import annual_temperature_wave
 
 
 @pytest.mark.parametrize("scale", [0.15, np.float64(0.15)], ids=["python-float", "numpy-float64"])
@@ -83,6 +85,69 @@ def test_calc_Q_infiltration_scales_linearly_with_temperature_difference() -> No
     assert q[0, 0] == pytest.approx(0.0)
 
 
+def _iso13370_slab(area: float, perimeter: float, rc_floor: float, lam: float = 2.0, w: float = 0.3) -> dict:
+    """EN ISO 13370 slab-on-ground, written out independently of the model (6.7.1, 6.7.2, 7.1, Annex H)."""
+    b = area / (0.5 * perimeter)
+    d_t = w + lam * (0.17 + rc_floor + 0.04)
+    u = 2 * lam / (np.pi * b + d_t) * np.log(np.pi * b / d_t + 1) if d_t < b else lam / (0.457 * b + d_t)
+    delta = np.sqrt(lam * 3.15e7 / (np.pi * 2.0e6))
+    return {
+        "B": b,
+        "d_t": d_t,
+        "U": u,
+        "H_pe": 0.37 * perimeter * lam * np.log(delta / d_t + 1),
+        "lag_months": 1.5 - 0.42 * np.log(delta / (d_t + 1)),
+    }
+
+
+@pytest.mark.parametrize(
+    ("area", "width", "length", "rc_floor", "branch"),
+    [
+        # A 10 x 10 m slab, the Pernigotto et al. (2012) 4:4 case: B' = 5 m, uninsulated (d_t < B').
+        (100.0, 10.0, 10.0, 0.15, "d_t < B'"),
+        # The same slab well insulated: d_t = 0.3 + 2 x 5.21 = 10.7 m > B'.
+        (100.0, 10.0, 10.0, 5.0, "d_t >= B'"),
+        # A large office slab, 40 x 60 m: B' = 24 m.
+        (2400.0, 40.0, 60.0, 2.5, "d_t < B'"),
+    ],
+)
+def test_ground_floor_follows_iso_13370_slab_on_ground(
+    building: pd.Series,
+    global_parameters: dict,
+    area: float,
+    width: float,
+    length: float,
+    rc_floor: float,
+    branch: str,
+) -> None:
+    stock = pd.DataFrame(
+        [
+            building.to_dict()
+            | {"floor_area_ground_m2": area, "MBR_width_m": width, "MBR_length_m": length, "Rc_floor_m2K_W": rc_floor},
+        ],
+    )
+    expected = _iso13370_slab(area, 2 * (width + length), rc_floor)
+    assert (expected["d_t"] < expected["B"]) == (branch == "d_t < B'")
+
+    u, h_pe, lag_months = ground_floor_coefficients(stock, global_parameters)
+
+    np.testing.assert_allclose(u, [expected["U"]], rtol=1e-6)
+    np.testing.assert_allclose(h_pe, [expected["H_pe"]], rtol=1e-6)
+    np.testing.assert_allclose(lag_months, [expected["lag_months"]], rtol=1e-6)
+
+
+def test_ground_floor_u_for_the_pernigotto_case(building: pd.Series, global_parameters: dict) -> None:
+    """The 10 x 10 m uninsulated slab on sand (slab conductance 1.25 W/(m2 K), so R_f = 0.8).
+
+    The FEM in Pernigotto et al. (2012, figure 2, dashed 4:4 lines at 2 W/(m K)) gives 0.45 to 0.5 W/(m2 K).
+    """
+    stock = pd.DataFrame(
+        [building.to_dict() | {"MBR_width_m": 10.0, "MBR_length_m": 10.0, "Rc_floor_m2K_W": 0.8}],
+    )
+    u, _, _ = ground_floor_coefficients(stock, global_parameters)
+    assert 0.45 < u[0] < 0.55
+
+
 def test_calc_Q_transmission_matches_component_sum(
     buildings: pd.DataFrame,
     time_series: dict,
@@ -90,63 +155,40 @@ def test_calc_Q_transmission_matches_component_sum(
 ) -> None:
     delta_t = time_series["T_outdoor_minus_indoor_C"]
     delta_T_air = delta_t[np.newaxis, :]
-    u_wall, u_roof, u_floor = (R_to_U(rc) for rc in (2.0, 3.0, 2.5))
+    u_wall, u_roof = (R_to_U(rc) for rc in (2.0, 3.0))
+    floor = _iso13370_slab(100.0, 60.0, 2.5)
+    lag = 2 * np.pi * floor["lag_months"] / 12
 
-    # Window, wall and roof scale with the air temperature difference; the floor with the ground
-    # temperature (annual mean 12 °C, amplitude 4 K on the fixture's cycle) minus the threshold.
-    ground_C = 12.0 + 4.0 * time_series["ground_temperature_cycle"]
-    expected = (1.8 * 50.0 + u_wall * 150.0 + u_roof * 100.0) * delta_t + u_floor * 100.0 * (ground_C - 25.0)
+    # Window, wall and roof scale with the air temperature difference. The floor gains the steady
+    # A·U·(T_sub_C - T_thresh_C) plus the external periodic flow, lagging the air wave by the slab lag.
+    periodic = floor["H_pe"] * (
+        np.cos(lag) * time_series["T_outdoor_annual_cos_C"] + np.sin(lag) * time_series["T_outdoor_annual_sin_C"]
+    )
+    expected = (1.8 * 50.0 + u_wall * 150.0 + u_roof * 100.0) * delta_t + 100.0 * floor["U"] * (12.0 - 25.0) + periodic
 
     actual = calc_Q_transmission(buildings, delta_T_air, time_series, global_parameters)[0]
-    assert np.allclose(actual, expected)
+    np.testing.assert_allclose(actual, expected, rtol=1e-5)
 
 
-def test_seasonal_ground_shrinks_the_summer_floor_loss(
-    buildings: pd.DataFrame,
-    time_series: dict,
-    global_parameters: dict,
-) -> None:
-    delta_T_air = time_series["T_outdoor_minus_indoor_C"][np.newaxis, :]
-    seasonal = calc_Q_transmission(buildings, delta_T_air, time_series, global_parameters)[0]
-    constant = calc_Q_transmission(
-        buildings,
-        delta_T_air,
-        time_series,
-        global_parameters | {"ground_temperature_amplitude_C": 0.0},
-    )[0]
-    summer = time_series["ground_temperature_cycle"] > 0
-    # The floor always loses heat (ground below the threshold); a warmer summer ground loses less.
-    assert (seasonal[summer] > constant[summer]).all()
-    assert (seasonal[~summer] < constant[~summer]).all()
+def test_floor_gain_peaks_one_slab_lag_after_the_air(building: pd.Series, global_parameters: dict) -> None:
+    dates = pd.Series(pd.date_range("2022-01-01", "2022-12-31 23:00", freq="h"))
+    day = dates.dt.day_of_year.to_numpy() + dates.dt.hour.to_numpy() / 24
+    air_C = 12.0 + 7.0 * np.cos(2 * np.pi * (day - 210) / 365.25)
+    cos_row, sin_row = annual_temperature_wave(dates, air_C)
+    stock = pd.DataFrame([building.to_dict()])
+    series = {
+        "T_outdoor_minus_indoor_C": np.zeros(len(dates)),
+        "T_outdoor_annual_cos_C": cos_row,
+        "T_outdoor_annual_sin_C": sin_row,
+    }
 
+    floor = calc_Q_transmission(stock, series["T_outdoor_minus_indoor_C"][np.newaxis, :], series, global_parameters)[0]
+    _, h_pe, lag_months = ground_floor_coefficients(stock, global_parameters)
 
-def test_zero_ground_amplitude_is_the_constant_ground_model(
-    buildings: pd.DataFrame,
-    time_series: dict,
-    global_parameters: dict,
-) -> None:
-    parameters = global_parameters | {"ground_temperature_amplitude_C": 0.0}
-    delta_T_air = np.asarray(time_series["T_outdoor_minus_indoor_C"], dtype=FLOW_DTYPE)[np.newaxis, :]
-    u_wall, u_roof, u_floor = (np.asarray(R_to_U(np.asarray([rc], dtype=FLOW_DTYPE))) for rc in (2.0, 3.0, 2.5))
-    area = np.asarray([100.0], dtype=FLOW_DTYPE)
-    ua_air = (
-        np.asarray([1.8], dtype=FLOW_DTYPE) * np.asarray([50.0], dtype=FLOW_DTYPE)
-        + u_wall
-        * np.asarray(
-            [150.0],
-            dtype=FLOW_DTYPE,
-        )
-        + u_roof * area
-    )
-    constant = ua_air[:, np.newaxis] * delta_T_air + (u_floor * area * (12.0 - 25.0))[:, np.newaxis]
-
-    np.testing.assert_array_equal(calc_Q_transmission(buildings, delta_T_air, time_series, parameters), constant)
-    # The product path ignores the cycle entirely, so it is bitwise the constant-ground product.
-    other_cycle = time_series | {"ground_temperature_cycle": np.array([0.3, -0.9, 0.0, 0.7])}
-    np.testing.assert_array_equal(
-        _net_heat(buildings, time_series, parameters),
-        _net_heat(buildings, other_cycle, parameters),
-    )
+    peak_day = day[np.argmax(floor)]
+    assert peak_day == pytest.approx(210 + lag_months[0] * 365.25 / 12, abs=1.0)
+    # The swing about the mean is the external periodic coefficient times the air amplitude.
+    assert (floor.max() - floor.min()) / 2 == pytest.approx(h_pe[0] * 7.0, rel=1e-3)
 
 
 def test_calc_Q_solar_radiation_sums_over_orientations(
@@ -406,10 +448,10 @@ def test_calc_cooling_demand_metrics_for_df_is_thread_invariant(
         ({}, np.float32),
         ({"uhi_scale": np.float64(0.7)}, np.float64),
         ({"T_thresh_C": np.float64(24.0)}, np.float64),
-        ({"ground_temperature_amplitude_C": np.float64(3.0)}, np.float64),
+        ({"ground_thermal_conductivity_W_mK": np.float64(1.5)}, np.float64),
         ({"int_heat_gain_light_W_m2": np.float64(7.5), "int_heat_gain_pp_W": np.float64(90.0)}, np.float32),
     ],
-    ids=["python-floats", "numpy-uhi-scale", "numpy-threshold", "numpy-ground-amplitude", "numpy-internal-gains"],
+    ids=["python-floats", "numpy-uhi-scale", "numpy-threshold", "numpy-ground-conductivity", "numpy-internal-gains"],
 )
 @pytest.mark.parametrize("fraction_hours", [8760, 1])
 def test_net_heat_product_matches_flow_sum(

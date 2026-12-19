@@ -229,24 +229,16 @@ def test_get_raw_weather_data_refuses_the_backup_for_another_station(monkeypatch
         ts.get_raw_weather_data(params)
 
 
-def test_ground_temperature_cycle_peaks_in_late_summer() -> None:
-    dates = pd.Series(pd.date_range("2022-01-01", "2022-12-31 23:00", freq="h"))
-    cycle = ts.ground_temperature_cycle(dates, peak_day=232)
-    ground_C = 11.8 + 5.1 * cycle
-
-    assert ground_C.mean() == pytest.approx(11.8, abs=0.01)
-    assert ground_C.max() == pytest.approx(11.8 + 5.1, abs=1e-3)
-    assert ground_C.min() == pytest.approx(11.8 - 5.1, abs=1e-3)
-    assert dates[np.argmax(cycle)].day_of_year == 232  # 20 August
-    assert dates[np.argmin(cycle)].month == 2  # about half a year earlier
-
-
-def test_time_series_carries_the_ground_cycle(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_time_series_carries_the_annual_air_wave(monkeypatch: pytest.MonkeyPatch) -> None:
     from tests.test_integration import _load_sq_inputs  # noqa: PLC0415 - reuses the offline weather setup
 
     inputs = _load_sq_inputs(monkeypatch)
     parameters, weather = inputs["global_parameters"], inputs["raw_weather_data"]
     series = ts.create_time_series(parameters, weather, inputs["presence_load_factors_path"])
 
-    expected = ts.ground_temperature_cycle(weather["date"], parameters["ground_temperature_peak_day"])
-    np.testing.assert_array_equal(series["ground_temperature_cycle"], expected)
+    amplitude_C = np.hypot(series["T_outdoor_annual_cos_C"], series["T_outdoor_annual_sin_C"])
+    # One harmonic per series, so the amplitude is the same every hour: about 7 K at Hoek van Holland.
+    np.testing.assert_allclose(amplitude_C, amplitude_C[0], rtol=1e-9)
+    assert 6.0 < amplitude_C[0] < 8.0
+    warmest = weather["date"].iloc[int(np.argmax(series["T_outdoor_annual_cos_C"]))]
+    assert warmest.month in (7, 8)

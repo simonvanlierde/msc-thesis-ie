@@ -88,8 +88,8 @@ REQUIRED_GLOBAL_PARAMETERS = frozenset(
         "delta_T_summer_C",
         "delta_T_winter_C",
         "ground_albedo",
-        "ground_temperature_amplitude_C",
-        "ground_temperature_peak_day",
+        "ground_heat_capacity_J_m3K",
+        "ground_thermal_conductivity_W_mK",
         "gwp_refrigerant_kgCO2eq_kg",
         "int_heat_gain_light_W_m2",
         "int_heat_gain_pp_W",
@@ -104,6 +104,7 @@ REQUIRED_GLOBAL_PARAMETERS = frozenset(
         "window_frame_factor",
         "weather_data_end_year",
         "weather_data_start_year",
+        "wall_thickness_m",
         "weather_station",
     },
 )

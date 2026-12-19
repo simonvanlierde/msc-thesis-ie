@@ -26,9 +26,8 @@ THERMAL_BOUNDS = {
     "solar_shading_factor": (0.5, 1.0),  # SAP 2012 Table 6d, heavy to no overshading
     # Constant ground temperature under the floor; 11.8 is the De Bilt 2018-2022 1 m soil mean.
     "T_sub_C": (10.0, 16.0),
-    # Seasonal swing of that ground temperature: 0 is a constant ground (fully damped under a slab),
-    # 5.1 K the KNMI 1 m soil amplitude under grass.
-    "ground_temperature_amplitude_C": (0.0, 5.1),
+    # EN ISO 13370:2017 6.4.1 ground conductivity, clay or silt (1.5) to homogeneous rock (3.5).
+    "ground_thermal_conductivity_W_mK": (1.5, 3.5),
 }
 GRID_PARAMETER = "carbon_intensity_electric_grid_kgCO2eq_kWh"
 BOUNDS = {**THERMAL_BOUNDS, GRID_PARAMETER: (0.029, 0.2622)}
