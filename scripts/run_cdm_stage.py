@@ -79,6 +79,11 @@ def run_lca(args: argparse.Namespace) -> None:
         columns=list(PARAMETER_COLUMNS_TO_DROP_AFTER_CALCULATIONS),
         errors="ignore",
     )
+    # The published GeoPackage keeps the cooling technology averages just before the cooling metrics.
+    averages = buildings_to_file.columns[buildings_to_file.columns.str.startswith("avg_")]
+    rest = buildings_to_file.columns.drop(averages)
+    split = rest.get_loc("E_cooling_kWh")
+    buildings_to_file = buildings_to_file[[*rest[:split], *averages, *rest[split:]]]
 
     buildings_to_file.to_file(geodata_output_path, layer=args.geodata_output_layer, driver="GPKG")
     buildings_agg.to_csv(csv_output_path, index=False)

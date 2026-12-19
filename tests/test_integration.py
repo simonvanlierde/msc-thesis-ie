@@ -487,6 +487,8 @@ def test_production_stages_equal_the_model_on_the_bag_fixture(
     )
     aggregate_results(buildings, parameters["global"]).to_csv(tmp_path / "model.csv", index=False)
 
+    published = list(gpd.read_file(tmp_path / "results.gpkg", layer="results").columns)
+    assert published.index("avg_SEER_inv") < published.index("E_cooling_kWh")  # the published column order
     pd.testing.assert_frame_equal(
         pd.read_csv(tmp_path / "stage.csv"),
         pd.read_csv(tmp_path / "model.csv"),

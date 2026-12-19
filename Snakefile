@@ -578,7 +578,8 @@ rule subsample_buildings:
 
 rule thermodynamic_model:
     input:
-        **MODEL_INPUTS,
+        # The cooling technology parameters enter in the lca rule.
+        **(MODEL_INPUTS | {"parameters": [f for f in MODEL_INPUTS["parameters"] if "cooling_technology" not in f]}),
         buildings=f"{RESULTS_GEODATA_DIR}/BAG_buildings_with_residence_data_{SUBSET}.gpkg",
         script="scripts/run_cdm_stage.py",
         model_src=local_imports("scripts/run_cdm_stage.py"),
