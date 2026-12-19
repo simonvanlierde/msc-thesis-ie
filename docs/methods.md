@@ -67,7 +67,7 @@ The outdoor-minus-threshold temperature drives transmission, infiltration and ve
 
 ```text
 Q_trans(b,h) = (U_window·A_window + U_wall·A_wall + U_roof·A_roof) · ΔT(b,h)
-             + A_floor · U_fg · (T_sub_C − T_thresh_C)
+             + A_floor · U_fg · (T_sub_C − T_indoor_annual_mean_C)
              + H_pe · θ̂_e · cos(ω (d(h) − d_max) − 2π β/12)
 U = 1 / (1/alfa_i + Rc + 1/alfa_o)          (windows, walls, roof)
 ```
@@ -81,17 +81,17 @@ The ground floor follows EN ISO 13370:2017 for a slab on ground (`ground_floor_c
 
 | Quantity | Formula | ISO 13370:2017 |
 | --- | --- | --- |
-| Exposed perimeter `P` (m) | 2 · (`MBR_width_m` + `MBR_length_m`) | 6.7.1 |
+| Exposed perimeter `P` (m) | `perimeter_exposed_m`: the footprint's outline less the length within 0.15 m of another pand | 6.7.1 |
 | Characteristic dimension `B'` (m) | `A_floor` / (0.5 · `P`) | 6.7.1 |
 | Equivalent thickness `d_t` (m) | `w` + λ · (R_si + R_f + R_se), R_si = 0.17, R_se = 0.04 m²K/W, R_f = `Rc_floor_m2K_W` | 6.7.2, 6.4.3 |
 | Floor U `U_fg` (W/m²K) | 2λ/(πB' + d_t) · ln(πB'/d_t + 1) if `d_t` < `B'`, else λ/(0.457·B' + d_t) | 7.1 |
-| Steady part (W/K) | `H_g` = `A_floor` · `U_fg`, against θ̄_e − θ_i = `T_sub_C` − `T_thresh_C` | 5.2 formula 1, Annex C |
+| Steady part (W/K) | `H_g` = `A_floor` · `U_fg`, against θ̄_e − θ̄_i = `T_sub_C` − `T_indoor_annual_mean_C` | 5.2 formula 1, Annex C |
 | Periodic penetration depth δ (m) | √(λ · 3.15·10⁷ s / (π · ρ·c)) | Annex H |
 | External periodic coefficient `H_pe` (W/K) | 0.37 · P · λ · ln(δ/d_t + 1) | Annex H |
-| Phase lag β (months) | 1.5 − 0.42 · ln(δ/(d_t + 1)) | Annex C |
+| Phase lag β (months) | 1.5 − 0.42 · ln(δ/(d_t + 1)) | Annex H (applied in Annex C) |
 
 `U_fg` includes the ground's own resistance, so it is about half the floor U the model used before
-(area-weighted 0.28 against 0.62 W/m²K for homes, 0.13 against 0.38 for offices). λ =
+(area-weighted 0.22 against 0.62 W/m²K for homes, 0.13 against 0.38 for offices). λ =
 `ground_thermal_conductivity_W_mK` = 2.0 W/(m·K) and ρ·c = `ground_heat_capacity_J_m3K` = 2.0·10⁶
 J/(m³·K) are the standard's values for unknown ground (6.4.1, also its sand or gravel; clay or silt
 is 1.5 and 3.0·10⁶). `w` = `wall_thickness_m` = 0.3 m is an assumption for a Dutch cavity wall. The
@@ -109,24 +109,37 @@ the annual mean, `T_sub_C`; its seasonal shifts would change θ̂_e by about 0.1
 
 `T_sub_C` is the standard's annual mean external temperature θ̄_e. Its SQ value, 11.8 °C, is the
 2018–2022 mean of the KNMI De Bilt soil temperature at 1 m, within 0.2 K of the 2021–2025 mean air
-at Hoek van Holland (12.0 °C); the other scenarios add the KNMI'14 annual-mean warming. The internal
-periodic part of the standard is zero here: the indoor temperature is the constant threshold.
+at Hoek van Holland (12.0 °C); the other scenarios add the KNMI'14 annual-mean warming.
+`T_indoor_annual_mean_C` = 20 °C is the standard's annual mean internal temperature θ̄_i: the
+NTA 8800 heating setpoint of Dutch homes (7.9.4, table 7.11), taken for offices too. Summer rooms run
+warmer, so the annual mean is higher and 20 °C slightly understates the floor loss.
 
-Two simplifications, both in the code as `shortcut:` comments. Every side of the bounding rectangle
-counts as exposed perimeter, as for the walls, since the stock has no party walls: a terraced home
-gets too long a `P`, so too small a `B'`, a higher `U_fg` and a larger `H_pe`. And every floor is a
+Each term is the ground's annual exchange evaluated hour by hour, not an hourly balance of the floor:
+the steady part is the yearly mean flow, and the periodic part its seasonal swing. The air terms
+above use the cooling threshold `T_thresh_C` as the indoor temperature, which holds only in the
+hours that need cooling; the floor term does not depend on it. The standard's internal periodic part
+(H_pi · θ̂_i) is left out, because the model has no annual indoor temperature cycle.
+
+The stock prep computes the exposed perimeter from the footprints: the median home has 47% of its
+bounding-rectangle perimeter exposed, the median office 75%, and 21 modelled pands none (their `B'`
+is then infinite and `U_fg` and `H_pe` go to 0). A pand on the municipal boundary keeps its walls to
+pands outside the city. The walls still count every side of the bounding rectangle as facade.
+
+Two simplifications, both in the code as `shortcut:` comments. Every floor is a
 slab on ground, while many Dutch homes stand over a ventilated crawl space (ISO 13370 7.2, a
 suspended floor) that the stock does not record. A crawl space follows the outdoor air more closely,
 so the slab model probably overstates the summer floor loss of those homes and understates their
 cooling demand. The wall/floor junction term `P·Ψ_wf` of formula 1 is left out.
 
-Against the constant ground of v1.1.0 and the old floor U, SQ cooling demand rises 8.4% (homes
-11.5%, offices 2.7%).
+Against the constant ground of v1.1.0 and the old floor U, the slab model with the bounding-rectangle
+perimeter and θ_i at the threshold raised SQ cooling demand 8.4% (homes 11.5%, offices 2.7%). The
+exposed perimeter adds 1.2%, and θ̄_i = 20 °C another 2.5%: 892.1 GWh in all, +12.4%.
 
 The Morris screening (`scripts/run_morris_sensitivity.py`) varies `T_sub_C` over 10–16 °C and λ over
-1.5–3.5 W/(m·K), clay or silt to rock. On SQ cooling demand `T_sub_C` has μ* 1.4 kWh/m², below
-`uhi_scale` over 0.5–1.5 (2.3) and the summer warming (2.3), and λ has 0.7: a more conductive
-ground takes more heat out.
+1.5–3.5 W/(m·K), the range of the standard's soil classes, at ρ·c = 2.0·10⁶ J/(m³·K). ρ·c enters only
+through δ, inside a logarithm, so the clay class's 3.0·10⁶ would lower `H_pe` by about 10% at that
+end. On SQ cooling demand `T_sub_C` has μ* 1.2 kWh/m², below `uhi_scale` over 0.5–1.5 (2.4) and the
+summer warming (2.4), and λ has 0.4: a more conductive ground takes more heat out.
 
 ### Envelope geometry
 
@@ -373,10 +386,11 @@ the peak is the sum of the buildings' own peaks.
 | + solar gain on vertical facades (#131) | 25.20 | 807.1 | +70.6% | 1,106 | 72.5 | 23.3 | 4.4 |
 | + one EP-Online label per residence | 24.99 | 793.6 | −1.7% | 1,103 | 70.8 | 22.9 | 4.4 |
 | + EN ISO 13370 ground floor (steady U with the ground, lagged annual part) | 24.99 | 860.1 | +8.4% | 1,145 | 74.6 | 24.1 | 4.6 |
+| + exposed perimeter and annual mean indoor temperature for the floor | 24.99 | 892.1 | +3.7% | 1,159 | 76.2 | 24.6 | 4.6 |
 
-Against v1.1.0, SQ cooling demand is 63% higher, electricity 25%, GHG 31%, and ADP 84% lower. The
-city's coincident peak, the highest hour of summed demand, is 1,119 MW. The future scenarios'
-demand rises by 62–73%. The new data alone (BAG and labels of December 2026) moved SQ demand by
+Against v1.1.0, SQ cooling demand is 69% higher, electricity 28%, GHG 34%, and ADP 84% lower. The
+city's coincident peak, the highest hour of summed demand, is 1,134 MW. The future scenarios'
+demand rises by 65–79%. The new data alone (BAG and labels of December 2026) moved SQ demand by
 0.6%. The clock fix moved the summed peak by 10% but the energy by 0.3%. The pand dissolve adds
 3.6% floor area and lowers demand by 10.5%; a stock of roof parts gave every part its own
 rectangle, so walls between parts of one pand counted as facade.

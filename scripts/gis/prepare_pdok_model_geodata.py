@@ -11,8 +11,10 @@ from pathlib import Path
 from typing import cast
 
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 import pyogrio
+import shapely
 
 from cdm.geometric import azimuth_rectangle
 
@@ -142,6 +144,7 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     ).copy()
     buildings["status"] = buildings["status"].replace({"bestaand": "Pand in gebruik", "Bestaand": "Pand in gebruik"})
     buildings = _dissolve_parts(cast("gpd.GeoDataFrame", buildings))
+    buildings["perimeter_exposed_m"] = _exposed_perimeter_m(buildings.geometry)
     buildings["MBR_geometry"] = buildings.geometry.minimum_rotated_rectangle()
     (
         buildings["MBR_azimuth"],
@@ -152,6 +155,31 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     # the GeoPackage keeps a single geometry column. pandas ops preserve the GeoDataFrame
     # subclass at runtime; the cast restores what the static DataFrame annotations erase.
     return cast("gpd.GeoDataFrame", buildings.drop(columns="MBR_geometry"))
+
+
+# Footprint edges closer than this to another pand count as shared walls (BAG outlines of adjoining
+# pands meet within a few centimetres; 0.15 m also bridges a thin expansion joint).
+SHARED_WALL_TOLERANCE_M = 0.15
+
+
+def _exposed_perimeter_m(footprints: gpd.GeoSeries) -> np.ndarray:
+    """Each footprint's perimeter minus the part that runs along another pand (EN ISO 13370 exposed perimeter).
+
+    A pand at the municipal boundary keeps its walls to pands outside the city as exposed.
+    """
+    boundary = footprints.boundary.to_numpy()
+    near = footprints.buffer(SHARED_WALL_TOLERANCE_M).to_numpy()
+    own, other = footprints.sindex.query(near, predicate="intersects")
+    pairs = own != other
+    own, other = own[pairs], other[pairs]
+    shared = np.bincount(
+        own,
+        weights=shapely.length(shapely.intersection(boundary[own], near[other])),
+        minlength=len(footprints),
+    )
+    perimeter = shapely.length(boundary)
+    # Two neighbours' tolerance bands overlap at a shared corner; the clip keeps that from going negative.
+    return np.clip(perimeter - shared, 0.0, perimeter)
 
 
 def _dissolve_parts(parts: gpd.GeoDataFrame) -> gpd.GeoDataFrame:

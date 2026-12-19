@@ -74,7 +74,7 @@ export function TodayHero({ data }: Props) {
       value: "65%",
       unit: "",
       label: "Of cooling demand goes unmet",
-      more: "In the model's baseline, about 85% of Hague homes have no active cooling, so 556 GWh of heat stays indoors as discomfort, strongest in dense central neighbourhoods where the urban heat island peaks. As home cooling spreads, that unmet demand turns into electricity use and emissions.",
+      more: "In the model's baseline, about 85% of Hague homes have no active cooling, so 582 GWh of heat stays indoors as discomfort, strongest in dense central neighbourhoods where the urban heat island peaks. As home cooling spreads, that unmet demand turns into electricity use and emissions.",
     },
   ];
 

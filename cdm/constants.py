@@ -66,6 +66,7 @@ PARAMETER_COLUMNS_TO_DROP_AFTER_CALCULATIONS = (
 # new global_parameters["..."] access is added.
 REQUIRED_GLOBAL_PARAMETERS = frozenset(
     {
+        "T_indoor_annual_mean_C",
         "T_sub_C",
         "T_thresh_C",
         "adp_intensity_cooling_equipment_kgSbeq_kg",

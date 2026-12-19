@@ -26,7 +26,9 @@ THERMAL_BOUNDS = {
     "solar_shading_factor": (0.5, 1.0),  # SAP 2012 Table 6d, heavy to no overshading
     # Constant ground temperature under the floor; 11.8 is the De Bilt 2018-2022 1 m soil mean.
     "T_sub_C": (10.0, 16.0),
-    # EN ISO 13370:2017 6.4.1 ground conductivity, clay or silt (1.5) to homogeneous rock (3.5).
+    # EN ISO 13370:2017 6.4.1 ground conductivity, the range of its soil classes (1.5 to 3.5), at the
+    # unknown-ground heat capacity 2.0e6 J/(m3 K). The heat capacity enters only through the penetration
+    # depth (a square root, inside a log): at the clay end its 3.0e6 would lower H_pe by about 10%.
     "ground_thermal_conductivity_W_mK": (1.5, 3.5),
 }
 GRID_PARAMETER = "carbon_intensity_electric_grid_kgCO2eq_kWh"

@@ -56,6 +56,10 @@ solar_incidence_factor = 0.9
 # homogeneous rock: 3.5 and 2.0e6). The Hague stands on dune sand and on clay and peat.
 ground_thermal_conductivity_W_mK = 2.0
 ground_heat_capacity_J_m3K = 2.0e6
+# Annual mean indoor temperature theta_i of the steady ground floor flow (EN ISO 13370 formula 1). NTA 8800
+# (7.9.4, table 7.11) sets the heating setpoint of homes at 20 degC; the same is taken for offices, and
+# summer rooms run warmer, so 20 degC is a lower bound for the annual mean.
+T_indoor_annual_mean_C = 20.0
 # Assumption: full thickness of the external walls (w in d_t, 6.7.2), a Dutch cavity wall of two
 # 100 mm leaves, a cavity and insulation.
 wall_thickness_m = 0.3
@@ -91,6 +95,7 @@ T_sub_C = "°C"
 ground_thermal_conductivity_W_mK = "W/(m*K)"
 ground_heat_capacity_J_m3K = "J/(m3*K)"
 wall_thickness_m = "m"
+T_indoor_annual_mean_C = "°C"
 int_heat_gain_pp_W = "W"
 int_heat_gain_light_W_m2 = "W/m2"
 carbon_intensity_electric_grid_kgCO2eq_kWh = "kg CO2eq/kWh"

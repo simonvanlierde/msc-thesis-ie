@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import geopandas as gpd
+import numpy as np
 import pytest
 from shapely.geometry import Point, box
 
 from scripts.gis.prepare_pdok_model_geodata import (
     _clip_to_boundary,
+    _exposed_perimeter_m,
     _join_buildings_residences,
     _prepare_buildings,
     _prepare_residences,
@@ -191,3 +193,15 @@ def test_a_residence_with_several_labels_keeps_the_latest(tmp_path: Path, rows: 
 def test_a_label_date_in_another_format_stops_the_prep(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="05-01-2024"):
         _prepare_residences(*_label_inputs(tmp_path, "05-01-2024;20240101;vbo1;A\n"))
+
+
+def test_exposed_perimeter_leaves_out_walls_shared_with_another_pand() -> None:
+    # A and B share their 10 m side (B 5 cm off, as BAG outlines often are); C stands alone; D touches B at a corner only.
+    footprints = gpd.GeoSeries(
+        [box(0, 0, 10, 10), box(10.05, 0, 20, 10), box(40, 0, 50, 5), box(20.05, 10.05, 25, 15)],
+        crs=RD_NEW,
+    )
+    exposed = _exposed_perimeter_m(footprints)
+    # Within the tolerance band a neighbour also takes a few centimetres of the sides next to the shared wall.
+    np.testing.assert_allclose(exposed, [30.0, 29.9, 30.0, 19.8], atol=0.5)
+    assert exposed[2] == 30.0

@@ -30,6 +30,7 @@ def global_parameters() -> dict[str, float]:
         "alfa_o": 27.5,
         "T_thresh_C": 25.0,
         "T_sub_C": 12.0,
+        "T_indoor_annual_mean_C": 20.0,
         "ground_thermal_conductivity_W_mK": 2.0,
         "ground_heat_capacity_J_m3K": 2.0e6,
         "wall_thickness_m": 0.3,
@@ -80,6 +81,7 @@ def building() -> pd.Series:
             # Geometry
             "MBR_width_m": 10.0,
             "MBR_length_m": 20.0,
+            "perimeter_exposed_m": 60.0,
             "height_m": 15.0,
             "MBR_azimuth": 30.0,
             "f_wall": 0.7,

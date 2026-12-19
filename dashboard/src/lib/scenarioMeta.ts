@@ -81,7 +81,7 @@ export const SCENARIO_META: Record<ScenarioKey, ScenarioMeta> = {
     kind: "future",
     short: "High",
     tagline: "High growth and stalled cleanup",
-    blurb: "Cooling demand grows 78%. Emissions reach 2.2 times today's.",
+    blurb: "Cooling demand grows 75%. Emissions reach 2.2 times today's.",
     assumptions: {
       warming: "+1.3 °C summer (KNMI high)",
       comfort: "Cools at 23 °C",

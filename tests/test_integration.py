@@ -70,10 +70,12 @@ REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-onl
 # The BAG fixture and the real stock re-pinned after the full-stock rerun: the fixture is a new
 # 2,000-pand sample of the rebuilt stock (scripts/build_bag_fixture.py).
 # All three re-pinned for the EN ISO 13370 ground floor, against the old constant-ground floor
-# (synthetic: residential +6.5%, office +2.6%; BAG fixture: residential +11.5%, office +3.1%; real stock +8.4%).
-REFERENCE_SYNTHETIC_KWH = {"office": 44_817_277.45, "residential": 75_918_148.88}
-REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 29_924_039.46
-REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_810_682.31, "residential": 15_142_226.30}
+# (synthetic: residential +6.5%, office +2.6%; BAG fixture: residential +11.5%, office +3.1%; real stock +8.4%),
+# then for its annual mean indoor temperature of 20 degC and the exposed perimeter (synthetic, still free-standing:
+# residential +1.8%, office +0.6%; BAG fixture: residential +5.0%, office +0.9%; real stock +3.5%).
+REFERENCE_SYNTHETIC_KWH = {"office": 45_088_505.82, "residential": 77_250_089.13}
+REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 30_972_752.26
+REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_869_123.26, "residential": 15_894_049.01}
 
 # Skip cleanly if the real parameter / weather inputs are not checked out.
 REQUIRED_INPUTS = [
@@ -112,6 +114,7 @@ def make_synthetic_stock(n: int = SAMPLE_SIZE, seed: int = SAMPLE_SEED) -> pd.Da
             "MBR_azimuth": rng.uniform(0.0, 180.0, n),
             "MBR_width_m": width_m,
             "MBR_length_m": 2.0 * width_m,
+            "perimeter_exposed_m": 6.0 * width_m,  # a free-standing rectangle
         },
     )
 
@@ -416,6 +419,7 @@ def test_bag_fixture_contains_only_open_inputs() -> None:
         "floor_area_total_m2",
         "number_of_residences",
         "UHI_max_C",
+        "perimeter_exposed_m",
         "geometry",
     }
     assert buildings.geometry.is_valid.all()

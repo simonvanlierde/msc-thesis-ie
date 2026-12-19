@@ -35,6 +35,7 @@ FIELDS = {
         "Number of distinct in-use BAG residences with a woonfunctie within the building.",
     ),
     "UHI_max_C": ("number", "Habib UHImax, averaged within a 30 metre square radius; fallback 1 K."),
+    "perimeter_exposed_m": ("number", "Footprint perimeter less the walls shared with other pands, metres."),
 }
 
 

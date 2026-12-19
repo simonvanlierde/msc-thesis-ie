@@ -63,27 +63,28 @@ def ground_floor_coefficients(
     - U (7.1): 2λ/(πB' + d_t)·ln(πB'/d_t + 1) if d_t < B', else λ/(0.457·B' + d_t). It includes the ground.
     - External periodic coefficient H_pe = 0.37·P·λ·ln(δ/d_t + 1), with the periodic penetration depth
       δ = √(λ·3.15e7 s / (π·rho_c)), and the heat flow lagging the external air by
-      β = 1.5 - 0.42·ln(δ/(d_t + 1)) months (Annex H; the 2007 edition's equations as given by
-      Pernigotto et al., 2012, equations 8 and 9).
+      β = 1.5 - 0.42·ln(δ/(d_t + 1)) months (Annex H, periodic coefficients and phase lags; the 2007
+      edition's equations as given by Pernigotto et al., 2012, equations 8 and 9).
 
-    A is the footprint ``floor_area_ground_m2`` and P the perimeter of the minimum bounding rectangle,
-    2·(width + length), the same outline the wall areas use.
+    A is the footprint ``floor_area_ground_m2`` and P its exposed perimeter ``perimeter_exposed_m``: the
+    footprint's outline less the walls it shares with other pands (the stock prep).
 
     Args:
-        buildings: The stock, with footprint area, bounding-rectangle sides and floor resistance.
+        buildings: The stock, with footprint area, exposed perimeter and floor resistance.
         global_parameters: Holds the ground's λ and rho_c and the wall thickness w.
         dtype: The dtype the building columns are read in; a NumPy float64 parameter promotes it.
 
     Returns:
         U in W/(m2·K), H_pe in W/K and β in months, one value per building.
     """
-    # shortcut: every side counts as exposed perimeter, as for the walls (party walls are not in the
-    # stock), so terraced homes get too long a P; and every floor is slab-on-ground, though many Dutch
-    # homes stand over a crawl space (ISO 13370 7.2). Model both once the stock carries them.
+    # shortcut: every floor is slab-on-ground, though many Dutch homes stand over a crawl space
+    # (ISO 13370 7.2); model it once the stock records it.
     # shortcut: no wall/floor junction term (P·Ψ_wf in H_g, ISO 13370 formula 1); no Ψ values per archetype.
     lam = global_parameters["ground_thermal_conductivity_W_mK"]
     area = buildings["floor_area_ground_m2"].to_numpy(dtype=dtype)
-    perimeter = 2 * (buildings["MBR_width_m"].to_numpy(dtype=dtype) + buildings["MBR_length_m"].to_numpy(dtype=dtype))
+    # A pand enclosed on every side has no exposed perimeter: B' is then infinite and U and H_pe tend to 0.
+    # The floor of 1 mm keeps the division finite and gives that limit.
+    perimeter = np.maximum(buildings["perimeter_exposed_m"].to_numpy(dtype=dtype), dtype(1e-3))
     b_prime = area / (0.5 * perimeter)
     d_t = global_parameters["wall_thickness_m"] + lam * (
         R_SI_FLOOR_M2K_W + buildings["Rc_floor_m2K_W"].to_numpy(dtype=dtype) + R_SE_M2K_W
@@ -109,11 +110,18 @@ def _ground_floor_heat_W(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """The floor's heat gain coefficients: steady A·U (W/K), and H_pe·cos β, H_pe·sin β (W/K).
 
-    The gain is A·U·(T_sub_C - T_thresh_C) + H_pe·θ̂_e·cos(ω(d - d_max) - β): the steady part
-    H_g·(θ̄_e - θ_i) of EN ISO 13370 (formula 1, Annex C) with ``T_sub_C`` as θ̄_e, and the external periodic
-    part, largest β after the warmest day of the air. The internal periodic part is zero: the indoor
-    temperature is the constant threshold. cos(x - β) = cos x·cos β + sin x·sin β splits the per-building
-    lag over the two hourly rows ``T_outdoor_annual_cos_C`` and ``T_outdoor_annual_sin_C``.
+    The gain is A·U·(T_sub_C - T_indoor_annual_mean_C) + H_pe·θ̂_e·cos(ω(d - d_max) - β), the monthly ground
+    heat flow of EN ISO 13370 (formula 1, Annex C) taken hour by hour:
+
+    - The steady part H_g·(θ̄_e - θ̄_i), with ``T_sub_C`` as θ̄_e, the annual mean external temperature, and
+      ``T_indoor_annual_mean_C`` as θ̄_i, the annual mean indoor temperature. It is the ground's yearly
+      average exchange, not the hour's: the cooling threshold ``T_thresh_C`` that the air terms use is the
+      indoor temperature of the cooling hours only.
+    - The external periodic part, largest β after the warmest day of the air.
+    - No internal periodic part (H_pi·θ̂_i): the model has no annual indoor temperature cycle.
+
+    cos(x - β) = cos x·cos β + sin x·sin β splits the per-building lag over the two hourly rows
+    ``T_outdoor_annual_cos_C`` and ``T_outdoor_annual_sin_C``.
     """
     u, h_pe, lag_months = ground_floor_coefficients(buildings, global_parameters, dtype)
     lag = 2 * np.pi * lag_months / 12
@@ -171,8 +179,8 @@ def calc_Q_transmission(
     roof_area = floor_area
 
     # Load global parameters
-    T_thresh_C = global_parameters["T_thresh_C"]  # The cooling threshold temperature in °C
     T_sub_C = global_parameters["T_sub_C"]  # Annual mean external temperature θ̄_e of EN ISO 13370, in °C
+    T_indoor_mean_C = global_parameters["T_indoor_annual_mean_C"]  # Annual mean indoor temperature θ̄_i, in °C
     alfa_i = global_parameters[
         "alfa_i"
     ]  # Combined heat transfer coefficient of convection and radiation on the inside in W/m2K
@@ -192,7 +200,7 @@ def calc_Q_transmission(
     wave_sin = np.asarray(time_series["T_outdoor_annual_sin_C"], dtype=FLOW_DTYPE)[np.newaxis, :]
     return (
         UA_air_W_K[:, np.newaxis] * delta_T_air
-        + (UA_floor_W_K * (T_sub_C - T_thresh_C))[:, np.newaxis]
+        + (UA_floor_W_K * (T_sub_C - T_indoor_mean_C))[:, np.newaxis]
         + H_pe_cos_W_K[:, np.newaxis] * wave_cos
         + H_pe_sin_W_K[:, np.newaxis] * wave_sin
     )
@@ -561,6 +569,7 @@ def _calculate_heat_flows(
 _PROMOTING_PARAMETERS = (
     "T_thresh_C",
     "T_sub_C",
+    "T_indoor_annual_mean_C",
     "ground_thermal_conductivity_W_mK",
     "ground_heat_capacity_J_m3K",
     "wall_thickness_m",
@@ -637,7 +646,7 @@ def _net_heat(
     shared_coefficients = [
         air_W_K,
         air_W_K * uhi_C,
-        UA_floor * (p["T_sub_C"] - p["T_thresh_C"]),
+        UA_floor * (p["T_sub_C"] - p["T_indoor_annual_mean_C"]),
         H_pe_cos,
         H_pe_sin,
         *solar_m2.T,
