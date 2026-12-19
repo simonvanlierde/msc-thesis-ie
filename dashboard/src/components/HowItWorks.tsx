@@ -21,19 +21,19 @@ function buildSteps(d: ScenariosData): Step[] {
   return [
     {
       title: "Heat builds up indoors",
-      body: "An hourly heat balance turns any heat above 25 °C into cooling demand, with a 5 m urban heat island ceiling per building (Habib et al., 2025; mostly +2.9 to +4.3 °C on calm, clear nights).",
+      body: "An hourly heat balance makes any heat above 25 °C cooling demand, with each building's heat island (Habib et al., 2025).",
       fig: "+3.7 °C",
-      figCap: "median urban heat island ceiling across Hague buildings",
+      figCap: "median heat island ceiling of a Hague building",
     },
     {
       title: "Passive measures and active cooling",
-      body: "Shading, ventilation, and building fabric avoid part of the heat passively; active cooling handles the rest.",
+      body: "Shading, ventilation and the building fabric avoid some heat; active cooling handles the rest.",
       fig: "6",
       figCap: "active cooling technologies in the model",
     },
     {
       title: "Cooling uses electricity",
-      body: "Demand is divided by each technology's seasonal efficiency, which improves in all future scenarios.",
+      body: "Demand is divided by each technology's seasonal efficiency, higher in every future scenario.",
       fig: "2.5–7.5",
       figCap: "units of heat removed per unit of electricity today (SEER)",
     },
@@ -45,7 +45,7 @@ function buildSteps(d: ScenariosData): Step[] {
     },
     {
       title: "Electricity produces emissions",
-      body: "Grid cleanliness is the largest lever between 2050 paths. This page tracks climate impact; the thesis also assessed resource depletion.",
+      body: "The grid is the largest lever between 2050 paths.",
       fig: pct(ghg.electricity, ghgTotal, 0),
       figCap: "of today's cooling emissions come from grid electricity",
     },
@@ -66,10 +66,9 @@ export function HowItWorks({ data }: { data: ScenariosData }) {
     <Act id="model" variant="detail" labelledBy="model-h">
       <h2 id="model-h">How the model works</h2>
       <p className="lede">
-        Every number on this page comes from one hourly calculation across ~63,000 buildings in The
-        Hague. Equations, inputs and changes since the thesis are on{" "}
-        <a href={METHODS_URL}>the methods page</a>; validation and sensitivity analyses are in
-        chapter 3 of the <a href={THESIS_URL}>2024 thesis</a>.
+        One hourly calculation across ~63,000 buildings in The Hague gives every number here.{" "}
+        <a href={METHODS_URL}>The methods page</a> has the equations and inputs; chapter 3 of the{" "}
+        <a href={THESIS_URL}>2024 thesis</a> has the validation.
       </p>
 
       <ol className="chain">
