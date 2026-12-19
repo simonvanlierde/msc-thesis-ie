@@ -19,6 +19,7 @@ from cdm.readers import PRESENCE_LOAD_FACTORS_CSV, load_parameters, read_buildin
 from cdm.sensitivity_analysis import (
     IMPACT_ONLY_GLOBAL_PARAMETERS,
     calculate_elasticity_for_SA_results,
+    calculate_per_unit_sensitivity_for_SA_results,
     normalize_SA_results,
     run_SA_for_cooling_technology_mix,
     run_SA_for_variable_in_global_parameters,
@@ -377,3 +378,14 @@ def test_percentile_cap_sweep_indexes_rows_by_the_cap_used(start: float, end: fl
     assert len(set(values)) == len(values)
     assert values[0] == round(start)
     assert values[-1] == round(end)
+
+
+def test_per_unit_sensitivity_reads_the_exact_reference_and_rejects_a_zero_output() -> None:
+    # y = 10 + 2x on a 1-unit grid; reference 2.5 lies between rows, where y = 15.
+    sa_results = pd.DataFrame({"Electricity use (kWh/m2)": 10 + 2 * np.arange(6.0)}, index=np.arange(6.0))
+
+    per_unit = calculate_per_unit_sensitivity_for_SA_results(sa_results, reference=2.5)
+
+    np.testing.assert_allclose(per_unit["Electricity use"], 100 * 2 / 15)
+    with pytest.raises(ValueError, match="outcome is 0 at the reference"):
+        calculate_per_unit_sensitivity_for_SA_results(sa_results - 15, reference=2.5)
