@@ -11,7 +11,11 @@ from typing import TYPE_CHECKING
 import numpy as np
 from matplotlib import pyplot as plt
 
-from cdm.sensitivity_analysis import calculate_elasticity_for_SA_results, normalize_SA_results
+from cdm.sensitivity_analysis import (
+    calculate_elasticity_for_SA_results,
+    calculate_per_unit_sensitivity_for_SA_results,
+    normalize_SA_results,
+)
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -147,28 +151,33 @@ def plot_SA_results_normalized(
     plt.close()
 
 
-def plot_SA_results_elasticities(
-    SA_results_elasticities: pd.DataFrame,
+def plot_SA_results_sensitivity(
+    SA_results_sensitivity: pd.DataFrame,
     reference_values: dict[str, float],
     variable_name_print: str,
     x_axis_label: str,
     include_scenario_lines_in_plots: bool = True,
     figure_size: tuple[float, float] = (6, 6),
+    per_unit: str = "",
 ) -> None:
-    """Plot the normalized results of a sensitivity analysis.
+    """Plot the elasticities, or per-unit sensitivities, of a sensitivity analysis along the sweep.
 
     Args:
-        SA_results_elasticities (pd.DataFrame): The DataFrame containing the elasticities between the independent variable and the cooling demand and environmental impacts.
+        SA_results_sensitivity (pd.DataFrame): The elasticities (or per-unit sensitivities) of the cooling demand and environmental impacts.
         reference_values (dict[str, float]): The dictionary containing the values of the independent variable used across scenarios.
         variable_name_print (str): The name of the independent variable for which the sensitivity analysis is run, as to be printed in the plot.
-        variable_unit_print (str): The unit of the independent variable for which the sensitivity analysis is run, as to be printed in the plot.
         x_axis_label (str): The label for the x-axis of the plot.
         include_scenario_lines_in_plots (bool): Whether or not to include the lines indicating the values of the independent variable in the different scenarios in the plots. Defaults to True.
         figure_size (tuple[float, float], optional): Figure width and height, in inches. Defaults to (6, 6).
+        per_unit (str, optional): Unit label of a per-unit sensitivity (e.g. "% per K"); empty for elasticities.
     """
-    SA_results_elasticities.plot(subplots=False, figsize=figure_size, sharex=True)  # Initialize the plot
+    SA_results_sensitivity.plot(subplots=False, figsize=figure_size, sharex=True)  # Initialize the plot
 
-    plt.title(f"Elasticity of impacts with respect to the {variable_name_print}")  # Add a title to the plot
+    if per_unit:
+        plt.title(f"Sensitivity of impacts to the {variable_name_print}")
+        plt.ylabel(f"Change in impact ({per_unit})")
+    else:
+        plt.title(f"Elasticity of impacts with respect to the {variable_name_print}")
 
     plt.axvline(
         x=reference_values["SQ"],
@@ -186,7 +195,7 @@ def plot_SA_results_elasticities(
     plt.tight_layout()  # Make sure the subplots don't overlap
 
     plt.savefig(
-        f"{SA_IMAGE_DIR}/SA_results_{variable_name_print.replace(' ', '_')}_elasticities{'_with_scenario_lines' if include_scenario_lines_in_plots else ''}.png",
+        f"{SA_IMAGE_DIR}/SA_results_{variable_name_print.replace(' ', '_')}_{'per_unit' if per_unit else 'elasticities'}{'_with_scenario_lines' if include_scenario_lines_in_plots else ''}.png",
         dpi=300,
         bbox_inches="tight",
     )  # Save the figure
@@ -234,7 +243,8 @@ def post_process_SA_results(
     include_scenario_lines_in_plots: bool = True,
     figure_size: tuple[float, float] = (6, 6),
     include_CDM_metrics_in_plots: bool = False,
-) -> pd.DataFrame:
+    per_unit: str = "",
+) -> pd.Series:
     """Normalizes the results of a sensitivity analysis, determines the elasticities and plots the outcomes.
 
     Args:
@@ -247,19 +257,24 @@ def post_process_SA_results(
         include_scenario_lines_in_plots (bool): Whether or not to include the lines indicating the values of the independent variable in the different scenarios in the plots. Defaults to True.
         figure_size (tuple[float, float], optional): Figure width and height, in inches. Defaults to (6, 6).
         include_CDM_metrics_in_plots (bool, optional): Whether or not to include the cooling demand metrics (cooling energy demand and peak cooling power demand) in the plots. Defaults to False.
+        per_unit (str, optional): Unit label (e.g. "% per K") to report a per-unit sensitivity instead of an elasticity,
+            for interval-scale inputs whose percent change has no meaning. Empty (default) reports elasticities.
 
     Returns:
-        pd.DataFrame: The DataFrame containing the elasticity of the cooling demand and environmental impacts with respect to the independent variable, at the reference value.
+        pd.Series: The elasticity (or per-unit sensitivity) of the cooling demand and environmental impacts with respect to the independent variable, at the reference value.
     """
-    # Find the variable value in the sensitivity analysis closest to the reference value used in the
-    # status quo scenario, restricted to rows with a well-defined elasticity (see select_reference_row).
-    ref_value_in_SA_results = select_reference_row(SA_results.index, reference_values["SQ"])
+    if per_unit:
+        # A per-unit slope is defined at every row, so the plain nearest row will do.
+        ref_value_in_SA_results = SA_results.index[np.abs(SA_results.index - reference_values["SQ"]).argmin()]
+        SA_results_sensitivity_full = calculate_per_unit_sensitivity_for_SA_results(SA_results, ref_value_in_SA_results)
+    else:
+        # Nearest to the SQ reference among rows with a well-defined elasticity (see select_reference_row).
+        ref_value_in_SA_results = select_reference_row(SA_results.index, reference_values["SQ"])
+        SA_results_sensitivity_full = calculate_elasticity_for_SA_results(SA_results)
+    SA_results_sensitivity = SA_results_sensitivity_full
 
     # Normalize the results to the value used for the independent variable in the reference scenario
     SA_results_normalized = normalize_SA_results(SA_results, ref_value_in_SA_results)
-
-    # Calculate the elasticity of the cooling demand and environmental impacts with respect to the independent variable
-    SA_results_elasticity_full = SA_results_elasticity = calculate_elasticity_for_SA_results(SA_results)
 
     # Define the x-axis label
     x_axis_label = variable_name_print[0].upper() + variable_name_print[1:] + f" ({variable_unit_print})"
@@ -268,7 +283,7 @@ def post_process_SA_results(
     if not include_CDM_metrics_in_plots:
         SA_results = SA_results.iloc[:, -3:]
         SA_results_normalized = SA_results_normalized.iloc[:, -3:]
-        SA_results_elasticity = SA_results_elasticity.iloc[:, -3:]
+        SA_results_sensitivity = SA_results_sensitivity.iloc[:, -3:]
 
     # Plot the sensitivity analysis results per impact
     plot_SA_results_per_impact(
@@ -293,22 +308,22 @@ def post_process_SA_results(
         figure_size,
     )
 
-    # Plot the elasticity of the cooling demand and environmental impacts with respect to the independent variable
-    plot_SA_results_elasticities(
-        SA_results_elasticity,
+    plot_SA_results_sensitivity(
+        SA_results_sensitivity,
         reference_values,
         variable_name_print,
         x_axis_label,
         include_scenario_lines_in_plots,
         figure_size,
+        per_unit,
     )
 
+    measure = f"sensitivities ({per_unit})" if per_unit else "elasticities"
     print(  # noqa: T201 -- intentional user-facing console output
-        f"The elasticities of the cooling demand and environmental impacts with respect to the {variable_name_print} at {round(reference_values['SQ'])} {variable_unit_print} are:",
+        f"The {measure} of the cooling demand and environmental impacts with respect to the {variable_name_print} at {round(reference_values['SQ'])} {variable_unit_print} are:",
     )
 
-    # Return the elasticities at the value closest to the reference value
-    return SA_results_elasticity_full.loc[ref_value_in_SA_results]
+    return SA_results_sensitivity_full.loc[ref_value_in_SA_results]
 
 
 def post_process_SA_cooling_tech_mix(

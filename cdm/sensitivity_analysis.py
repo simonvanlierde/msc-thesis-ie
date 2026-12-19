@@ -757,3 +757,27 @@ def calculate_elasticity_for_SA_results(SA_results: pd.DataFrame) -> pd.DataFram
     SA_results_elasticity.columns = [col.split("(")[0].strip() for col in SA_results_elasticity.columns]
 
     return SA_results_elasticity
+
+
+def calculate_per_unit_sensitivity_for_SA_results(
+    SA_results: pd.DataFrame,
+    ref_value_in_SA_results: float,
+) -> pd.DataFrame:
+    """Calculate the percent change of each outcome per unit of the independent variable.
+
+    Use this instead of an elasticity for interval-scale inputs (an additive temperature shift, a
+    threshold in degC), where a percent change of the input has no meaning and flips sign across zero.
+
+    Args:
+        SA_results (pd.DataFrame): The DataFrame containing the results of the sensitivity analysis.
+        ref_value_in_SA_results (float): The sweep value the outcomes are expressed relative to.
+
+    Returns:
+        pd.DataFrame: The slope of the outcomes, in % of their value at the reference row per unit of the
+            independent variable (central differences, one-sided at the ends). NaN for a single-row sweep.
+    """
+    normalized = normalize_SA_results(SA_results, ref_value_in_SA_results)
+    if len(normalized) == 1:  # np.gradient needs two points
+        return normalized * np.nan
+    slope = np.gradient(normalized.to_numpy(dtype=float), normalized.index.to_numpy(dtype=float), axis=0)
+    return pd.DataFrame(100 * slope, index=normalized.index, columns=normalized.columns)

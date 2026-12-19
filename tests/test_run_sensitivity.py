@@ -1,8 +1,31 @@
 """Unit tests for the curated sensitivity-analysis spec table."""
 
-import pandas as pd
+from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+import matplotlib as mpl
+
+mpl.use("Agg")
+
+import numpy as np
+import pandas as pd
+import pytest
+from matplotlib import pyplot as plt
+
+from cdm import figures_sensitivity
+from cdm.readers import load_parameters
 from scripts import run_sensitivity as rs
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+IMPACT_COLUMNS = [
+    "Cooling energy demand (kWh/m2)",
+    "Electricity use (kWh/m2)",
+    "GHG emissions (kg CO2eq/m2)",
+    "Material use (kg/m2)",
+]
 
 
 def test_sa_specs_are_well_formed() -> None:
@@ -56,3 +79,34 @@ def test_market_penetration_reference_is_weighted_mpr_percent() -> None:
     )
     # res: (0.2+0.1)=0.3*0.75=0.225 ; office: 0.5*0.25=0.125 ; sum=0.35 -> 35%
     assert refs["SQ"] == 35.0
+
+
+@pytest.mark.filterwarnings("ignore:FigureCanvasAgg is non-interactive.*:UserWarning")
+@pytest.mark.parametrize("spec", rs.SA_SPECS, ids=lambda s: s.variable_name)
+def test_reported_sensitivity_has_the_sign_of_the_response(
+    spec: rs.SASpec,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A response that rises with the swept input must report a positive sensitivity at the SQ reference,
+    # including for sweeps that start at or cross zero (delta_T_summer_C runs -2..8 around a 0 reference).
+    # Interval-scale inputs (degC) report % per K: a percent change of their value has no meaning.
+    assert bool(spec.per_unit) == (spec.unit == "degC"), spec.variable_name
+    monkeypatch.setattr(figures_sensitivity, "SA_IMAGE_DIR", str(tmp_path))
+    monkeypatch.setattr(plt, "savefig", lambda *_a, **_k: None)
+    index = np.linspace(spec.start, spec.end, 21)
+    response = 10 + index - spec.start
+    sa_results = pd.DataFrame(dict.fromkeys(IMPACT_COLUMNS, response), index=index)
+    reference = load_parameters("SQ")["global"][spec.variable_name] if spec.kind == "global" else 1.0
+
+    row = rs.summary_row(spec, sa_results, dict.fromkeys(rs.SCENARIOS, reference))
+
+    assert row["measure"] == (spec.per_unit or "elasticity")
+    values = {k: float(v) for k, v in row.items() if k.startswith("sensitivity_")}
+    assert len(values) == len(IMPACT_COLUMNS)
+    assert all(v > 0 for v in values.values()), row
+    if spec.per_unit:
+        # Linear response with slope 1 per unit: 100 / (value at the reference) % per unit.
+        ref_row = index[np.abs(index - reference).argmin()]
+        expected = 100 / (10 + ref_row - spec.start)
+        assert all(v == pytest.approx(expected) for v in values.values()), row
