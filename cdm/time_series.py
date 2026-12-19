@@ -310,9 +310,10 @@ def ground_temperature_cycle(dates: pd.Series, peak_day: float) -> np.ndarray:
     The ground temperature is ``T_sub_C + ground_temperature_amplitude_C * cycle``: an annual mean plus
     one sinusoid that peaks on day of year ``peak_day``. That is the periodic solution of heat conduction
     into a semi-infinite soil (Kusuda and Achenbach, 1965, as in EnergyPlus's
-    Site:GroundTemperature:Undisturbed:KusudaAchenbach), and the annual-mean-plus-sinusoid form EN ISO
-    13370:2017 uses for the ground. Mean, amplitude and peak day come from the KNMI soil temperature at 1 m
-    (docs/methods.md). ``d`` is the fractional day of year, so the cycle is smooth across hours.
+    Site:GroundTemperature:Undisturbed:KusudaAchenbach). Mean, amplitude and peak day come from the
+    open-field KNMI soil temperature at 1 m, so the swing is an upper bound for the ground under a
+    building. EN ISO 13370 instead drives the floor with the external air through a perimeter-based
+    periodic coefficient (docs/methods.md). ``d`` is the fractional day of year, so the cycle is smooth across hours.
 
     Args:
         dates: The hourly timestamps of the series.

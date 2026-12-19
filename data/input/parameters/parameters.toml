@@ -52,8 +52,9 @@ window_frame_factor = 0.7
 solar_incidence_factor = 0.9
 # Ground temperature under the floor: the scenario's annual mean T_sub_C plus a seasonal cosine with
 # this amplitude, warmest on this day of year (cdm.time_series.ground_temperature_cycle). A least-squares
-# annual sinusoid through the KNMI De Bilt soil temperature at 1 m, 2018-2022 (the series T_sub_C is
-# the mean of): mean 11.82 degC, amplitude 5.08 K, peak day 232 (20 August), residual 0.6 K.
+# annual sinusoid through the 6-hourly KNMI De Bilt soil temperature at 1 m, 2018-2022 (bodemtemps_260.zip,
+# the series T_sub_C is the mean of): mean 11.82 degC, amplitude 5.08 K, peak day 232.8 (20 August),
+# residual 0.6 K. Open-field soil: an upper bound for the swing under a building. Recipe: docs/methods.md.
 # Outdoor air at Hoek van Holland peaks on day 210 with 7.0 K, so the soil lags it by about 3 weeks.
 ground_temperature_amplitude_C = 5.1
 ground_temperature_peak_day = 232.0
