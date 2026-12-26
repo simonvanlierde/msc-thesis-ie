@@ -10,6 +10,7 @@ Buildings are processed in chunks so those intermediates stay bounded in memory.
 from __future__ import annotations
 
 # Import packages
+import math
 import os
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
@@ -43,6 +44,90 @@ _PERCENTILE_SCALE = 100
 
 # Parameter derivation functions
 
+# EN ISO 13370:2017 6.4.3 takes the surface resistances of ISO 6946 for a floor: downward heat flow inside.
+R_SI_FLOOR_M2K_W = 0.17
+R_SE_M2K_W = 0.04
+# The period of the annual cycle in EN ISO 13370's periodic penetration depth, in s.
+ANNUAL_PERIOD_S = 3.15e7
+
+
+def ground_floor_coefficients(
+    buildings: pd.DataFrame,
+    global_parameters: dict[str, float],
+    dtype: type = FLOW_DTYPE,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """EN ISO 13370:2017 slab-on-ground floor: U, the external periodic coefficient and its phase lag.
+
+    - Characteristic dimension B' = A / (0.5·P) (6.7.1) and equivalent thickness
+      d_t = w + λ·(R_si + R_f + R_se) (6.7.2), with R_f the floor's ``Rc_floor_m2K_W``.
+    - U (7.1): 2λ/(πB' + d_t)·ln(πB'/d_t + 1) if d_t < B', else λ/(0.457·B' + d_t). It includes the ground.
+    - External periodic coefficient H_pe = 0.37·P·λ·ln(δ/d_t + 1), with the periodic penetration depth
+      δ = √(λ·3.15e7 s / (π·rho_c)), and the heat flow lagging the external air by
+      β = 1.5 - 0.42·ln(δ/(d_t + 1)) months (Annex H, periodic coefficients and phase lags; the 2007
+      edition's equations as given by Pernigotto et al., 2012, equations 8 and 9).
+
+    A is the footprint ``floor_area_ground_m2`` and P its exposed perimeter ``perimeter_exposed_m``: the
+    footprint's outline less the walls it shares with other pands (the stock prep).
+
+    Args:
+        buildings: The stock, with footprint area, exposed perimeter and floor resistance.
+        global_parameters: Holds the ground's λ and rho_c and the wall thickness w.
+        dtype: The dtype the building columns are read in; a NumPy float64 parameter promotes it.
+
+    Returns:
+        U in W/(m2·K), H_pe in W/K and β in months, one value per building.
+    """
+    # shortcut: every floor is slab-on-ground, though many Dutch homes stand over a crawl space
+    # (ISO 13370 7.2); model it once the stock records it.
+    # shortcut: no wall/floor junction term (P·Ψ_wf in H_g, ISO 13370 formula 1); no Ψ values per archetype.
+    lam = global_parameters["ground_thermal_conductivity_W_mK"]
+    area = buildings["floor_area_ground_m2"].to_numpy(dtype=dtype)
+    # A pand enclosed on every side has no exposed perimeter: B' is then infinite and U and H_pe tend to 0.
+    # The floor of 1 mm keeps the division finite and gives that limit.
+    perimeter = np.maximum(buildings["perimeter_exposed_m"].to_numpy(dtype=dtype), dtype(1e-3))
+    b_prime = area / (0.5 * perimeter)
+    d_t = global_parameters["wall_thickness_m"] + lam * (
+        R_SI_FLOOR_M2K_W + buildings["Rc_floor_m2K_W"].to_numpy(dtype=dtype) + R_SE_M2K_W
+    )
+    uninsulated = d_t < b_prime
+    u = np.where(
+        uninsulated,
+        2 * lam / (np.pi * b_prime + d_t) * np.log(np.pi * b_prime / d_t + 1),
+        lam / (0.457 * b_prime + d_t),
+    )
+    # A plain float keeps float32 inputs float32 (a NumPy float64 scalar would promote them); a NumPy
+    # float64 parameter still promotes through lam.
+    delta = (lam * ANNUAL_PERIOD_S / (math.pi * global_parameters["ground_heat_capacity_J_m3K"])) ** 0.5
+    h_pe = 0.37 * perimeter * lam * np.log(delta / d_t + 1)
+    lag_months = 1.5 - 0.42 * np.log(delta / (d_t + 1))
+    return u, h_pe, lag_months
+
+
+def _ground_floor_heat_W(
+    buildings: pd.DataFrame,
+    global_parameters: dict[str, float],
+    dtype: type = FLOW_DTYPE,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The floor's heat gain coefficients: steady A·U (W/K), and H_pe·cos β, H_pe·sin β (W/K).
+
+    The gain is A·U·(T_sub_C - T_indoor_annual_mean_C) + H_pe·θ̂_e·cos(ω(d - d_max) - β), the monthly ground
+    heat flow of EN ISO 13370 (formula 1, Annex C) taken hour by hour:
+
+    - The steady part H_g·(θ̄_e - θ̄_i), with ``T_sub_C`` as θ̄_e, the annual mean external temperature, and
+      ``T_indoor_annual_mean_C`` as θ̄_i, the annual mean indoor temperature. It is the ground's yearly
+      average exchange, not the hour's: the cooling threshold ``T_thresh_C`` that the air terms use is the
+      indoor temperature of the cooling hours only.
+    - The external periodic part, largest β after the warmest day of the air.
+    - No internal periodic part (H_pi·θ̂_i): the model has no annual indoor temperature cycle.
+
+    cos(x - β) = cos x·cos β + sin x·sin β splits the per-building lag over the two hourly rows
+    ``T_outdoor_annual_cos_C`` and ``T_outdoor_annual_sin_C``.
+    """
+    u, h_pe, lag_months = ground_floor_coefficients(buildings, global_parameters, dtype)
+    lag = 2 * np.pi * lag_months / 12
+    area = buildings["floor_area_ground_m2"].to_numpy(dtype=dtype)
+    return area * u, h_pe * np.cos(lag), h_pe * np.sin(lag)
+
 
 def R_to_U(Rc: float | np.ndarray, alfa_i: float = 7.5, alfa_o: float = 27.5) -> float | np.ndarray:
     """R_to_U converts the thermal resistance of a building element to the transmittance of that element (U).
@@ -64,6 +149,7 @@ def R_to_U(Rc: float | np.ndarray, alfa_i: float = 7.5, alfa_o: float = 27.5) ->
 def calc_Q_transmission(
     buildings: pd.DataFrame,
     delta_T_air: np.ndarray,
+    time_series: dict[str, np.ndarray],
     global_parameters: dict[str, float],
 ) -> np.ndarray:
     """calc_Q_transmission calculates the transmission heat flow Q of each building in Wh across a given time series.
@@ -72,6 +158,8 @@ def calc_Q_transmission(
         buildings (pd.DataFrame): The buildings for which the transmission heat flows are calculated.
         delta_T_air (np.ndarray): The per-building, per-hour outdoor-minus-indoor air temperature
             difference (already including any UHI term), shape (n_buildings, n_hours), in °C.
+        time_series (dict[str, np.ndarray]): Holds ``T_outdoor_annual_cos_C`` and ``T_outdoor_annual_sin_C``,
+            the annual wave of the outdoor air (``cdm.time_series.annual_temperature_wave``).
         global_parameters (dict[str, float]): The dictionary containing the global parameters for the cooling demand model.
 
     Returns:
@@ -83,7 +171,6 @@ def calc_Q_transmission(
     floor_area = buildings["floor_area_ground_m2"].to_numpy(dtype=FLOW_DTYPE)  # The floor area of the buildings in m2
     Rc_wall = buildings["Rc_wall_m2K_W"].to_numpy(dtype=FLOW_DTYPE)  # The thermal resistance of the walls in m2K/W
     Rc_roof = buildings["Rc_roof_m2K_W"].to_numpy(dtype=FLOW_DTYPE)  # The thermal resistance of the roof in m2K/W
-    Rc_floor = buildings["Rc_floor_m2K_W"].to_numpy(dtype=FLOW_DTYPE)  # The thermal resistance of the floor in m2K/W
     U_window = buildings["U_window_W_m2K"].to_numpy(
         dtype=FLOW_DTYPE,
     )  # The thermal transmittance of the windows in W/m2K
@@ -92,8 +179,8 @@ def calc_Q_transmission(
     roof_area = floor_area
 
     # Load global parameters
-    T_thresh_C = global_parameters["T_thresh_C"]  # The cooling threshold temperature in °C
-    T_sub_C = global_parameters["T_sub_C"]  # The subsurface temperature in °C
+    T_sub_C = global_parameters["T_sub_C"]  # Annual mean external temperature θ̄_e of EN ISO 13370, in °C
+    T_indoor_mean_C = global_parameters["T_indoor_annual_mean_C"]  # Annual mean indoor temperature θ̄_i, in °C
     alfa_i = global_parameters[
         "alfa_i"
     ]  # Combined heat transfer coefficient of convection and radiation on the inside in W/m2K
@@ -101,17 +188,22 @@ def calc_Q_transmission(
         "alfa_o"
     ]  # Combined heat transfer coefficient of convection and radiation on the outside in W/m2K
 
-    # Determine U values for the walls, floors, and roofs
-    U_wall, U_roof, U_floor = (R_to_U(Rc, alfa_i, alfa_o) for Rc in [Rc_wall, Rc_roof, Rc_floor])
+    # Determine U values for the walls and roofs; the ground floor follows EN ISO 13370
+    U_wall, U_roof = (R_to_U(Rc, alfa_i, alfa_o) for Rc in [Rc_wall, Rc_roof])
 
     # The window, wall and roof heat flows all scale with the air temperature difference, so their
     # transmittance-area products (W/K) can be multiplied elementwise with the (already per-building)
-    # hourly temperature difference. The floor flow is constant, set by the subsurface gradient.
+    # hourly temperature difference. The floor has a steady part and a lagged annual part (_ground_floor_heat_W).
     UA_air_W_K = U_window * window_area + U_wall * wall_area + U_roof * roof_area
-    Q_transmission_floor = U_floor * floor_area * (T_sub_C - T_thresh_C)
-
-    # Calculate the total transmission heat flow in Wh
-    return UA_air_W_K[:, np.newaxis] * delta_T_air + Q_transmission_floor[:, np.newaxis]
+    UA_floor_W_K, H_pe_cos_W_K, H_pe_sin_W_K = _ground_floor_heat_W(buildings, global_parameters)
+    wave_cos = np.asarray(time_series["T_outdoor_annual_cos_C"], dtype=FLOW_DTYPE)[np.newaxis, :]
+    wave_sin = np.asarray(time_series["T_outdoor_annual_sin_C"], dtype=FLOW_DTYPE)[np.newaxis, :]
+    return (
+        UA_air_W_K[:, np.newaxis] * delta_T_air
+        + (UA_floor_W_K * (T_sub_C - T_indoor_mean_C))[:, np.newaxis]
+        + H_pe_cos_W_K[:, np.newaxis] * wave_cos
+        + H_pe_sin_W_K[:, np.newaxis] * wave_sin
+    )
 
 
 def calc_Q_infiltration(
@@ -462,7 +554,7 @@ def _calculate_heat_flows(
 
     # Determine the thermal flows in Wh, each of shape (n_buildings, n_hours)
     return {
-        "Q_transmission_Wh": calc_Q_transmission(buildings, delta_T_air, global_parameters),
+        "Q_transmission_Wh": calc_Q_transmission(buildings, delta_T_air, time_series, global_parameters),
         "Q_infiltration_Wh": calc_Q_infiltration(buildings, delta_T_air, global_parameters),
         "Q_ventilation_Wh": calc_Q_ventilation(buildings, delta_T_air, time_series, global_parameters),
         "Q_solar_radiation_Wh": calc_Q_solar_radiation(buildings, time_series),
@@ -474,7 +566,19 @@ def _calculate_heat_flows(
 # transmission, infiltration or UHI term to float64. The product promotes on exactly these, so those
 # points keep their precision. Internal and ventilation gains were written into FLOW_DTYPE buffers and
 # never promoted, so the lighting sweep stays float32.
-_PROMOTING_PARAMETERS = ("T_thresh_C", "T_sub_C", "alfa_i", "alfa_o", "air_density", "air_heat_capacity", "uhi_scale")
+_PROMOTING_PARAMETERS = (
+    "T_thresh_C",
+    "T_sub_C",
+    "T_indoor_annual_mean_C",
+    "ground_thermal_conductivity_W_mK",
+    "ground_heat_capacity_J_m3K",
+    "wall_thickness_m",
+    "alfa_i",
+    "alfa_o",
+    "air_density",
+    "air_heat_capacity",
+    "uhi_scale",
+)
 _PRESENCE_LOADS = ("people", "lighting", "appliances")
 
 
@@ -487,7 +591,8 @@ def _net_heat(
 
     The heat balance of the ``calc_Q_*`` flows is linear in a few per-building coefficients, so it is
     ``coefficients (n, k) @ basis (k, n_hours)``. The basis rows are the air temperature difference,
-    the UHI fraction, a constant (floor transmission), the 8 solar directions, and per end use the
+    the UHI fraction, a constant (the steady ground floor flow), the annual air wave as a cos and a sin
+    row (the lagged periodic ground floor flow, EN ISO 13370), the 8 solar directions, and per end use the
     people profile times the temperature difference and times the UHI fraction (ventilation) and the
     three presence profiles (internal gains). A building's coefficients for other end uses are zero.
     Both factors are built in float64 and rounded once to the product's dtype: FLOW_DTYPE, or float64
@@ -503,9 +608,8 @@ def _net_heat(
     floor_area = column("floor_area_ground_m2")  # the roof area equals the ground floor area
     floor_area_total = column("floor_area_total_m2")
     population = column("population")
-    U_wall, U_roof, U_floor = (
-        R_to_U(column(name), p["alfa_i"], p["alfa_o"]) for name in ("Rc_wall_m2K_W", "Rc_roof_m2K_W", "Rc_floor_m2K_W")
-    )
+    U_wall, U_roof = (R_to_U(column(name), p["alfa_i"], p["alfa_o"]) for name in ("Rc_wall_m2K_W", "Rc_roof_m2K_W"))
+    UA_floor, H_pe_cos, H_pe_sin = _ground_floor_heat_W(buildings, p, np.float64)
     # Transmission and infiltration both scale with the air temperature difference (W/K).
     air_W_K = (
         column("U_window_W_m2K") * column("window_area_total_m2")
@@ -531,11 +635,20 @@ def _net_heat(
 
     delta_T = series("T_outdoor_minus_indoor_C")
     uhi_fraction = series("UHI_fraction")
-    shared_basis = [delta_T, uhi_fraction, np.ones(n_hours), *(series(f"P_sol_{d}_W_m2") for d in SOLAR_DIRECTIONS)]
+    shared_basis = [
+        delta_T,
+        uhi_fraction,
+        np.ones(n_hours),
+        series("T_outdoor_annual_cos_C"),
+        series("T_outdoor_annual_sin_C"),
+        *(series(f"P_sol_{d}_W_m2") for d in SOLAR_DIRECTIONS),
+    ]
     shared_coefficients = [
         air_W_K,
         air_W_K * uhi_C,
-        U_floor * floor_area * (p["T_sub_C"] - p["T_thresh_C"]),
+        UA_floor * (p["T_sub_C"] - p["T_indoor_annual_mean_C"]),
+        H_pe_cos,
+        H_pe_sin,
         *solar_m2.T,
     ]
 
@@ -597,6 +710,7 @@ def calc_cooling_demand_metrics_for_chunk(
     include_time_series: bool = False,
     *,
     hourly_consumer: Callable[[dict[str, np.ndarray]], None] | None = None,
+    demand_consumer: Callable[[np.ndarray], None] | None = None,
 ) -> pd.DataFrame:
     """Calculates the cooling demand metrics for a chunk of buildings that fits in memory at once.
 
@@ -610,6 +724,8 @@ def calc_cooling_demand_metrics_for_chunk(
 
         hourly_consumer: Optional reducer called with chronological flows and demand before
             partitioning. The reducer should neither modify nor retain the supplied arrays.
+        demand_consumer: Optional reducer called with the chronological hourly demand (Wh, buildings x
+            hours) before partitioning, on either path. Same rules as ``hourly_consumer``.
 
     Returns:
         pd.DataFrame: The cooling demand metrics, indexed like ``buildings``.
@@ -631,6 +747,9 @@ def calc_cooling_demand_metrics_for_chunk(
             time_series,
             global_parameters,
         )
+
+    if demand_consumer is not None:
+        demand_consumer(Q_cooling_demand_Wh)
 
     # Determine the cooling demand metrics for the peak percentile of the cooling power demand
     (

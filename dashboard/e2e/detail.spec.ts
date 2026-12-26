@@ -75,6 +75,7 @@ test("320px layout keeps tables locally scrollable", async ({ page }) => {
 });
 
 test("optional map data can recover without a page reload", async ({ page }) => {
+  const buurten = await (await page.request.get("/data/cooling_by_buurt.geojson")).json();
   await page.route("**/data/cooling_by_buurt.geojson", (route) => route.fulfill({ status: 404 }));
   await page.goto("/");
   await mountDetailViews(page);
@@ -82,7 +83,7 @@ test("optional map data can recover without a page reload", async ({ page }) => 
   await page.locator("#map").getByRole("button", { name: "Try again" }).click();
   await expect(page.locator("#map [data-map-idle]")).toBeAttached({ timeout: 30_000 });
   await expect(page.locator("#map canvas")).toBeAttached();
-  await expect(page.locator("#map table tbody tr")).toHaveCount(112);
+  await expect(page.locator("#map table tbody tr")).toHaveCount(buurten.features.length);
 });
 
 test("phone charts keep month and day ticks apart", async ({ page }) => {

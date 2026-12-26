@@ -227,3 +227,18 @@ def test_get_raw_weather_data_refuses_the_backup_for_another_station(monkeypatch
 
     with pytest.raises(ValueError, match="only holds station 330, not the requested station 344"):
         ts.get_raw_weather_data(params)
+
+
+def test_time_series_carries_the_annual_air_wave(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.test_integration import _load_sq_inputs  # noqa: PLC0415 - reuses the offline weather setup
+
+    inputs = _load_sq_inputs(monkeypatch)
+    parameters, weather = inputs["global_parameters"], inputs["raw_weather_data"]
+    series = ts.create_time_series(parameters, weather, inputs["presence_load_factors_path"])
+
+    amplitude_C = np.hypot(series["T_outdoor_annual_cos_C"], series["T_outdoor_annual_sin_C"])
+    # One harmonic per series, so the amplitude is the same every hour: about 7 K at Hoek van Holland.
+    np.testing.assert_allclose(amplitude_C, amplitude_C[0], rtol=1e-9)
+    assert 6.0 < amplitude_C[0] < 8.0
+    warmest = weather["date"].iloc[int(np.argmax(series["T_outdoor_annual_cos_C"]))]
+    assert warmest.month in (7, 8)

@@ -20,9 +20,9 @@ from cdm.environmental import (
     calculate_environmental_impacts_from_cooling_demand,
     calculate_environmental_parameters_for_cooling_technologies,
 )
+from cdm.hourly import cooling_metrics_with_city_demand
 from cdm.parameters import add_cooling_technology_data_to_buildings, add_parameters_to_buildings
 from cdm.readers import PARAMETERS_TOML, load_parameters, read_buildings, read_global_parameters
-from cdm.thermodynamic import calc_cooling_demand_metrics_for_df
 from cdm.time_series import create_time_series
 
 
@@ -69,7 +69,7 @@ def run_cooling_demand(args: argparse.Namespace) -> None:
         raw_weather_data,
         args.presence_load_factors,
     )
-    buildings = calc_cooling_demand_metrics_for_df(
+    buildings, city_Wh = cooling_metrics_with_city_demand(
         buildings,
         time_series,
         global_parameters,
@@ -77,6 +77,9 @@ def run_cooling_demand(args: argparse.Namespace) -> None:
     )
 
     write_intermediate(buildings, Path(args.output))
+    city_hourly = Path(args.city_hourly_output)
+    city_hourly.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"Q_cooling_demand_Wh": city_Wh}).to_csv(city_hourly, index=False)
 
 
 def write_intermediate(buildings: pd.DataFrame, path: Path) -> None:
@@ -124,6 +127,11 @@ def parse_args() -> argparse.Namespace:
     cooling.add_argument("--presence-load-factors", required=True)
     cooling.add_argument("--weather-csv", required=True)
     cooling.add_argument("--output", required=True, help="GeoParquet file the lca stage reads")
+    cooling.add_argument(
+        "--city-hourly-output",
+        required=True,
+        help="CSV of the city's chronological hourly cooling demand (Wh), for the coincident peak",
+    )
     cooling.add_argument(
         "--workers",
         type=int,

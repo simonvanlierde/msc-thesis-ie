@@ -162,7 +162,7 @@ def main(
             batch = sample.iloc[start : start + chunk]
             # Per-building outdoor-minus-indoor ΔT, including each building's UHI term.
             dT = calc_delta_T_air(batch, ts, gp)
-            Qt = calc_Q_transmission(batch, dT, gp)
+            Qt = calc_Q_transmission(batch, dT, ts, gp)
             Qi = calc_Q_infiltration(batch, dT, gp)
             Qv = calc_Q_ventilation(batch, dT, ts, gp)
             Qs = calc_Q_solar_radiation(batch, ts)

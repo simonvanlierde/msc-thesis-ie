@@ -16,7 +16,7 @@ const BASE_Y = 16;
 /**
  * One tick per neighbourhood along the value axis, with the quantile class breaks drawn as
  * rules. Quantile bins hold equal *counts*, so the swatch legend alone can never show how
- * the 112 values actually spread — this does. The ranges stay in the legend beside it.
+ * the neighbourhood values actually spread — this does. The ranges stay in the legend beside it.
  */
 export function ValueStrip({ values, breaks, fmt, unit, scenario }: Props) {
   if (values.length === 0) return null;

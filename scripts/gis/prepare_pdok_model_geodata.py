@@ -11,8 +11,10 @@ from pathlib import Path
 from typing import cast
 
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 import pyogrio
+import shapely
 
 from cdm.geometric import azimuth_rectangle
 
@@ -44,7 +46,7 @@ def _first_existing_column(columns: pd.Index, candidates: list[str], purpose: st
 # The only BAG verblijfsobject attributes the model needs, out of the 28 the fetch stores.
 RESIDENCE_SOURCE_COLUMNS = ["identificatie", "oppervlakte", "gebruiksdoel", "status"]
 
-_EP_WANTED_COLUMNS = {"bagverblijfsobjectid", "energieklasse"}
+_EP_WANTED_COLUMNS = {"bagverblijfsobjectid", "energieklasse", "registratiedatum", "opnamedatum"}
 _MAX_PREAMBLE_SCAN = 20  # preamble is 2 rows in practice; scan a few extra for drift
 
 
@@ -142,6 +144,7 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     ).copy()
     buildings["status"] = buildings["status"].replace({"bestaand": "Pand in gebruik", "Bestaand": "Pand in gebruik"})
     buildings = _dissolve_parts(cast("gpd.GeoDataFrame", buildings))
+    buildings["perimeter_exposed_m"] = _exposed_perimeter_m(buildings.geometry)
     buildings["MBR_geometry"] = buildings.geometry.minimum_rotated_rectangle()
     (
         buildings["MBR_azimuth"],
@@ -152,6 +155,31 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     # the GeoPackage keeps a single geometry column. pandas ops preserve the GeoDataFrame
     # subclass at runtime; the cast restores what the static DataFrame annotations erase.
     return cast("gpd.GeoDataFrame", buildings.drop(columns="MBR_geometry"))
+
+
+# Footprint edges closer than this to another pand count as shared walls (BAG outlines of adjoining
+# pands meet within a few centimetres; 0.15 m also bridges a thin expansion joint).
+SHARED_WALL_TOLERANCE_M = 0.15
+
+
+def _exposed_perimeter_m(footprints: gpd.GeoSeries) -> np.ndarray:
+    """Each footprint's perimeter minus the part that runs along another pand (EN ISO 13370 exposed perimeter).
+
+    A pand at the municipal boundary keeps its walls to pands outside the city as exposed.
+    """
+    boundary = footprints.boundary.to_numpy()
+    near = footprints.buffer(SHARED_WALL_TOLERANCE_M).to_numpy()
+    own, other = footprints.sindex.query(near, predicate="intersects")
+    pairs = own != other
+    own, other = own[pairs], other[pairs]
+    shared = np.bincount(
+        own,
+        weights=shapely.length(shapely.intersection(boundary[own], near[other])),
+        minlength=len(footprints),
+    )
+    perimeter = shapely.length(boundary)
+    # Two neighbours' tolerance bands overlap at a shared corner; the clip keeps that from going negative.
+    return np.clip(perimeter - shared, 0.0, perimeter)
 
 
 def _dissolve_parts(parts: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
@@ -224,9 +252,25 @@ def _prepare_residences(residences_path: Path, energy_labels_path: Path) -> gpd.
         ["Energieklasse", "energieklasse", "energy_label"],
         "EP-Online energy label",
     )
-    labels = labels[[label_id, label_value]].rename(columns={label_id: "id_BAG", label_value: "energy_label"})
+    dates = {
+        _first_existing_column(labels.columns, [name], f"EP-Online {name}"): column
+        for name, column in (("Registratiedatum", "registered"), ("Opnamedatum", "recorded"))
+    }
+    labels = labels.rename(columns={label_id: "id_BAG", label_value: "energy_label", **dates})
     labels["energy_label_int"] = labels["energy_label"].map(ENERGY_LABEL_TO_INT)
     labels = labels.dropna(subset=["id_BAG", "energy_label_int"])
+    # A residence can hold several labels (e.g. one at delivery, a later one for the existing home). Keep the
+    # latest registered, then the latest recorded; of labels tied on both dates, the best class, so the choice
+    # never depends on the export's row order. Without this the merge below repeats the residence.
+    for column in dates.values():
+        # A string sort is a date sort only for YYYYMMDD: any other format must stop the prep, not reorder labels.
+        labels[column] = pd.to_datetime(labels[column], format="%Y%m%d", errors="raise")
+    labels = labels.sort_values(
+        ["registered", "recorded", "energy_label_int"],
+        ascending=[True, True, False],
+        kind="stable",
+        na_position="first",
+    ).drop_duplicates("id_BAG", keep="last")
 
     return residences.merge(labels[["id_BAG", "energy_label_int"]], on="id_BAG", how="left")
 
