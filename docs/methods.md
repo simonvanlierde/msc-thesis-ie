@@ -138,8 +138,8 @@ exposed perimeter adds 1.2%, and θ̄_i = 20 °C another 2.5%: 892.1 GWh in all,
 The Morris screening (`scripts/run_morris_sensitivity.py`) varies `T_sub_C` over 10–16 °C and λ over
 1.5–3.5 W/(m·K), the range of the standard's soil classes, at ρ·c = 2.0·10⁶ J/(m³·K). ρ·c enters only
 through δ, inside a logarithm, so the clay class's 3.0·10⁶ would lower `H_pe` by about 10% at that
-end. On SQ cooling demand `T_sub_C` has μ* 1.2 kWh/m², below `uhi_scale` over 0.5–1.5 (2.4) and the
-summer warming (2.4), and λ has 0.4: a more conductive ground takes more heat out.
+end. On SQ cooling demand `T_sub_C` has μ* 1.2 kWh/m², below `uhi_scale` over 0.5–1.5 (2.2) and the
+summer warming (2.1), and λ has 0.4: a more conductive ground takes more heat out.
 
 ### Envelope geometry
 
@@ -410,13 +410,17 @@ the peak is the sum of the buildings' own peaks.
 | + one EP-Online label per residence | 24.99 | 793.6 | −1.7% | 1,103 | 70.8 | 22.9 | 4.4 |
 | + EN ISO 13370 ground floor (steady U with the ground, lagged annual part) | 24.99 | 860.1 | +8.4% | 1,145 | 74.6 | 24.1 | 4.6 |
 | + exposed perimeter and annual mean indoor temperature for the floor | 24.99 | 892.1 | +3.7% | 1,159 | 76.2 | 24.6 | 4.6 |
+| + party walls | 24.99 | 746.8 | −16.3% | 938 | 70.3 | 22.4 | 4.1 |
+| + roof heights above ground | 24.99 | 744.0 | −0.4% | 988 | 70.4 | 22.6 | 4.3 |
 
-Against v1.1.0, SQ cooling demand is 69% higher, electricity 28%, GHG 34%, and ADP 84% lower. The
-city's coincident peak, the highest hour of summed demand, is 1,134 MW. The future scenarios'
-demand rises by 65–79%. The new data alone (BAG and labels of December 2026) moved SQ demand by
+Against v1.1.0, SQ cooling demand is 41% higher, electricity 18%, GHG 23%, and ADP 85% lower. The
+city's coincident peak, the highest hour of summed demand, is 959 MW. The future scenarios'
+demand rises by 38–48%. The new data alone (BAG and labels of December 2026) moved SQ demand by
 0.6%. The clock fix moved the summed peak by 10% but the energy by 0.3%. The pand dissolve adds
 3.6% floor area and lowers demand by 10.5%; a stock of roof parts gave every part its own
-rectangle, so walls between parts of one pand counted as facade.
+rectangle, so walls between parts of one pand counted as facade. The party walls take 24% off the
+homes' demand and 0.1% off the offices'. With the roof heights read above the ground, homes gain 8%
+volume; their demand barely moves (−0.2%), but their summed peak rises 6%.
 
 ## Limitations
 

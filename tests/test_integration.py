@@ -65,7 +65,7 @@ REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-onl
 # full-stock rerun (one row per pand, EP-Online export of 2026-12-01).
 # A model change that moves them re-pins them, with the change per stock in the commit message.
 REFERENCE_SYNTHETIC_KWH = {"office": 45_088_505.82, "residential": 77_250_089.13}
-REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 30_972_752.26
+REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 25_833_567.65
 REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_857_403.05, "residential": 10_885_236.96}
 
 # Skip cleanly if the real parameter / weather inputs are not checked out.
@@ -388,11 +388,6 @@ def test_stage_city_demand_matches_the_hourly_flows(monkeypatch: pytest.MonkeyPa
 @pytest.mark.skipif(
     not (REAL_BAG_GPKG.exists() and all(path.exists() for path in REQUIRED_INPUTS)),
     reason="real BAG GeoPackage is not checked out (gitignored Zenodo product)",
-)
-@pytest.mark.xfail(
-    reason="pinned before the exposed facades; on the stock with them and the PDOK heights read above the ground the sample gives 25,833,604 kWh (-16.6%). "
-    "Re-pin after the next full-stock rerun.",
-    strict=True,
 )
 def test_full_pipeline_sq_real_bag_sample(monkeypatch: pytest.MonkeyPatch) -> None:
     stock = read_buildings(REAL_BAG_GPKG, REAL_BAG_LAYER)
