@@ -10,7 +10,7 @@ which has no Python 3.15 wheel. Method, sources and the pvlib cross-check: docs/
 import numpy as np
 import pandas as pd
 
-from cdm.constants import SOLAR_DIRECTIONS
+from cdm.directions import SOLAR_DIRECTIONS
 
 # Facade azimuth per direction, degrees clockwise from north.
 FACADE_AZIMUTH_DEG = dict(zip(SOLAR_DIRECTIONS, range(0, 360, 45), strict=True))

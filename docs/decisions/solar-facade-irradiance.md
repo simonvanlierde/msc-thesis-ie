@@ -83,10 +83,9 @@ work with the 3D BAG.
   falls before sunrise or after sunset then get only ground-reflected light. Against a 10-minute
   integration with GHI held constant over the hour, annual totals are 2-3% low on N, NE, E, W and NW,
   and 0.3% low on S.
-- Windows sit on all four sides of each building's bounding rectangle (`cdm/geometric.py`), party walls
-  of terraced houses included. The facade irradiance is now about five times what the old fractions
-  gave (about three times after the shading, frame and incidence factors), so the error from windows on
-  party walls grows by the same amount.
+- Windows sit only on the facade not shared with another pand (`exposed_facades` in `cdm/facades.py`).
+  When this record was written they sat on all four sides of the bounding rectangle, party walls
+  included, and the fivefold irradiance made that error five times larger.
 
 ## Not included
 

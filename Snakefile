@@ -482,7 +482,8 @@ rule fetch_weather:
 
 
 # Always builds the full stock; the optional sample is selected downstream. model_src is only
-# the imported geometry helper, so heat-balance edits do not rebuild geodata.
+# cdm/directions.py and cdm/facades.py, which the heat balance does not hold, so heat-balance
+# edits do not rebuild geodata.
 rule prepare_bag_geodata:
     input:
         environment="uv.lock",

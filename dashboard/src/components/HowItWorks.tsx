@@ -41,7 +41,7 @@ function buildSteps(d: ScenariosData): Step[] {
       title: "Only cooled buildings draw power",
       body: "Only cooled floor area counts, per building type.",
       fig: "15%",
-      figCap: "of residential floor area has cooling today, vs 76% of offices",
+      figCap: "of residential floor area has cooling today, vs 77% of offices",
     },
     {
       title: "Electricity produces emissions",

@@ -13,6 +13,8 @@ import pandas as pd
 import pytest
 from shapely.geometry import Point
 
+from cdm.directions import FACADE_EXPOSED_COLUMNS
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -79,11 +81,10 @@ def building() -> pd.Series:
             "window_area_per_orientation_m2": np.array([10.0, 5.0, 5.0, 5.0, 10.0, 5.0, 5.0, 5.0]),
             "g_window": 0.6,
             # Geometry
-            "MBR_width_m": 10.0,
-            "MBR_length_m": 20.0,
             "perimeter_exposed_m": 60.0,
             "height_m": 15.0,
-            "MBR_azimuth": 30.0,
+            # A free-standing 10 x 20 m rectangle, long axis to the north-east, 15 m high.
+            **dict(zip(FACADE_EXPOSED_COLUMNS, (0.0, 150.0, 0.0, 300.0, 0.0, 150.0, 0.0, 300.0), strict=True)),
             "f_wall": 0.7,
             "f_window": 0.3,
         },

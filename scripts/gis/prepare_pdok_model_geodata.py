@@ -14,9 +14,9 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pyogrio
-import shapely
 
-from cdm.geometric import azimuth_rectangle
+from cdm.directions import FACADE_EXPOSED_COLUMNS
+from cdm.facades import exposed_facades
 
 ENERGY_LABEL_TO_INT = {
     "A+++++": 1,
@@ -52,6 +52,9 @@ _MAX_PREAMBLE_SCAN = 20  # preamble is 2 rows in practice; scan a few extra for 
 
 # BAG pand id column in the 3D Basisvoorziening height tiles.
 PAND_ID_COLUMNS = ["identificatie", "bagpandid", "id_bag"]
+# Median LoD2.2 volume over part area x roof height that reads the roof as height above the ground
+# (0.988 over the 2025 Hague stock).
+_ROOF_VOLUME_RATIO = (0.9, 1.1)
 
 
 def _ep_header_skiprows(path: Path) -> int:
@@ -113,8 +116,13 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     # Candidate names verified against a 2025 PDOK 3D Basisvoorziening
     # ``hoogtestatistieken_gebouwen`` tile (layer "buildings"): BAG id is
     # ``identificatie``, status ``status``, build year ``oorspronkelijkbouwjaar``,
-    # ground/roof heights come as ``rf_h_ground`` / ``rf_h_roof_70p`` (the 70th
-    # percentile roof height, matching the model's original ``h_dak_70p``).
+    # the ground ``rf_h_ground`` (m NAP) and the roof ``rf_h_roof_70p``, the 70th percentile roof.
+    # Kadaster's product description (https://3d.kadaster.nl/productbeschrijving/, table 2) gives the
+    # roof percentiles in m NAP, but the 2025 data has them above the ground: in tile 30DN2, 54% of parts
+    # have a roof minimum below their ground, and the median ``rf_volume_lod22`` / sum(part area x 70p)
+    # is 0.989 read above the ground against 1.494 read as NAP. ``rf_h_roof_ridge`` is in NAP.
+    # _check_roof_datum stops the prep if a release moves the percentiles to NAP. NAP roof fields such
+    # as 3DBAG's ``b3_h_dak_70p`` must not match here.
     bag_id = _first_existing_column(height_tiles.columns, PAND_ID_COLUMNS, "BAG pand id")
     status = _first_existing_column(height_tiles.columns, ["status", "pandstatus"], "building status")
     construction_year = _first_existing_column(
@@ -122,16 +130,8 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         ["oorspronkelijkbouwjaar", "bouwjaar", "construction_year"],
         "construction year",
     )
-    ground = _first_existing_column(
-        height_tiles.columns,
-        ["rf_h_ground", "h_maaiveld", "hoogte_maaiveld", "ground_elevation_m", "b3_h_maaiveld"],
-        "ground elevation",
-    )
-    roof = _first_existing_column(
-        height_tiles.columns,
-        ["rf_h_roof_70p", "h_dak_70p", "dakhoogte_70p", "roof_elevation_m", "b3_h_70p", "rf_h_roof_max"],
-        "roof elevation",
-    )
+    ground = _first_existing_column(height_tiles.columns, ["rf_h_ground"], "ground elevation")
+    roof = _first_existing_column(height_tiles.columns, ["rf_h_roof_70p"], "roof height above ground")
 
     buildings = height_tiles.rename(
         columns={
@@ -139,61 +139,61 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
             status: "status",
             construction_year: "construction_year",
             ground: "ground_elevation_m",
-            roof: "roof_elevation_m",
+            roof: "roof_height_m",
         },
     ).copy()
     buildings["status"] = buildings["status"].replace({"bestaand": "Pand in gebruik", "Bestaand": "Pand in gebruik"})
+    _check_roof_datum(cast("gpd.GeoDataFrame", buildings))
     buildings = _dissolve_parts(cast("gpd.GeoDataFrame", buildings))
-    buildings["perimeter_exposed_m"] = _exposed_perimeter_m(buildings.geometry)
-    buildings["MBR_geometry"] = buildings.geometry.minimum_rotated_rectangle()
-    (
-        buildings["MBR_azimuth"],
-        buildings["MBR_width_m"],
-        buildings["MBR_length_m"],
-    ) = zip(*buildings["MBR_geometry"].map(azimuth_rectangle), strict=True)
-    # MBR_geometry was only needed to derive the azimuth/width/length; drop it so
-    # the GeoPackage keeps a single geometry column. pandas ops preserve the GeoDataFrame
-    # subclass at runtime; the cast restores what the static DataFrame annotations erase.
-    return cast("gpd.GeoDataFrame", buildings.drop(columns="MBR_geometry"))
-
-
-# Footprint edges closer than this to another pand count as shared walls (BAG outlines of adjoining
-# pands meet within a few centimetres; 0.15 m also bridges a thin expansion joint).
-SHARED_WALL_TOLERANCE_M = 0.15
-
-
-def _exposed_perimeter_m(footprints: gpd.GeoSeries) -> np.ndarray:
-    """Each footprint's perimeter minus the part that runs along another pand (EN ISO 13370 exposed perimeter).
-
-    A pand at the municipal boundary keeps its walls to pands outside the city as exposed.
-    """
-    boundary = footprints.boundary.to_numpy()
-    near = footprints.buffer(SHARED_WALL_TOLERANCE_M).to_numpy()
-    own, other = footprints.sindex.query(near, predicate="intersects")
-    pairs = own != other
-    own, other = own[pairs], other[pairs]
-    shared = np.bincount(
-        own,
-        weights=shapely.length(shapely.intersection(boundary[own], near[other])),
-        minlength=len(footprints),
+    no_ground = buildings.loc[~np.isfinite(buildings["ground_elevation_m"].to_numpy(dtype=float)), "id_BAG"]
+    if len(no_ground):
+        msg = f"{len(no_ground)} pands have no finite ground elevation ({ground}), first: {list(no_ground[:5])}"
+        raise ValueError(msg)
+    # Every pand with a height is a neighbour, not only the modelled homes and offices; pands outside the
+    # city were clipped away and pands without a height dropped, so walls to them stay exposed.
+    facades, buildings["perimeter_exposed_m"] = exposed_facades(
+        buildings.geometry.to_numpy(),
+        buildings["ground_elevation_m"].to_numpy(dtype=float),
+        buildings["height_m"].to_numpy(dtype=float),
     )
-    perimeter = shapely.length(boundary)
-    # Two neighbours' tolerance bands overlap at a shared corner; the clip keeps that from going negative.
-    return np.clip(perimeter - shared, 0.0, perimeter)
+    buildings[list(FACADE_EXPOSED_COLUMNS)] = facades
+    return buildings
+
+
+def _check_roof_datum(parts: gpd.GeoDataFrame) -> None:
+    """Stop when the roof heights do not read as heights above the ground.
+
+    Compares each pand's LoD2.2 volume with its parts' area times their positive roof height. Read
+    above the ground, the median ratio is about 1; roof heights in m NAP would put it near
+    1 + ground / height and add the ground level to every height. Skipped when no pand carries both.
+    """
+    if "rf_volume_lod22" not in parts:
+        return
+    height = parts["roof_height_m"].astype(float)
+    extruded = (parts.geometry.area * height.where(height > 0, 0.0)).groupby(parts["id_BAG"]).sum()
+    lod22 = parts.groupby("id_BAG")["rf_volume_lod22"].first().astype(float)
+    ratio = (lod22 / extruded.where(extruded > 0)).dropna()
+    if len(ratio) and not _ROOF_VOLUME_RATIO[0] <= ratio.median() <= _ROOF_VOLUME_RATIO[1]:
+        msg = (
+            f"Median LoD2.2 volume over part area x roof height is {ratio.median():.3f}, outside "
+            f"{_ROOF_VOLUME_RATIO}: the roof heights may no longer be above the ground (m NAP?)"
+        )
+        raise ValueError(msg)
 
 
 def _dissolve_parts(parts: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     """Merge the LoD2.2 roof parts of each BAG pand into one building with a positive height.
 
-    The height is the summed volume of the parts above the ground over the merged footprint, so the
-    pand keeps that volume; parts at or below the ground add footprint but no volume. When no part is
-    above the ground, the pand's LoD2.2 volume (the same on every part) over its footprint is used
-    instead. Pands with neither are dropped and counted in the log.
+    The height is the summed volume of the parts with a positive roof height over the merged footprint,
+    so the pand keeps that volume; parts with a roof height of zero or less add footprint but no volume.
+    When no part has a positive roof height, the pand's LoD2.2 volume (the same on every part) over its
+    footprint is used instead. Pands with neither are dropped and counted in the log.
     """
-    part_height = parts["roof_elevation_m"].astype(float) - parts["ground_elevation_m"].astype(float)
+    part_height = parts["roof_height_m"].astype(float)
     valid = part_height > 0
     # The other rf_* columns describe one roof part, and nothing downstream reads them.
     part_columns = [column for column in parts.columns if column.startswith("rf_") and column != "rf_volume_lod22"]
+    part_columns.append("roof_height_m")
     parts = cast(
         "gpd.GeoDataFrame",
         parts.drop(columns=part_columns).assign(_valid_volume=(parts.geometry.area * part_height).where(valid, 0.0)),
@@ -356,7 +356,7 @@ def main() -> None:
     parser.add_argument("--layer", required=True)
     args = parser.parse_args()
 
-    # Clip before deriving geometry: the MBR/azimuth/volume work and the sjoin then run
+    # Clip before deriving geometry: the facade/volume work and the sjoin then run
     # only on buildings that survive, instead of on the whole national tile extent.
     boundary = gpd.read_file(args.boundary) if args.boundary else None
     height_tiles = _read_height_tiles(Path(args.height_manifest), boundary)

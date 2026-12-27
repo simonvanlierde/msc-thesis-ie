@@ -81,7 +81,7 @@ The ground floor follows EN ISO 13370:2017 for a slab on ground (`ground_floor_c
 
 | Quantity | Formula | ISO 13370:2017 |
 | --- | --- | --- |
-| Exposed perimeter `P` (m) | `perimeter_exposed_m`: the footprint's outline less the length within 0.15 m of another pand | 6.7.1 |
+| Exposed perimeter `P` (m) | `perimeter_exposed_m`: the footprint's outline with no other pand, of any height, up to 0.15 m in front of it | 6.7.1 |
 | Characteristic dimension `B'` (m) | `A_floor` / (0.5 · `P`) | 6.7.1 |
 | Equivalent thickness `d_t` (m) | `w` + λ · (R_si + R_f + R_se), R_si = 0.17, R_se = 0.04 m²K/W, R_f = `Rc_floor_m2K_W` | 6.7.2, 6.4.3 |
 | Floor U `U_fg` (W/m²K) | 2λ/(πB' + d_t) · ln(πB'/d_t + 1) if `d_t` < `B'`, else λ/(0.457·B' + d_t) | 7.1 |
@@ -120,10 +120,10 @@ above use the cooling threshold `T_thresh_C` as the indoor temperature, which ho
 hours that need cooling; the floor term does not depend on it. The standard's internal periodic part
 (H_pi · θ̂_i) is left out, because the model has no annual indoor temperature cycle.
 
-The stock prep computes the exposed perimeter from the footprints: the median home has 47% of its
-bounding-rectangle perimeter exposed, the median office 75%, and 21 modelled pands none (their `B'`
-is then infinite and `U_fg` and `H_pe` go to 0). A pand on the municipal boundary keeps its walls to
-pands outside the city. The walls still count every side of the bounding rectangle as facade.
+The stock prep computes the exposed perimeter from the footprints, in the same pass as the facades
+([envelope geometry](#envelope-geometry)): the median home has 49% of its outline exposed, the median
+office 75%, and 14 modelled pands none (their `B'` is then infinite and `U_fg` and `H_pe` go to 0).
+A pand on the municipal boundary keeps its walls to pands outside the city.
 
 Two simplifications, both in the code as `shortcut:` comments. Every floor is a
 slab on ground, while many Dutch homes stand over a ventilated crawl space (ISO 13370 7.2, a
@@ -138,20 +138,41 @@ exposed perimeter adds 1.2%, and θ̄_i = 20 °C another 2.5%: 892.1 GWh in all,
 The Morris screening (`scripts/run_morris_sensitivity.py`) varies `T_sub_C` over 10–16 °C and λ over
 1.5–3.5 W/(m·K), the range of the standard's soil classes, at ρ·c = 2.0·10⁶ J/(m³·K). ρ·c enters only
 through δ, inside a logarithm, so the clay class's 3.0·10⁶ would lower `H_pe` by about 10% at that
-end. On SQ cooling demand `T_sub_C` has μ* 1.2 kWh/m², below `uhi_scale` over 0.5–1.5 (2.4) and the
-summer warming (2.4), and λ has 0.4: a more conductive ground takes more heat out.
+end. On SQ cooling demand `T_sub_C` has μ* 1.2 kWh/m², below `uhi_scale` over 0.5–1.5 (2.2) and the
+summer warming (2.1), and λ has 0.4: a more conductive ground takes more heat out.
 
 ### Envelope geometry
 
-The facade area per direction is the building height `height_m` (m) times the side of its minimum
-bounding rectangle that faces that direction. The rectangle's azimuth puts the building in one of
-four orientation classes, N–S, NE–SW, E–W or NW–SE (`cdm/geometric.py`). Then:
+The facades come from the footprint's own outline (`exposed_facades` in `cdm/facades.py`, run in
+the stock prep). Every edge of every ring is a wall: the outer rings, the courtyards and each part of
+a multi-part footprint. An edge faces its outward normal and counts towards the nearest of the eight
+directions N, NE, …, NW (a tie goes clockwise). Along the edge, the wall is exposed only above the tallest other pand up to
+0.15 m in front of it:
 
 ```text
+exposed height(x) = clip(top_b − max(ground_b, top_n(x)), 0, height_m)     top = ground + height_m
+facade(d)         = Σ over edges facing d of ∫ exposed height(x) dx
 A_window(d) = facade(d) · f_window        A_wall = Σ_d facade(d) · f_wall
 ```
 
-`f_window` and `f_wall` come from the building type.
+`top_n(x)` is the top of the tallest neighbouring pand at that point of the edge, and the wall's full
+height counts where no pand is there. A pand beside the wall, past the corner of a party wall, does
+not cover it, so a terrace house keeps its whole front and back. A pand taller than its neighbour
+keeps the wall above it; a pand against a taller one has no wall on that side. The stock stores the
+eight facades as `facade_exposed_<direction>_m2`. The code samples points along each edge, just in
+front of the wall (`cdm/facades.py` holds the spacing and the offset). A pand whose outline lies on
+the wall from the inside, nested in ours or a duplicate record, does not cover it.
+
+A party wall is adiabatic: it adds no wall or window area and no heat flow. The neighbour is
+conditioned to the same threshold `T_thresh_C`, so no heat crosses the wall, as NTA 8800 and
+EN ISO 52016-1 treat walls to adjacent conditioned buildings. Every pand in the height tiles with a
+height counts as a neighbour, also the ones the model leaves out (sheds, shops, unlabelled homes). A pand on the
+municipal boundary keeps its walls to pands outside the city as exposed. The roof stays the whole
+footprint.
+
+In the modelled stock, the exposed facade is 52% of the full outline times the height for the median
+home (62% weighted by area) and 78% for the median office (89%). `f_window` and `f_wall` come from the
+building type and apply to the exposed facade only.
 
 ### Infiltration and ventilation
 
@@ -359,6 +380,8 @@ have no pin, so a later run can get newer data than an earlier one.
 | Heat-balance numerics (after v1.1.0) | Five flows summed hour by hour in float32 | One float32 matrix product for the annual metrics; per building within 2.9e-6 of a float64 run. The cooling-demand intermediate is GeoParquet. Not a model change | [#132](https://github.com/simonvanlierde/msc-thesis-ie/pull/132) |
 | ADP intensity and SQ office density (after v1.1.0) | Table 53 gives 2.6e-5 kg Sb-eq/kg and 0.067 people/m², but the code ran 0.00026 (10 times) and 0.07 for SQ offices | The Table 53 values: every ADP result drops tenfold, and SQ office demand drops 1.3% on the test stocks | [#136](https://github.com/simonvanlierde/msc-thesis-ie/pull/136) |
 | Unused inputs (after v1.1.0) | `ventilation_efficiency`, `pressure_drop_Pa`, KNMI soil-temperature download | Deleted; no change to results | [#133](https://github.com/simonvanlierde/msc-thesis-ie/pull/133) |
+| Facades (after v1.1.0) | Walls and windows on the four sides of the footprint's minimum bounding rectangle, party walls included | Walls and windows on the footprint's own edges in eight directions, only where no other pand stands in front; party walls are adiabatic | `cdm/facades.py`, `scripts/gis/prepare_pdok_model_geodata.py` |
+| Roof height datum (after v1.1.0) | Height = roof minus ground. Right for 3D BAG's roof in m NAP, but the PDOK 2025 tiles give the roof above the ground, so the ground came off twice | `rf_h_roof_70p` read as the height above the ground; the prep stops when the LoD2.2 volumes disagree | `scripts/gis/prepare_pdok_model_geodata.py` |
 | EP-Online labels per residence (after v1.1.0) | A residence with several labels in the export (for example at delivery and later) counted once per label: 386 extra rows and 416,000 m² of residence floor area in The Hague | One label: the latest registered, then the latest recorded, then the best class | `scripts/gis/prepare_pdok_model_geodata.py` |
 
 The thesis results in `data/output/` and the 2024 thesis dataset on Zenodo
@@ -387,13 +410,17 @@ the peak is the sum of the buildings' own peaks.
 | + one EP-Online label per residence | 24.99 | 793.6 | −1.7% | 1,103 | 70.8 | 22.9 | 4.4 |
 | + EN ISO 13370 ground floor (steady U with the ground, lagged annual part) | 24.99 | 860.1 | +8.4% | 1,145 | 74.6 | 24.1 | 4.6 |
 | + exposed perimeter and annual mean indoor temperature for the floor | 24.99 | 892.1 | +3.7% | 1,159 | 76.2 | 24.6 | 4.6 |
+| + party walls | 24.99 | 746.8 | −16.3% | 938 | 70.3 | 22.4 | 4.1 |
+| + roof heights above ground | 24.99 | 744.0 | −0.4% | 988 | 70.4 | 22.6 | 4.3 |
 
-Against v1.1.0, SQ cooling demand is 69% higher, electricity 28%, GHG 34%, and ADP 84% lower. The
-city's coincident peak, the highest hour of summed demand, is 1,134 MW. The future scenarios'
-demand rises by 65–79%. The new data alone (BAG and labels of December 2026) moved SQ demand by
+Against v1.1.0, SQ cooling demand is 41% higher, electricity 18%, GHG 23%, and ADP 85% lower. The
+city's coincident peak, the highest hour of summed demand, is 959 MW. The future scenarios'
+demand rises by 38–48%. The new data alone (BAG and labels of December 2026) moved SQ demand by
 0.6%. The clock fix moved the summed peak by 10% but the energy by 0.3%. The pand dissolve adds
 3.6% floor area and lowers demand by 10.5%; a stock of roof parts gave every part its own
-rectangle, so walls between parts of one pand counted as facade.
+rectangle, so walls between parts of one pand counted as facade. The party walls take 24% off the
+homes' demand and 0.1% off the offices'. With the roof heights read above the ground, homes gain 8%
+volume; their demand barely moves (−0.2%), but their summed peak rises 6%.
 
 ## Limitations
 
@@ -408,8 +435,9 @@ rectangle, so walls between parts of one pand counted as facade.
 - **Archetypes.** Eight building types and four energy classes set every envelope and use
   parameter. The label stands in for insulation and glazing.
 - **Solar gain.** One shading factor stands in for the overshading of every window; the model has
-  no street geometry per window. Windows sit on all four sides of the bounding rectangle, so
-  terraced houses get windows, and solar gain, on their party walls. There are no blinds or screens.
+  no street geometry per window, so a facade across a narrow street gets the same sun as one on a
+  square. Windows sit on the exposed facade only, but every pand has one height, so steps between the
+  roof parts of one pand add no wall. There are no blinds or screens.
 - **UHI.** A building without raster cells within 30 m gets a fixed 1.0 °C, below the raster's
   Hague median of about 2.8 °C. `add_uhi_to_buildings` prints how many buildings got it, but the
   output does not mark which. `uhi_scale` is 1.0 in every scenario, so future UHI change is not

@@ -46,7 +46,11 @@ Sources and terms checked on 2026-11-14:
 ## Preprocessing and limitations
 
 The pipeline clips footprints to The Hague and joins in-use BAG residences spatially.
-It computes building heights, volumes, bounding rectangles, dominant use and total residence floor areas.
+It computes building heights, volumes, dominant use and total residence floor areas.
+`facade_exposed_<direction>_m2` is the wall area facing each of eight compass directions (N to NW) that no other pand covers.
+Each footprint edge faces its outward normal, rounded to the nearest direction; courtyard walls count.
+A wall with another pand up to 0.15 metres in front of it counts only above that pand's top, so walls between pands of the same height drop out.
+`perimeter_exposed_m` is the outline with no other pand up to 0.15 metres in front of it. Pands outside The Hague are not neighbours.
 The height tiles hold one row per roof part; the parts of a pand merge into one footprint.
 Its height is the volume of the parts above the ground over the merged footprint, which keeps that volume.
 A pand with no such part takes its LoD2.2 volume over its footprint; a pand without one is left out.

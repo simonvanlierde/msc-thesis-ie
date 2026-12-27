@@ -18,7 +18,8 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from cdm.constants import HOURS_PER_YEAR, SOLAR_DIRECTIONS
+from cdm.constants import HOURS_PER_YEAR
+from cdm.directions import SOLAR_DIRECTIONS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

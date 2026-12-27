@@ -64,8 +64,8 @@ pipeline outputs.
   building footprints. As a result, neighbourhood sums on the map differ from citywide scenario
   totals (+5% in 2030, +18% in 2050 Low, −4% in 2050 Medium, and −18% in 2050 High), and the map
   displays a note stating this for future scenarios.
-- The temporal profiles rebuild each sampled building's minimum bounding rectangle (MBR) and run
-  the same hourly physics on today's building shapes, then scale each curve per building use
+- The temporal profiles run the same hourly physics on a sample of today's buildings, with their
+  exposed facades from the results, then scale each curve per building use
   (residential and office) to match the citywide totals.
 
 ## Accessibility

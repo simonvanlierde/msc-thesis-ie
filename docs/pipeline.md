@@ -160,7 +160,8 @@ stay on their scripts, because `sourceledger` fetches one fixed URL per source.
 PDOK data is licensed under Public Domain Mark 1.0 (BAG, boundaries) and CC BY 4.0 (3D
 Basisvoorziening, CBS postcode-4 areas and wijken en buurten). I checked the column names of the PDOK 3D height data against a 2025
 `hoogtestatistieken_gebouwen` tile (`identificatie`, `status`, `oorspronkelijkbouwjaar`,
-`rf_h_ground`, `rf_h_roof_70p`). If a later release changes these columns,
+`rf_h_ground`, `rf_h_roof_70p`). The ground is in m NAP, the roof percentiles are heights above that
+ground. If a later release changes these columns,
 `scripts/gis/prepare_pdok_model_geodata.py` stops with an error that lists the columns it found. It
 does not guess.
 

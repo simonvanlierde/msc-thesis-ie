@@ -8,12 +8,11 @@ hourly cooling, averages the 5 weather years (2021-2025) into a typical year,
 and calibrates the annual total per building use to the citywide archetype
 totals (which carry the projected building-stock growth). It runs once per
 scenario — the scenario parameters carry the climate boosts, comfort threshold
-and UHI — so the dashboard's profiles follow the chosen path. Physics is the thesis code untouched; only the building MBR
-(width/length) is recomputed from the footprint because the results GPKGs omit
-it. Validated: per-building annual E_cooling reproduces the published value to
+and UHI — so the dashboard's profiles follow the chosen path. Physics is the thesis code untouched; the
+exposed facades come from the results GPKGs. Validated: per-building annual E_cooling reproduces the published value to
 ~0.03% median error (see dashboard/README).
 
-Inputs (git-ignored, from Zenodo 10.5281/zenodo.8344580):
+Inputs (git-ignored; a full-stock pipeline run writes them, the Zenodo thesis dataset has no facade columns):
   results/geodata/buildings_with_CDM_results_<scenario>_full.gpkg
 Committed inputs: weather + parameter CSVs under data/input/parameters/.
 
@@ -22,7 +21,7 @@ Run:    python dashboard/scripts/build_temporal.py   (needs the model env / .ven
 """
 
 # CLI build script (not the linted scientific package): prints, asserts, deferred imports are intentional.
-# ruff: noqa: B007, C901, D103, EXE001, PLC0415, PLR0912, PLR0915, PLR2004, T201
+# ruff: noqa: B007, C901, D103, EXE001, PLC0415, PLR0912, PLR0915, T201
 from __future__ import annotations
 
 import json
@@ -66,6 +65,7 @@ def main(
     import numpy as np
     import pandas as pd
 
+    from cdm.directions import FACADE_EXPOSED_COLUMNS
     from cdm.parameters import add_derived_parameters_to_buildings, add_parameters_to_buildings
     from cdm.readers import read_global_parameters, read_parameter_specific_data
     from cdm.thermodynamic import (
@@ -110,8 +110,11 @@ def main(
         # --- read every building's use + published E_cooling, keep a stratified sample ---
         gdf = gpd.read_file(geodata_dir / f"buildings_with_CDM_results_{scen}_full.gpkg")
         gdf = gdf.reset_index(drop=True)
-        geoms = list(gdf.geometry)  # shapely geometries, positionally aligned to allb
         allb = pd.DataFrame(gdf.drop(columns="geometry"))
+        missing = [c for c in FACADE_EXPOSED_COLUMNS if c not in allb]
+        if missing:
+            msg = f"{scen} results have no {', '.join(missing)}; rebuild the stock (prepare_bag_geodata) and rerun the model."
+            raise SystemExit(msg)
         published_by_use = allb.groupby("end_use")["E_cooling_kWh"].sum().to_dict()
 
         rng = np.random.default_rng(42)  # fixed seed → reproducible build
@@ -122,23 +125,6 @@ def main(
                 idx = rng.choice(idx, SAMPLE_PER_USE, replace=False)
             keep.extend(idx.tolist())
         sample = allb.loc[keep].copy()
-
-        # recompute MBR width/length from the footprint (GPKG omits them)
-        w, ln = [], []
-        for i in keep:
-            geom = geoms[i]
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                rect = geom.minimum_rotated_rectangle
-            xs, ys = rect.exterior.coords.xy if rect.geom_type == "Polygon" else ([], [])
-            s1 = np.hypot(xs[1] - xs[0], ys[1] - ys[0]) if len(xs) >= 3 else 0.0
-            s2 = np.hypot(xs[2] - xs[1], ys[2] - ys[1]) if len(xs) >= 3 else 0.0
-            if not (s1 > 0 and s2 > 0):  # degenerate footprint: fall back to axis-aligned bbox
-                minx, miny, maxx, maxy = geom.bounds
-                s1, s2 = max(maxx - minx, 0.1), max(maxy - miny, 0.1)
-            w.append(min(s1, s2))
-            ln.append(max(s1, s2))
-        sample["MBR_width_m"], sample["MBR_length_m"] = w, ln
 
         sample = add_parameters_to_buildings(sample, gp, bt, ec)
         sample = add_derived_parameters_to_buildings(sample, gp)

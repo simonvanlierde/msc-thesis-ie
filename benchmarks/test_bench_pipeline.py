@@ -10,8 +10,10 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
+from shapely.geometry import box
 
 from cdm.aggregation import aggregate_results
+from cdm.facades import exposed_facades
 from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import read_buildings
 from cdm.sensitivity_analysis import run_impact_stage
@@ -28,6 +30,19 @@ if TYPE_CHECKING:
 
     import pandas as pd
     from pytest_codspeed import BenchmarkFixture
+
+
+def test_exposed_facades(benchmark: BenchmarkFixture) -> None:
+    # The stock prep's facade pass on 20 terraces of 20 houses (6 m x 10 m, 2 m apart in rows of
+    # alternating height) at RD New coordinates.
+    x0, y0 = 81_000.0, 455_000.0
+    footprints = np.array(
+        [box(x0 + 6 * i, y0 + 12 * j, x0 + 6 * i + 6, y0 + 12 * j + 10) for j in range(20) for i in range(20)],
+    )
+    height = np.where(np.arange(400) % 3 == 0, 9.0, 6.0)
+    facades, perimeter = benchmark(exposed_facades, footprints, np.zeros(400), height)
+    assert facades.shape == (400, 8)
+    assert (perimeter > 0).all()
 
 
 def test_read_buildings(benchmark: BenchmarkFixture, stock_gpkg_path: Path) -> None:
