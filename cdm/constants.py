@@ -11,11 +11,6 @@ HOURS_PER_YEAR = 8760
 # Base directory for output figures, overridable so the pipeline can redirect them (e.g. under results/).
 IMAGE_OUTPUT_DIR = os.environ.get("CDM_IMAGE_OUTPUT_DIR", "data/output/images")
 
-# The eight window/facade compass directions, in the order used for both window areas and solar radiation.
-SOLAR_DIRECTIONS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
-# Stock columns: the wall area (m2) facing each direction that is not shared with a neighbouring pand.
-FACADE_EXPOSED_COLUMNS = tuple(f"facade_exposed_{direction}_m2" for direction in SOLAR_DIRECTIONS)
-
 # Scenario identifiers, in reporting order.
 SCENARIOS = ("SQ", "2030", "2050_L", "2050_M", "2050_H")
 

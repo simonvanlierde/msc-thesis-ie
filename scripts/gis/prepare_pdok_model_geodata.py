@@ -11,11 +11,12 @@ from pathlib import Path
 from typing import cast
 
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 import pyogrio
 
-from cdm.constants import FACADE_EXPOSED_COLUMNS
-from cdm.geometric import exposed_facades
+from cdm.directions import FACADE_EXPOSED_COLUMNS
+from cdm.facades import exposed_facades
 
 ENERGY_LABEL_TO_INT = {
     "A+++++": 1,
@@ -51,6 +52,9 @@ _MAX_PREAMBLE_SCAN = 20  # preamble is 2 rows in practice; scan a few extra for 
 
 # BAG pand id column in the 3D Basisvoorziening height tiles.
 PAND_ID_COLUMNS = ["identificatie", "bagpandid", "id_bag"]
+# Median LoD2.2 volume over part area x roof height that reads the roof as height above the ground
+# (0.988 over the 2025 Hague stock).
+_ROOF_VOLUME_RATIO = (0.9, 1.1)
 
 
 def _ep_header_skiprows(path: Path) -> int:
@@ -112,10 +116,13 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     # Candidate names verified against a 2025 PDOK 3D Basisvoorziening
     # ``hoogtestatistieken_gebouwen`` tile (layer "buildings"): BAG id is
     # ``identificatie``, status ``status``, build year ``oorspronkelijkbouwjaar``,
-    # the ground is ``rf_h_ground`` (m NAP) and the roof ``rf_h_roof_70p``, the 70th percentile roof
-    # height above that ground, not in NAP: ``rf_volume_lod22`` equals the summed part area times
-    # ``rf_h_roof_70p`` within 1.2% in the stock median. NAP roof fields such as 3DBAG's
-    # ``b3_h_dak_70p`` must not match here.
+    # the ground ``rf_h_ground`` (m NAP) and the roof ``rf_h_roof_70p``, the 70th percentile roof.
+    # Kadaster's product description (https://3d.kadaster.nl/productbeschrijving/, table 2) gives the
+    # roof percentiles in m NAP, but the 2025 data has them above the ground: in tile 30DN2, 54% of parts
+    # have a roof minimum below their ground, and the median ``rf_volume_lod22`` / sum(part area x 70p)
+    # is 0.989 read above the ground against 1.494 read as NAP. ``rf_h_roof_ridge`` is in NAP.
+    # _check_roof_datum stops the prep if a release moves the percentiles to NAP. NAP roof fields such
+    # as 3DBAG's ``b3_h_dak_70p`` must not match here.
     bag_id = _first_existing_column(height_tiles.columns, PAND_ID_COLUMNS, "BAG pand id")
     status = _first_existing_column(height_tiles.columns, ["status", "pandstatus"], "building status")
     construction_year = _first_existing_column(
@@ -123,11 +130,7 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         ["oorspronkelijkbouwjaar", "bouwjaar", "construction_year"],
         "construction year",
     )
-    ground = _first_existing_column(
-        height_tiles.columns,
-        ["rf_h_ground", "h_maaiveld", "hoogte_maaiveld", "ground_elevation_m", "b3_h_maaiveld"],
-        "ground elevation",
-    )
+    ground = _first_existing_column(height_tiles.columns, ["rf_h_ground"], "ground elevation")
     roof = _first_existing_column(height_tiles.columns, ["rf_h_roof_70p"], "roof height above ground")
 
     buildings = height_tiles.rename(
@@ -140,9 +143,14 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         },
     ).copy()
     buildings["status"] = buildings["status"].replace({"bestaand": "Pand in gebruik", "Bestaand": "Pand in gebruik"})
+    _check_roof_datum(cast("gpd.GeoDataFrame", buildings))
     buildings = _dissolve_parts(cast("gpd.GeoDataFrame", buildings))
-    # Every pand in the tiles is a neighbour, not only the modelled homes and offices; pands outside the
-    # city were clipped away, so walls to them stay exposed.
+    no_ground = buildings.loc[~np.isfinite(buildings["ground_elevation_m"].to_numpy(dtype=float)), "id_BAG"]
+    if len(no_ground):
+        msg = f"{len(no_ground)} pands have no finite ground elevation ({ground}), first: {list(no_ground[:5])}"
+        raise ValueError(msg)
+    # Every pand with a height is a neighbour, not only the modelled homes and offices; pands outside the
+    # city were clipped away and pands without a height dropped, so walls to them stay exposed.
     facades, buildings["perimeter_exposed_m"] = exposed_facades(
         buildings.geometry.to_numpy(),
         buildings["ground_elevation_m"].to_numpy(dtype=float),
@@ -150,6 +158,27 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     )
     buildings[list(FACADE_EXPOSED_COLUMNS)] = facades
     return buildings
+
+
+def _check_roof_datum(parts: gpd.GeoDataFrame) -> None:
+    """Stop when the roof heights do not read as heights above the ground.
+
+    Compares each pand's LoD2.2 volume with its parts' area times their positive roof height. Read
+    above the ground, the median ratio is about 1; roof heights in m NAP would put it near
+    1 + ground / height and add the ground level to every height. Skipped when no pand carries both.
+    """
+    if "rf_volume_lod22" not in parts:
+        return
+    height = parts["roof_height_m"].astype(float)
+    extruded = (parts.geometry.area * height.where(height > 0, 0.0)).groupby(parts["id_BAG"]).sum()
+    lod22 = parts.groupby("id_BAG")["rf_volume_lod22"].first().astype(float)
+    ratio = (lod22 / extruded.where(extruded > 0)).dropna()
+    if len(ratio) and not _ROOF_VOLUME_RATIO[0] <= ratio.median() <= _ROOF_VOLUME_RATIO[1]:
+        msg = (
+            f"Median LoD2.2 volume over part area x roof height is {ratio.median():.3f}, outside "
+            f"{_ROOF_VOLUME_RATIO}: the roof heights may no longer be above the ground (m NAP?)"
+        )
+        raise ValueError(msg)
 
 
 def _dissolve_parts(parts: gpd.GeoDataFrame) -> gpd.GeoDataFrame:

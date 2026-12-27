@@ -86,7 +86,11 @@ def workflow(tmp_path: Path, request: pytest.FixtureRequest) -> Path:
             },
         ),
         ("cdm/thermodynamic.py", {"thermodynamic_model", "lca", "scenario_overview_figure", "all"}),
-        ("cdm/geometric.py", MODEL_JOBS),
+        # The window/wall split is model code; only the facade pass and the directions rebuild the stock.
+        ("cdm/geometric.py", {"thermodynamic_model", "lca", "scenario_overview_figure", "all"}),
+        ("cdm/facades.py", MODEL_JOBS),
+        # fetch_weather imports the solar transposition, which reads the directions.
+        ("cdm/directions.py", MODEL_JOBS | {"fetch_weather"}),
         # No rule in `all` imports the sensitivity plots, so editing them schedules no model job.
         ("cdm/figures_sensitivity.py", set()),
         (

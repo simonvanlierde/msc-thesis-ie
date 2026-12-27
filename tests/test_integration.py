@@ -26,7 +26,7 @@ import pytest
 import requests
 
 from cdm.aggregation import aggregate_results
-from cdm.constants import FACADE_EXPOSED_COLUMNS, SOLAR_DIRECTIONS
+from cdm.directions import FACADE_EXPOSED_COLUMNS, SOLAR_DIRECTIONS
 from cdm.hourly import coincident_peak_kW, cooling_metrics_with_city_demand, summarize_hourly_flows
 from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import (
@@ -63,25 +63,10 @@ REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-onl
 # The synthetic stock carries no UHI_max_C, so it takes the citywide uhi_fallback_C = 1 K. The BAG fixture
 # carries the raster-sampled Habib UHI_max_C. The real stock is the prepared full stock of the last
 # full-stock rerun (one row per pand, EP-Online export of 2026-12-01).
-# Synthetic stock updated for the presence schedule on the local clock (residential +1.2%, office +0.3%).
-# Office goldens re-pinned for SQ office density 0.07 -> 0.067 people/m2 (office -1.3%).
-# Both stocks re-pinned for the heat balance as one float32 matrix product (every end use within 2.1e-8).
-# Both stocks re-pinned for the solar gain on vertical facades with SAP 2012's shading, frame and
-# incidence factors (synthetic: residential +67%, office +30%; BAG fixture: residential +124%, office +15%).
-# The BAG fixture and the real stock re-pinned after the full-stock rerun: the fixture is a new
-# 2,000-pand sample of the rebuilt stock (scripts/build_bag_fixture.py).
-# All three re-pinned for the EN ISO 13370 ground floor, against the old constant-ground floor
-# (synthetic: residential +6.5%, office +2.6%; BAG fixture: residential +11.5%, office +3.1%; real stock +8.4%),
-# then for its annual mean indoor temperature of 20 degC and the exposed perimeter (synthetic, still free-standing:
-# residential +1.8%, office +0.6%; BAG fixture: residential +5.0%, office +0.9%; real stock +3.5%).
-# The BAG fixture re-pinned for walls and windows on the exposed facade only (residential -26.7%, office -0.8%);
-# the synthetic stock is free-standing and did not move. The real stock waits for the next full-stock rerun.
-# The BAG fixture re-pinned for the PDOK roof read as height above the ground: 380 instead of 414 pands drop
-# out, so the sample shares 1,265 of its 2,000 pands with the last one (residential -6.6%, office +0.6%; on the
-# shared pands alone residential -1.8%, office -1.0%).
+# A model change that moves them re-pins them, with the change per stock in the commit message.
 REFERENCE_SYNTHETIC_KWH = {"office": 45_088_505.82, "residential": 77_250_089.13}
 REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 30_972_752.26
-REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_857_403.05, "residential": 10_885_307.44}
+REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_857_403.05, "residential": 10_885_236.96}
 
 # Skip cleanly if the real parameter / weather inputs are not checked out.
 REQUIRED_INPUTS = [

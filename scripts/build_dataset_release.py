@@ -12,7 +12,7 @@ from pathlib import Path
 
 import geopandas as gpd
 
-from cdm.constants import FACADE_EXPOSED_COLUMNS, SOLAR_DIRECTIONS
+from cdm.directions import FACADE_EXPOSED_COLUMNS, SOLAR_DIRECTIONS
 
 RD_NEW_EPSG = 28992
 

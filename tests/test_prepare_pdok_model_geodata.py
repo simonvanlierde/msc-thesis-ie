@@ -84,8 +84,8 @@ CASES = {
     # D: no valid part and no LoD2.2 volume, dropped.
     "height <= 0": (
         _parts(
-            ("B", (0, 0, 10, 10), -3.0, 900.0),
-            ("B", (10, 0, 20, 10), 6.0, 900.0),
+            ("B", (0, 0, 10, 10), -3.0, 600.0),
+            ("B", (10, 0, 20, 10), 6.0, 600.0),
             ("C", (30, 0, 40, 10), 0.0, 300.0),
             ("D", (50, 0, 60, 10), -1.0, NO_LOD22),
         ),
@@ -164,6 +164,25 @@ def test_height_does_not_depend_on_ground_level(ground: float) -> None:
     assert row["height_m"] == pytest.approx(expected_height, rel=1e-3)
     assert row["ground_elevation_m"] == pytest.approx(ground)
     assert row["roof_elevation_m"] == pytest.approx(ground + expected_height, rel=1e-3)
+
+
+@pytest.mark.parametrize("ground", [0.9, 8.76], ids=["city median", "dune"])
+def test_roof_heights_in_nap_stop_the_prep(ground: float) -> None:
+    # The same two pands with matching LoD2.2 volumes; a release in m NAP would add the ground to each roof.
+    above_ground = [("A", (0, 0, 10, 10), 6.0, 600.0), ("B", (20, 0, 30, 10), 9.0, 900.0)]
+    in_nap = [(pand, bounds, height + ground, volume) for pand, bounds, height, volume in above_ground]
+
+    assert len(_prepare_buildings(_parts(*above_ground, ground=ground))) == 2
+    with pytest.raises(ValueError, match="NAP"):
+        _prepare_buildings(_parts(*in_nap, ground=ground))
+
+
+def test_a_pand_without_ground_names_itself() -> None:
+    parts = _parts(("A", (0, 0, 10, 10), 6.0, NO_LOD22), ("B", (20, 0, 30, 10), 6.0, NO_LOD22))
+    parts.loc[parts["identificatie"] == "B", "rf_h_ground"] = float("nan")
+
+    with pytest.raises(ValueError, match=r"1 pands have no finite ground elevation .*\['B'\]"):
+        _prepare_buildings(parts)
 
 
 def test_clip_keeps_a_pand_on_the_boundary_whole() -> None:

@@ -12,7 +12,7 @@ and UHI — so the dashboard's profiles follow the chosen path. Physics is the t
 exposed facades come from the results GPKGs. Validated: per-building annual E_cooling reproduces the published value to
 ~0.03% median error (see dashboard/README).
 
-Inputs (git-ignored, from Zenodo 10.5281/zenodo.8344580):
+Inputs (git-ignored; a full-stock pipeline run writes them, the Zenodo thesis dataset has no facade columns):
   results/geodata/buildings_with_CDM_results_<scenario>_full.gpkg
 Committed inputs: weather + parameter CSVs under data/input/parameters/.
 
@@ -65,6 +65,7 @@ def main(
     import numpy as np
     import pandas as pd
 
+    from cdm.directions import FACADE_EXPOSED_COLUMNS
     from cdm.parameters import add_derived_parameters_to_buildings, add_parameters_to_buildings
     from cdm.readers import read_global_parameters, read_parameter_specific_data
     from cdm.thermodynamic import (
@@ -110,6 +111,10 @@ def main(
         gdf = gpd.read_file(geodata_dir / f"buildings_with_CDM_results_{scen}_full.gpkg")
         gdf = gdf.reset_index(drop=True)
         allb = pd.DataFrame(gdf.drop(columns="geometry"))
+        missing = [c for c in FACADE_EXPOSED_COLUMNS if c not in allb]
+        if missing:
+            msg = f"{scen} results have no {', '.join(missing)}; rebuild the stock (prepare_bag_geodata) and rerun the model."
+            raise SystemExit(msg)
         published_by_use = allb.groupby("end_use")["E_cooling_kWh"].sum().to_dict()
 
         rng = np.random.default_rng(42)  # fixed seed → reproducible build

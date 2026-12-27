@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 from shapely.geometry import Point
 
-from cdm.constants import FACADE_EXPOSED_COLUMNS
+from cdm.directions import FACADE_EXPOSED_COLUMNS
 
 if TYPE_CHECKING:
     from pathlib import Path

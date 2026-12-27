@@ -81,7 +81,7 @@ The ground floor follows EN ISO 13370:2017 for a slab on ground (`ground_floor_c
 
 | Quantity | Formula | ISO 13370:2017 |
 | --- | --- | --- |
-| Exposed perimeter `P` (m) | `perimeter_exposed_m`: the footprint's outline less the length within 0.15 m of another pand of any height | 6.7.1 |
+| Exposed perimeter `P` (m) | `perimeter_exposed_m`: the footprint's outline with no other pand, of any height, up to 0.15 m in front of it | 6.7.1 |
 | Characteristic dimension `B'` (m) | `A_floor` / (0.5 · `P`) | 6.7.1 |
 | Equivalent thickness `d_t` (m) | `w` + λ · (R_si + R_f + R_se), R_si = 0.17, R_se = 0.04 m²K/W, R_f = `Rc_floor_m2K_W` | 6.7.2, 6.4.3 |
 | Floor U `U_fg` (W/m²K) | 2λ/(πB' + d_t) · ln(πB'/d_t + 1) if `d_t` < `B'`, else λ/(0.457·B' + d_t) | 7.1 |
@@ -143,10 +143,10 @@ summer warming (2.4), and λ has 0.4: a more conductive ground takes more heat o
 
 ### Envelope geometry
 
-The facades come from the footprint's own outline (`exposed_facades` in `cdm/geometric.py`, run in
+The facades come from the footprint's own outline (`exposed_facades` in `cdm/facades.py`, run in
 the stock prep). Every edge of every ring is a wall: the outer rings, the courtyards and each part of
 a multi-part footprint. An edge faces its outward normal and counts towards the nearest of the eight
-directions N, NE, …, NW. Along the edge, the wall is exposed only above the tallest other pand up to
+directions N, NE, …, NW (a tie goes clockwise). Along the edge, the wall is exposed only above the tallest other pand up to
 0.15 m in front of it:
 
 ```text
@@ -159,14 +159,14 @@ A_window(d) = facade(d) · f_window        A_wall = Σ_d facade(d) · f_wall
 height counts where no pand is there. A pand beside the wall, past the corner of a party wall, does
 not cover it, so a terrace house keeps its whole front and back. A pand taller than its neighbour
 keeps the wall above it; a pand against a taller one has no wall on that side. The stock stores the
-eight facades as `facade_exposed_<direction>_m2`. The code samples each edge at the midpoints of
-pieces at most 0.5 m long, 7.5 cm in front of the wall, and counts a pand within 7.5 cm of a sample.
-Where a neighbour ends part-way along an edge, the covered length is off by at most 0.25 m.
+eight facades as `facade_exposed_<direction>_m2`. The code samples points along each edge, just in
+front of the wall (`cdm/facades.py` holds the spacing and the offset). A pand whose outline lies on
+the wall from the inside, nested in ours or a duplicate record, does not cover it.
 
 A party wall is adiabatic: it adds no wall or window area and no heat flow. The neighbour is
 conditioned to the same threshold `T_thresh_C`, so no heat crosses the wall, as NTA 8800 and
-EN ISO 52016-1 treat walls to adjacent conditioned buildings. Every pand in the height tiles counts
-as a neighbour, also the ones the model leaves out (sheds, shops, unlabelled homes). A pand on the
+EN ISO 52016-1 treat walls to adjacent conditioned buildings. Every pand in the height tiles with a
+height counts as a neighbour, also the ones the model leaves out (sheds, shops, unlabelled homes). A pand on the
 municipal boundary keeps its walls to pands outside the city as exposed. The roof stays the whole
 footprint.
 
@@ -380,6 +380,8 @@ have no pin, so a later run can get newer data than an earlier one.
 | Heat-balance numerics (after v1.1.0) | Five flows summed hour by hour in float32 | One float32 matrix product for the annual metrics; per building within 2.9e-6 of a float64 run. The cooling-demand intermediate is GeoParquet. Not a model change | [#132](https://github.com/simonvanlierde/msc-thesis-ie/pull/132) |
 | ADP intensity and SQ office density (after v1.1.0) | Table 53 gives 2.6e-5 kg Sb-eq/kg and 0.067 people/m², but the code ran 0.00026 (10 times) and 0.07 for SQ offices | The Table 53 values: every ADP result drops tenfold, and SQ office demand drops 1.3% on the test stocks | [#136](https://github.com/simonvanlierde/msc-thesis-ie/pull/136) |
 | Unused inputs (after v1.1.0) | `ventilation_efficiency`, `pressure_drop_Pa`, KNMI soil-temperature download | Deleted; no change to results | [#133](https://github.com/simonvanlierde/msc-thesis-ie/pull/133) |
+| Facades (after v1.1.0) | Walls and windows on the four sides of the footprint's minimum bounding rectangle, party walls included | Walls and windows on the footprint's own edges in eight directions, only where no other pand stands in front; party walls are adiabatic | `cdm/facades.py`, `scripts/gis/prepare_pdok_model_geodata.py` |
+| Roof height datum (after v1.1.0) | Height = roof minus ground. Right for 3D BAG's roof in m NAP, but the PDOK 2025 tiles give the roof above the ground, so the ground came off twice | `rf_h_roof_70p` read as the height above the ground; the prep stops when the LoD2.2 volumes disagree | `scripts/gis/prepare_pdok_model_geodata.py` |
 | EP-Online labels per residence (after v1.1.0) | A residence with several labels in the export (for example at delivery and later) counted once per label: 386 extra rows and 416,000 m² of residence floor area in The Hague | One label: the latest registered, then the latest recorded, then the best class | `scripts/gis/prepare_pdok_model_geodata.py` |
 
 The thesis results in `data/output/` and the 2024 thesis dataset on Zenodo

@@ -6,8 +6,9 @@ import pytest
 from shapely import affinity
 from shapely.geometry import MultiPolygon, Polygon, box
 
-from cdm.constants import FACADE_EXPOSED_COLUMNS, SOLAR_DIRECTIONS
-from cdm.geometric import calc_window_and_wall_areas_vectorised, exposed_facades
+from cdm.directions import FACADE_EXPOSED_COLUMNS, SOLAR_DIRECTIONS
+from cdm.facades import exposed_facades
+from cdm.geometric import calc_window_and_wall_areas_vectorised
 from cdm.thermodynamic import calc_Q_solar_radiation
 
 
@@ -81,6 +82,17 @@ CASES = {
         [
             (_sectors(N=120, E=70, S=120, W=120), 30.0),
             (_sectors(N=40, E=40, S=40), 30.0),
+        ],
+    ),
+    # A polder pand (ground -3.4 m) by a shed whose top (-4 m) is below that ground: the wall keeps its full
+    # height, since a neighbour covers only from our own ground up.
+    "neighbour below our ground": (
+        [box(0, 0, 10, 10), box(10, 0, 14, 4)],
+        [-3.4, -5.0],
+        [6.0, 1.0],
+        [
+            (_sectors(N=60, E=60, S=60, W=60), 36.0),
+            (_sectors(N=4, E=4, S=4), 12.0),
         ],
     ),
     # The courtyard's walls face inwards: its north wall faces south, and so on.
@@ -226,3 +238,51 @@ def test_a_terrace_front_wall_keeps_its_full_length_at_the_party_wall_corners() 
 def test_a_neighbour_covers_a_wall_up_to_the_tolerance_in_front_of_it(gap: float, east_wall: float) -> None:
     facades, _ = exposed_facades(np.array([box(0, 0, 10, 10), box(10 + gap, -5, 20, 15)]), np.zeros(2), np.full(2, 6.0))
     assert facades[0][SOLAR_DIRECTIONS.index("E")] == pytest.approx(east_wall)
+
+
+RD_ORIGIN = (81234.567, 455678.91)  # a The Hague coordinate in RD New, where float rounding bites
+
+
+@pytest.mark.parametrize("origin", [(0.0, 0.0), RD_ORIGIN], ids=["origin", "RD"])
+def test_an_outline_coinciding_from_inside_never_covers_a_wall(origin: tuple[float, float]) -> None:
+    # A nested pand shares three walls with its host from the inside, a flush annex two, a duplicate all four.
+    # None covers the other's walls there; only the walls of the inner pand that lie inside its host are covered.
+    nested = [box(0, 0, 20, 10), box(0, 0, 10, 10)]
+    duplicate = [box(50, 0, 60, 10), box(50, 0, 60, 10)]
+    annex = [box(100, 0, 110, 10), box(105, 0, 110, 5)]
+    footprints = np.array([affinity.translate(f, *origin) for f in nested + duplicate + annex])
+    facades, perimeter = exposed_facades(footprints, np.zeros(6), np.full(6, 6.0))
+
+    np.testing.assert_allclose(
+        facades,
+        [
+            _sectors(N=120, E=60, S=120, W=60),
+            _sectors(N=60, S=60, W=60),
+            _sectors(N=60, E=60, S=60, W=60),
+            _sectors(N=60, E=60, S=60, W=60),
+            _sectors(N=60, E=60, S=60, W=60),
+            _sectors(E=30, S=30),
+        ],
+        atol=1e-6,
+    )
+    np.testing.assert_allclose(perimeter, [60.0, 30.0, 40.0, 40.0, 40.0, 10.0], atol=1e-6)
+
+
+def _rotated(degrees_clockwise: float) -> np.ndarray:
+    """Facades of a free-standing 10 m x 5 m box, 2 m tall, turned clockwise about its centre."""
+    footprint = affinity.rotate(box(0, 0, 10, 5), -degrees_clockwise, origin="centroid")
+    return exposed_facades(np.array([footprint]), np.zeros(1), np.full(1, 2.0))[0][0]
+
+
+@pytest.mark.parametrize(
+    ("turn", "expected"),
+    [(10.0, _sectors(N=20, E=10, S=20, W=10)), (30.0, _sectors(NE=20, SE=10, SW=20, NW=10))],
+    ids=["10 deg to N", "30 deg to NE"],
+)
+def test_a_wall_goes_to_the_nearest_direction(turn: float, expected: list[float]) -> None:
+    np.testing.assert_allclose(_rotated(turn), expected, atol=1e-6)
+
+
+@pytest.mark.parametrize("steps", range(1, 8))
+def test_turning_by_whole_sectors_shifts_the_facades(steps: int) -> None:
+    np.testing.assert_allclose(_rotated(17.0 + 45.0 * steps), np.roll(_rotated(17.0), steps), atol=1e-6)
