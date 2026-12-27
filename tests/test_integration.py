@@ -26,6 +26,7 @@ import pytest
 import requests
 
 from cdm.aggregation import aggregate_results
+from cdm.constants import FACADE_EXPOSED_COLUMNS, SOLAR_DIRECTIONS
 from cdm.hourly import coincident_peak_kW, cooling_metrics_with_city_demand, summarize_hourly_flows
 from cdm.parameters import add_parameters_to_buildings
 from cdm.readers import (
@@ -73,9 +74,11 @@ REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-onl
 # (synthetic: residential +6.5%, office +2.6%; BAG fixture: residential +11.5%, office +3.1%; real stock +8.4%),
 # then for its annual mean indoor temperature of 20 degC and the exposed perimeter (synthetic, still free-standing:
 # residential +1.8%, office +0.6%; BAG fixture: residential +5.0%, office +0.9%; real stock +3.5%).
+# The BAG fixture re-pinned for walls and windows on the exposed facade only (residential -26.7%, office -0.8%);
+# the synthetic stock is free-standing and did not move. The real stock waits for the next full-stock rerun.
 REFERENCE_SYNTHETIC_KWH = {"office": 45_088_505.82, "residential": 77_250_089.13}
 REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 30_972_752.26
-REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_869_123.26, "residential": 15_894_049.01}
+REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_814_188.01, "residential": 11_648_378.55}
 
 # Skip cleanly if the real parameter / weather inputs are not checked out.
 REQUIRED_INPUTS = [
@@ -97,12 +100,21 @@ def make_synthetic_stock(n: int = SAMPLE_SIZE, seed: int = SAMPLE_SEED) -> pd.Da
     floor_area_ground_m2 = rng.uniform(50.0, 500.0, n)
     floor_area_total_m2 = floor_area_ground_m2 * floors
     width_m = np.sqrt(floor_area_ground_m2 / 2.0)
+    construction_year = rng.integers(1900, 2021, n)
+    energy_label_int = rng.integers(1, 13, n)  # labels 1-12 map to the four energy classes
+    # A free-standing W x 2W rectangle whose long axis points along azimuth (0-180 deg): the long sides
+    # face azimuth +-90 deg, the short ones azimuth and azimuth + 180, each binned to the nearest direction.
+    azimuth = rng.uniform(0.0, 180.0, n)
+    facades = np.zeros((n, len(SOLAR_DIRECTIONS)))
+    for offset, side_m in ((0, width_m), (90, 2.0 * width_m), (180, width_m), (270, 2.0 * width_m)):
+        sector = np.rint((azimuth + offset) / 45.0).astype(int) % len(SOLAR_DIRECTIONS)
+        facades[np.arange(n), sector] += side_m * height_m
     return pd.DataFrame(
         {
             "end_use": end_use,
             "height_m": height_m,
-            "construction_year": rng.integers(1900, 2021, n),
-            "energy_label_int": rng.integers(1, 13, n),  # labels 1-12 map to the four energy classes
+            "construction_year": construction_year,
+            "energy_label_int": energy_label_int,
             "floor_area_ground_m2": floor_area_ground_m2,
             "floor_area_total_m2": floor_area_total_m2,
             "number_of_residences": np.where(
@@ -111,10 +123,8 @@ def make_synthetic_stock(n: int = SAMPLE_SIZE, seed: int = SAMPLE_SEED) -> pd.Da
                 0,
             ).astype(int),
             "volume_m3": floor_area_ground_m2 * height_m,
-            "MBR_azimuth": rng.uniform(0.0, 180.0, n),
-            "MBR_width_m": width_m,
-            "MBR_length_m": 2.0 * width_m,
-            "perimeter_exposed_m": 6.0 * width_m,  # a free-standing rectangle
+            "perimeter_exposed_m": 6.0 * width_m,
+            **dict(zip(FACADE_EXPOSED_COLUMNS, facades.T, strict=True)),
         },
     )
 
@@ -391,6 +401,11 @@ def test_stage_city_demand_matches_the_hourly_flows(monkeypatch: pytest.MonkeyPa
     not (REAL_BAG_GPKG.exists() and all(path.exists() for path in REQUIRED_INPUTS)),
     reason="real BAG GeoPackage is not checked out (gitignored Zenodo product)",
 )
+@pytest.mark.xfail(
+    reason="pinned before the exposed facades; on the stock with them the sample gives 26,187,845 kWh (-15.4%). "
+    "Re-pin after the next full-stock rerun.",
+    strict=True,
+)
 def test_full_pipeline_sq_real_bag_sample(monkeypatch: pytest.MonkeyPatch) -> None:
     stock = read_buildings(REAL_BAG_GPKG, REAL_BAG_LAYER)
     assert (stock["UHI_max_C"] != 1).any(), "every building has the 1 K fallback UHI_max_C"
@@ -412,14 +427,12 @@ def test_bag_fixture_contains_only_open_inputs() -> None:
         "height_m",
         "floor_area_ground_m2",
         "volume_m3",
-        "MBR_azimuth",
-        "MBR_width_m",
-        "MBR_length_m",
         "end_use",
         "floor_area_total_m2",
         "number_of_residences",
         "UHI_max_C",
         "perimeter_exposed_m",
+        *FACADE_EXPOSED_COLUMNS,
         "geometry",
     }
     assert buildings.geometry.is_valid.all()

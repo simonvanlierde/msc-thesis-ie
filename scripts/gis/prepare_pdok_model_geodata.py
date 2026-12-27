@@ -11,12 +11,11 @@ from pathlib import Path
 from typing import cast
 
 import geopandas as gpd
-import numpy as np
 import pandas as pd
 import pyogrio
-import shapely
 
-from cdm.geometric import azimuth_rectangle
+from cdm.constants import FACADE_EXPOSED_COLUMNS
+from cdm.geometric import exposed_facades
 
 ENERGY_LABEL_TO_INT = {
     "A+++++": 1,
@@ -144,42 +143,15 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     ).copy()
     buildings["status"] = buildings["status"].replace({"bestaand": "Pand in gebruik", "Bestaand": "Pand in gebruik"})
     buildings = _dissolve_parts(cast("gpd.GeoDataFrame", buildings))
-    buildings["perimeter_exposed_m"] = _exposed_perimeter_m(buildings.geometry)
-    buildings["MBR_geometry"] = buildings.geometry.minimum_rotated_rectangle()
-    (
-        buildings["MBR_azimuth"],
-        buildings["MBR_width_m"],
-        buildings["MBR_length_m"],
-    ) = zip(*buildings["MBR_geometry"].map(azimuth_rectangle), strict=True)
-    # MBR_geometry was only needed to derive the azimuth/width/length; drop it so
-    # the GeoPackage keeps a single geometry column. pandas ops preserve the GeoDataFrame
-    # subclass at runtime; the cast restores what the static DataFrame annotations erase.
-    return cast("gpd.GeoDataFrame", buildings.drop(columns="MBR_geometry"))
-
-
-# Footprint edges closer than this to another pand count as shared walls (BAG outlines of adjoining
-# pands meet within a few centimetres; 0.15 m also bridges a thin expansion joint).
-SHARED_WALL_TOLERANCE_M = 0.15
-
-
-def _exposed_perimeter_m(footprints: gpd.GeoSeries) -> np.ndarray:
-    """Each footprint's perimeter minus the part that runs along another pand (EN ISO 13370 exposed perimeter).
-
-    A pand at the municipal boundary keeps its walls to pands outside the city as exposed.
-    """
-    boundary = footprints.boundary.to_numpy()
-    near = footprints.buffer(SHARED_WALL_TOLERANCE_M).to_numpy()
-    own, other = footprints.sindex.query(near, predicate="intersects")
-    pairs = own != other
-    own, other = own[pairs], other[pairs]
-    shared = np.bincount(
-        own,
-        weights=shapely.length(shapely.intersection(boundary[own], near[other])),
-        minlength=len(footprints),
+    # Every pand in the tiles is a neighbour, not only the modelled homes and offices; pands outside the
+    # city were clipped away, so walls to them stay exposed.
+    facades, buildings["perimeter_exposed_m"] = exposed_facades(
+        buildings.geometry.to_numpy(),
+        buildings["ground_elevation_m"].to_numpy(dtype=float),
+        buildings["height_m"].to_numpy(dtype=float),
     )
-    perimeter = shapely.length(boundary)
-    # Two neighbours' tolerance bands overlap at a shared corner; the clip keeps that from going negative.
-    return np.clip(perimeter - shared, 0.0, perimeter)
+    buildings[list(FACADE_EXPOSED_COLUMNS)] = facades
+    return buildings
 
 
 def _dissolve_parts(parts: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
@@ -356,7 +328,7 @@ def main() -> None:
     parser.add_argument("--layer", required=True)
     args = parser.parse_args()
 
-    # Clip before deriving geometry: the MBR/azimuth/volume work and the sjoin then run
+    # Clip before deriving geometry: the facade/volume work and the sjoin then run
     # only on buildings that survive, instead of on the whole national tile extent.
     boundary = gpd.read_file(args.boundary) if args.boundary else None
     height_tiles = _read_height_tiles(Path(args.height_manifest), boundary)

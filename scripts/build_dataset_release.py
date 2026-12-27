@@ -12,6 +12,8 @@ from pathlib import Path
 
 import geopandas as gpd
 
+from cdm.constants import FACADE_EXPOSED_COLUMNS, SOLAR_DIRECTIONS
+
 RD_NEW_EPSG = 28992
 
 # An allowlist prevents new model-output or restricted-source columns from leaking.
@@ -25,9 +27,6 @@ FIELDS = {
     ),
     "floor_area_ground_m2": ("number", "Footprint area, square metres."),
     "volume_m3": ("number", "Footprint area times height, cubic metres."),
-    "MBR_azimuth": ("number", "Minimum bounding rectangle orientation, degrees."),
-    "MBR_width_m": ("number", "Minimum bounding rectangle width, metres."),
-    "MBR_length_m": ("number", "Minimum bounding rectangle length, metres."),
     "end_use": ("string", "Dominant BAG residence use, weighted by floor area."),
     "floor_area_total_m2": ("number", "Summed BAG residence floor area, square metres."),
     "number_of_residences": (
@@ -36,6 +35,13 @@ FIELDS = {
     ),
     "UHI_max_C": ("number", "Habib UHImax, averaged within a 30 metre square radius; fallback 1 K."),
     "perimeter_exposed_m": ("number", "Footprint perimeter less the walls shared with other pands, metres."),
+    **{
+        column: (
+            "number",
+            f"Wall area facing {direction} (nearest of eight directions) that is not shared with another pand, square metres.",
+        )
+        for column, direction in zip(FACADE_EXPOSED_COLUMNS, SOLAR_DIRECTIONS, strict=True)
+    },
 }
 
 

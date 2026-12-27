@@ -13,6 +13,8 @@ IMAGE_OUTPUT_DIR = os.environ.get("CDM_IMAGE_OUTPUT_DIR", "data/output/images")
 
 # The eight window/facade compass directions, in the order used for both window areas and solar radiation.
 SOLAR_DIRECTIONS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+# Stock columns: the wall area (m2) facing each direction that is not shared with a neighbouring pand.
+FACADE_EXPOSED_COLUMNS = tuple(f"facade_exposed_{direction}_m2" for direction in SOLAR_DIRECTIONS)
 
 # Scenario identifiers, in reporting order.
 SCENARIOS = ("SQ", "2030", "2050_L", "2050_M", "2050_H")
@@ -41,13 +43,10 @@ PARAMETER_COLUMNS_TO_DROP_AFTER_CALCULATIONS = (
     "cooling_technology_share_AC_mobile",
     "f_wall",
     "f_window",
-    "facade_area_per_orientation_m2",
     "g_window",
     "ground_elevation_m",
     "infiltration_ACH",
     "int_heat_gain_appliances_W_m2",
-    "MBR_length_m",
-    "MBR_width_m",
     "Rc_floor_m2K_W",
     "Rc_roof_m2K_W",
     "Rc_wall_m2K_W",

@@ -81,7 +81,7 @@ The ground floor follows EN ISO 13370:2017 for a slab on ground (`ground_floor_c
 
 | Quantity | Formula | ISO 13370:2017 |
 | --- | --- | --- |
-| Exposed perimeter `P` (m) | `perimeter_exposed_m`: the footprint's outline less the length within 0.15 m of another pand | 6.7.1 |
+| Exposed perimeter `P` (m) | `perimeter_exposed_m`: the footprint's outline less the length within 0.15 m of another pand of any height | 6.7.1 |
 | Characteristic dimension `B'` (m) | `A_floor` / (0.5 · `P`) | 6.7.1 |
 | Equivalent thickness `d_t` (m) | `w` + λ · (R_si + R_f + R_se), R_si = 0.17, R_se = 0.04 m²K/W, R_f = `Rc_floor_m2K_W` | 6.7.2, 6.4.3 |
 | Floor U `U_fg` (W/m²K) | 2λ/(πB' + d_t) · ln(πB'/d_t + 1) if `d_t` < `B'`, else λ/(0.457·B' + d_t) | 7.1 |
@@ -120,10 +120,10 @@ above use the cooling threshold `T_thresh_C` as the indoor temperature, which ho
 hours that need cooling; the floor term does not depend on it. The standard's internal periodic part
 (H_pi · θ̂_i) is left out, because the model has no annual indoor temperature cycle.
 
-The stock prep computes the exposed perimeter from the footprints: the median home has 47% of its
-bounding-rectangle perimeter exposed, the median office 75%, and 21 modelled pands none (their `B'`
-is then infinite and `U_fg` and `H_pe` go to 0). A pand on the municipal boundary keeps its walls to
-pands outside the city. The walls still count every side of the bounding rectangle as facade.
+The stock prep computes the exposed perimeter from the footprints, in the same pass as the facades
+([envelope geometry](#envelope-geometry)): the median home has 49% of its outline exposed, the median
+office 75%, and 14 modelled pands none (their `B'` is then infinite and `U_fg` and `H_pe` go to 0).
+A pand on the municipal boundary keeps its walls to pands outside the city.
 
 Two simplifications, both in the code as `shortcut:` comments. Every floor is a
 slab on ground, while many Dutch homes stand over a ventilated crawl space (ISO 13370 7.2, a
@@ -143,15 +143,36 @@ summer warming (2.4), and λ has 0.4: a more conductive ground takes more heat o
 
 ### Envelope geometry
 
-The facade area per direction is the building height `height_m` (m) times the side of its minimum
-bounding rectangle that faces that direction. The rectangle's azimuth puts the building in one of
-four orientation classes, N–S, NE–SW, E–W or NW–SE (`cdm/geometric.py`). Then:
+The facades come from the footprint's own outline (`exposed_facades` in `cdm/geometric.py`, run in
+the stock prep). Every edge of every ring is a wall: the outer rings, the courtyards and each part of
+a multi-part footprint. An edge faces its outward normal and counts towards the nearest of the eight
+directions N, NE, …, NW. Along the edge, the wall is exposed only above the tallest other pand up to
+0.15 m in front of it:
 
 ```text
+exposed height(x) = clip(top_b − max(ground_b, top_n(x)), 0, height_m)     top = ground + height_m
+facade(d)         = Σ over edges facing d of ∫ exposed height(x) dx
 A_window(d) = facade(d) · f_window        A_wall = Σ_d facade(d) · f_wall
 ```
 
-`f_window` and `f_wall` come from the building type.
+`top_n(x)` is the top of the tallest neighbouring pand at that point of the edge, and the wall's full
+height counts where no pand is there. A pand beside the wall, past the corner of a party wall, does
+not cover it, so a terrace house keeps its whole front and back. A pand taller than its neighbour
+keeps the wall above it; a pand against a taller one has no wall on that side. The stock stores the
+eight facades as `facade_exposed_<direction>_m2`. The code samples each edge at the midpoints of
+pieces at most 0.5 m long, 7.5 cm in front of the wall, and counts a pand within 7.5 cm of a sample.
+Where a neighbour ends part-way along an edge, the covered length is off by at most 0.25 m.
+
+A party wall is adiabatic: it adds no wall or window area and no heat flow. The neighbour is
+conditioned to the same threshold `T_thresh_C`, so no heat crosses the wall, as NTA 8800 and
+EN ISO 52016-1 treat walls to adjacent conditioned buildings. Every pand in the height tiles counts
+as a neighbour, also the ones the model leaves out (sheds, shops, unlabelled homes). A pand on the
+municipal boundary keeps its walls to pands outside the city as exposed. The roof stays the whole
+footprint.
+
+In the modelled stock, the exposed facade is 52% of the full outline times the height for the median
+home (63% weighted by area) and 78% for the median office (89%). `f_window` and `f_wall` come from the
+building type and apply to the exposed facade only.
 
 ### Infiltration and ventilation
 
@@ -408,8 +429,9 @@ rectangle, so walls between parts of one pand counted as facade.
 - **Archetypes.** Eight building types and four energy classes set every envelope and use
   parameter. The label stands in for insulation and glazing.
 - **Solar gain.** One shading factor stands in for the overshading of every window; the model has
-  no street geometry per window. Windows sit on all four sides of the bounding rectangle, so
-  terraced houses get windows, and solar gain, on their party walls. There are no blinds or screens.
+  no street geometry per window, so a facade across a narrow street gets the same sun as one on a
+  square. Windows sit on the exposed facade only, but every pand has one height, so steps between the
+  roof parts of one pand add no wall. There are no blinds or screens.
 - **UHI.** A building without raster cells within 30 m gets a fixed 1.0 °C, below the raster's
   Hague median of about 2.8 °C. `add_uhi_to_buildings` prints how many buildings got it, but the
   output does not mark which. `uhi_scale` is 1.0 in every scenario, so future UHI change is not
