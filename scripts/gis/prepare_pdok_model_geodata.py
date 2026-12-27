@@ -112,8 +112,10 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     # Candidate names verified against a 2025 PDOK 3D Basisvoorziening
     # ``hoogtestatistieken_gebouwen`` tile (layer "buildings"): BAG id is
     # ``identificatie``, status ``status``, build year ``oorspronkelijkbouwjaar``,
-    # ground/roof heights come as ``rf_h_ground`` / ``rf_h_roof_70p`` (the 70th
-    # percentile roof height, matching the model's original ``h_dak_70p``).
+    # the ground is ``rf_h_ground`` (m NAP) and the roof ``rf_h_roof_70p``, the 70th percentile roof
+    # height above that ground, not in NAP: ``rf_volume_lod22`` equals the summed part area times
+    # ``rf_h_roof_70p`` within 1.2% in the stock median. NAP roof fields such as 3DBAG's
+    # ``b3_h_dak_70p`` must not match here.
     bag_id = _first_existing_column(height_tiles.columns, PAND_ID_COLUMNS, "BAG pand id")
     status = _first_existing_column(height_tiles.columns, ["status", "pandstatus"], "building status")
     construction_year = _first_existing_column(
@@ -126,11 +128,7 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         ["rf_h_ground", "h_maaiveld", "hoogte_maaiveld", "ground_elevation_m", "b3_h_maaiveld"],
         "ground elevation",
     )
-    roof = _first_existing_column(
-        height_tiles.columns,
-        ["rf_h_roof_70p", "h_dak_70p", "dakhoogte_70p", "roof_elevation_m", "b3_h_70p", "rf_h_roof_max"],
-        "roof elevation",
-    )
+    roof = _first_existing_column(height_tiles.columns, ["rf_h_roof_70p"], "roof height above ground")
 
     buildings = height_tiles.rename(
         columns={
@@ -138,7 +136,7 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
             status: "status",
             construction_year: "construction_year",
             ground: "ground_elevation_m",
-            roof: "roof_elevation_m",
+            roof: "roof_height_m",
         },
     ).copy()
     buildings["status"] = buildings["status"].replace({"bestaand": "Pand in gebruik", "Bestaand": "Pand in gebruik"})
@@ -157,15 +155,16 @@ def _prepare_buildings(height_tiles: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
 def _dissolve_parts(parts: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     """Merge the LoD2.2 roof parts of each BAG pand into one building with a positive height.
 
-    The height is the summed volume of the parts above the ground over the merged footprint, so the
-    pand keeps that volume; parts at or below the ground add footprint but no volume. When no part is
-    above the ground, the pand's LoD2.2 volume (the same on every part) over its footprint is used
-    instead. Pands with neither are dropped and counted in the log.
+    The height is the summed volume of the parts with a positive roof height over the merged footprint,
+    so the pand keeps that volume; parts with a roof height of zero or less add footprint but no volume.
+    When no part has a positive roof height, the pand's LoD2.2 volume (the same on every part) over its
+    footprint is used instead. Pands with neither are dropped and counted in the log.
     """
-    part_height = parts["roof_elevation_m"].astype(float) - parts["ground_elevation_m"].astype(float)
+    part_height = parts["roof_height_m"].astype(float)
     valid = part_height > 0
     # The other rf_* columns describe one roof part, and nothing downstream reads them.
     part_columns = [column for column in parts.columns if column.startswith("rf_") and column != "rf_volume_lod22"]
+    part_columns.append("roof_height_m")
     parts = cast(
         "gpd.GeoDataFrame",
         parts.drop(columns=part_columns).assign(_valid_volume=(parts.geometry.area * part_height).where(valid, 0.0)),

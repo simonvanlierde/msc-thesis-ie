@@ -22,15 +22,22 @@ RD_NEW = "EPSG:28992"
 NO_LOD22 = float("nan")
 
 
-def _parts(*rows: tuple[str, tuple[float, float, float, float], float, float]) -> gpd.GeoDataFrame:
-    """3D Basisvoorziening rows: (pand id, footprint bounds, part height, pand LoD2.2 volume)."""
+def _parts(
+    *rows: tuple[str, tuple[float, float, float, float], float, float],
+    ground: float = 5.0,
+) -> gpd.GeoDataFrame:
+    """3D Basisvoorziening rows: (pand id, footprint bounds, part roof height above ground, pand LoD2.2 volume).
+
+    The tiles give the ground in m NAP and the roof percentiles in m above that ground. The default ground
+    sits well above NAP 0, so code that reads the roof as NAP gets visibly wrong heights.
+    """
     return gpd.GeoDataFrame(
         {
             "identificatie": [pand for pand, *_ in rows],
             "status": "Pand in gebruik",
             "oorspronkelijkbouwjaar": 1975,
-            "rf_h_ground": 1.0,
-            "rf_h_roof_70p": [1.0 + height for _, _, height, _ in rows],
+            "rf_h_ground": ground,
+            "rf_h_roof_70p": [height for _, _, height, _ in rows],
             "rf_volume_lod22": [volume for *_, volume in rows],
         },
         geometry=[box(*bounds) for _, bounds, _, _ in rows],
@@ -144,6 +151,19 @@ def test_prepared_stock(parts: gpd.GeoDataFrame, vbos: gpd.GeoDataFrame, expecte
             continue
         actual = rows.loc[pand, list(columns)].to_dict()
         assert actual == pytest.approx(columns)
+
+
+@pytest.mark.parametrize("ground", [-3.4, 0.0, 0.9, 8.76], ids=["polder", "NAP", "city median", "dune"])
+def test_height_does_not_depend_on_ground_level(ground: float) -> None:
+    # Pand 0518100000212457 in the 2025 tiles: parts at 9.77 and 3.61 m above a ground of 8.76 m NAP.
+    parts = _parts(("A", (0, 0, 10, 7.646), 9.77, NO_LOD22), ("A", (10, 0, 11, 6.70), 3.61, NO_LOD22), ground=ground)
+
+    row = _prepare_buildings(parts).set_index("id_BAG").loc["A"]
+
+    expected_height = (76.46 * 9.77 + 6.70 * 3.61) / (76.46 + 6.70)
+    assert row["height_m"] == pytest.approx(expected_height, rel=1e-3)
+    assert row["ground_elevation_m"] == pytest.approx(ground)
+    assert row["roof_elevation_m"] == pytest.approx(ground + expected_height, rel=1e-3)
 
 
 def test_clip_keeps_a_pand_on_the_boundary_whole() -> None:

@@ -171,7 +171,7 @@ municipal boundary keeps its walls to pands outside the city as exposed. The roo
 footprint.
 
 In the modelled stock, the exposed facade is 52% of the full outline times the height for the median
-home (63% weighted by area) and 78% for the median office (89%). `f_window` and `f_wall` come from the
+home (62% weighted by area) and 78% for the median office (89%). `f_window` and `f_wall` come from the
 building type and apply to the exposed facade only.
 
 ### Infiltration and ventilation

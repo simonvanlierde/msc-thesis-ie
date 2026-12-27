@@ -76,9 +76,12 @@ REAL_BAG_TOLERANCE = 0.05  # only the combined total is pinned for the local-onl
 # residential +1.8%, office +0.6%; BAG fixture: residential +5.0%, office +0.9%; real stock +3.5%).
 # The BAG fixture re-pinned for walls and windows on the exposed facade only (residential -26.7%, office -0.8%);
 # the synthetic stock is free-standing and did not move. The real stock waits for the next full-stock rerun.
+# The BAG fixture re-pinned for the PDOK roof read as height above the ground: 380 instead of 414 pands drop
+# out, so the sample shares 1,265 of its 2,000 pands with the last one (residential -6.6%, office +0.6%; on the
+# shared pands alone residential -1.8%, office -1.0%).
 REFERENCE_SYNTHETIC_KWH = {"office": 45_088_505.82, "residential": 77_250_089.13}
 REFERENCE_REAL_BAG_TOTAL_E_COOLING_KWH = 30_972_752.26
-REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_814_188.01, "residential": 11_648_378.55}
+REFERENCE_BAG_SYNTHETIC_LABELS_KWH = {"office": 6_857_403.05, "residential": 10_885_307.44}
 
 # Skip cleanly if the real parameter / weather inputs are not checked out.
 REQUIRED_INPUTS = [
@@ -402,7 +405,7 @@ def test_stage_city_demand_matches_the_hourly_flows(monkeypatch: pytest.MonkeyPa
     reason="real BAG GeoPackage is not checked out (gitignored Zenodo product)",
 )
 @pytest.mark.xfail(
-    reason="pinned before the exposed facades; on the stock with them the sample gives 26,187,845 kWh (-15.4%). "
+    reason="pinned before the exposed facades; on the stock with them and the PDOK heights read above the ground the sample gives 25,833,604 kWh (-16.6%). "
     "Re-pin after the next full-stock rerun.",
     strict=True,
 )
