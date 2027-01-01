@@ -53,7 +53,7 @@ repos:
 
   # The citation files and package manifests must agree (CITATION.cff is the source).
   - repo: https://github.com/simonvanlierde/citesync
-    rev: 849582a5e1d6c414799b2995fb1713fb863e0042 # frozen: v0.8.0
+    rev: 68d2b9dbe330580dbcbb40b1937923b9bcbf67f1 # frozen: v0.10.0
     hooks:
       - id: citesync
 
@@ -91,12 +91,12 @@ repos:
         files: '\.rej$'
 
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: c92afdf2c6ca336aaa8f39e2bd8d48f62dbd8e1f # frozen: v1.31.1
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8 # frozen: v1.33.1
     hooks:
       - id: zizmor
 
   - repo: https://github.com/rvben/rumdl-pre-commit
-    rev: eaeb8abc646954face3eb41726f085385410f761 # frozen: v0.3.1
+    rev: c3baf6bc5df5077455e9d9fc82f185a8c3b54fd7 # frozen: v0.4.4
     hooks:
       - id: rumdl
         args: [--fix]
@@ -105,7 +105,7 @@ repos:
   # fix, because its fixes changed place names, URLs, data and short flag bundles.
   # Fix the word, or list one it must leave alone in _typos.toml.
   - repo: https://github.com/crate-ci/typos
-    rev: 7f9d0819ca1c008ade73f4b41fa9d258d48f605b # frozen: v1.51.1
+    rev: 530a344fe896d73d3051f14d9985d10463c95fba # frozen: v1.53.0
     hooks:
       - id: typos
         args: [--force-exclude]

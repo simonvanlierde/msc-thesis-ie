@@ -37,9 +37,9 @@ jobs:
           persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.9"
+          version: "0.14.0"
           enable-cache: true
           cache-dependency-glob: uv.lock
           save-cache: false
@@ -48,7 +48,7 @@ jobs:
         run: uv sync --locked --dev
 
       - name: Run benchmarks
-        uses: CodSpeedHQ/action@821a40cd6c80e3cfe387caf55668287addd808da # v5.5.0
+        uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         with:
           cache-instruments: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
           mode: "simulation,memory"

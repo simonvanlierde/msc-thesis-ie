@@ -69,9 +69,9 @@ jobs:
       # entry written from any branch is restorable here.
       - run: mkdir "$RUNNER_TEMP/sbom"
 
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.9"
+          version: "0.14.0"
           enable-cache: false
       - name: export and check the Python SBOM
         env:
@@ -83,7 +83,7 @@ jobs:
           uv export --locked --no-default-groups --no-hashes --no-annotate --no-header --no-emit-project -q |
             .github/scripts/check-sbom.sh "$sbom" 1.5
 
-      - uses: pnpm/setup@a0881977cd8ea73b1ed212236c99ca10dcc80cf4 # v3.1.1
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           working-directory: dashboard
           runtime: node@26
